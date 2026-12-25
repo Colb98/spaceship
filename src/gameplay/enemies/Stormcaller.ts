@@ -1,6 +1,6 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 
-import { rightToRef } from '../mathUtils';
+import { dampFactor, rightToRef } from '../mathUtils';
 import { PartModel } from '../PartModel';
 import { ALIEN_WEAPONS } from '../weapons';
 import type { World } from '../World';
@@ -25,6 +25,7 @@ export class Stormcaller extends EnemyShip {
   private reload = 3;
   private clock = 0;
   private boltClock = 1;
+  private readonly axis = new Vector3();
 
   constructor(private readonly side: 1 | -1) {
     super('alien_stormcaller');
@@ -35,7 +36,15 @@ export class Stormcaller extends EnemyShip {
     this.clock += dt;
     if (!prey) return;
     // The two take the prey between them.
-    rightToRef(prey.rotation, course).scaleInPlace(this.side * 260);
+    // Their line follows the nose of the prey only slowly: whoever turns gets one of them in
+    // front of the guns.
+    rightToRef(prey.rotation, course);
+    if (this.axis.lengthSquared() < 0.01) this.axis.copyFrom(course);
+    Vector3.LerpToRef(this.axis, course, dampFactor(3, dt), this.axis);
+    course
+      .copyFrom(this.axis)
+      .normalize()
+      .scaleInPlace(this.side * 260);
     course.addInPlace(prey.position);
     course.addInPlaceFromFloats(prey.velocity.x, prey.velocity.y, prey.velocity.z);
     course.y += Math.sin(this.clock * 0.9) * 110 * this.side;

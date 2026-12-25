@@ -22,6 +22,8 @@ export class DroneSwarm {
   readonly members: Drone[] = [];
   readonly center = new Vector3();
   readonly course = new Vector3(0, 0, 1);
+  /** Members still flying. */
+  size = 0;
   phase: SwarmPhase = 'gather';
   private phaseTime = 0;
   private lastStep = -1;
@@ -40,6 +42,7 @@ export class DroneSwarm {
       this.center.addInPlace(drone.position);
       alive++;
     }
+    this.size = alive;
     if (alive === 0 || !prey) return;
     this.center.scaleInPlace(1 / alive);
 
@@ -118,6 +121,9 @@ export class Drone extends EnemyShip {
       this.slot.y + Math.sin(this.wobble * 2.3 + 1) * 7,
       this.slot.z + Math.cos(this.wobble * 1.9) * 9,
     );
+    // The places close up as the flock shrinks. A last drone chasing its own place next to
+    // itself would fly away for good.
+    place.scaleInPlace(Math.min(1, (swarm.size - 1) / 4));
     place.addInPlace(swarm.center).subtractInPlace(this.position);
     // Far from the flock the way back counts more than the common course.
     const pull = clamp(place.length() / 90, 0, 2.2);

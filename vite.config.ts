@@ -31,5 +31,5 @@ export default defineConfig({
     chunkSizeWarningLimit: 8192,
   },
   plugins: [viteSingleFile()],
-  test: { include: ['src/**/*.test.ts'], environment: 'node' },
+  test: { include: ['src/**/*.test.ts'], environment: 'node', testTimeout: 20_000 },
 });

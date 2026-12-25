@@ -53,7 +53,7 @@ export const bombers: MissionDef = {
   *script(m) {
     const { world } = m;
     const tankers = ANCHORAGES.map(({ name, place }) => {
-      const ship = new Freighter({ toughness: 4 });
+      const ship = new Freighter({ toughness: 6 });
       ship.isHolding = true;
       ship.teleport(place);
       world.spawn(ship);
