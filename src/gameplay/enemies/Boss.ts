@@ -14,7 +14,7 @@ export abstract class Boss extends EnemyShip {
   abstract readonly phases: number;
   /** From 1. */
   phase = 0;
-  protected override readonly stunFactor: number = 0.25;
+  override readonly stunFactor: number = 0.25;
   protected readonly script = new ScriptRunner();
   /** Way to a weak spot that is hidden inside, in world space: fly to `from`, then along to `to`. */
   lane: { from: Vector3; to: Vector3 } | null = null;

@@ -37,7 +37,7 @@ export abstract class EnemyShip extends Entity {
   stunned = 0;
 
   /** Share of a stun that works on this ship. Bosses shrug most of it off. */
-  protected readonly stunFactor: number = 1;
+  readonly stunFactor: number = 1;
   protected abstract readonly flight: EnemyFlight;
   private readonly avoid = new Vector3();
   private senseCountdown = 0;

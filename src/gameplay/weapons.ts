@@ -22,6 +22,14 @@ export interface WeaponDef {
   blastRadius: number;
   /** Turn rate towards the target in radians per second, 0 for unguided. */
   homing: number;
+  /** Shots carried into a mission, for launchers. */
+  magazine?: number;
+  /** Special ammunition loaded into the gun, see `ammo.ts`. */
+  ammo?: string;
+  /** Slows down and waits for something to come near, for mines. Metres. */
+  trigger?: number;
+  /** Pulls enemies towards the shot, for the gravity mine. Metres. */
+  pull?: number;
 }
 
 /** Weapons of the player at upgrade level 1. Damage is per barrel; both wing guns fire together. */
@@ -95,6 +103,68 @@ export const PLAYER_WEAPONS = {
     heat: 0,
     blastRadius: 16,
     homing: 2.6,
+    magazine: 12,
+  },
+  beamLaser: {
+    id: 'beamLaser',
+    damageKind: 'laser',
+    damage: 2.4,
+    interval: 1 / 30,
+    speed: 9000,
+    life: 0.12,
+    radius: 1.2,
+    spread: 0,
+    pellets: 1,
+    heat: 0.0085,
+    blastRadius: 0,
+    homing: 0,
+  },
+  rocketSwarm: {
+    id: 'rocketSwarm',
+    damageKind: 'explosive',
+    damage: 24,
+    interval: 0.7,
+    speed: 460,
+    life: 2.6,
+    radius: 1.3,
+    spread: 0.09,
+    pellets: 6,
+    heat: 0,
+    blastRadius: 12,
+    homing: 1.5,
+    magazine: 14,
+  },
+  gravityMine: {
+    id: 'gravityMine',
+    damageKind: 'rift',
+    damage: 150,
+    interval: 1.1,
+    speed: 120,
+    life: 7,
+    radius: 2.5,
+    spread: 0,
+    pellets: 1,
+    heat: 0,
+    blastRadius: 90,
+    homing: 0,
+    magazine: 6,
+    trigger: 34,
+    pull: 240,
+  },
+  heavyTorpedo: {
+    id: 'heavyTorpedo',
+    damageKind: 'explosive',
+    damage: 420,
+    interval: 1.6,
+    speed: 260,
+    life: 7,
+    radius: 2.4,
+    spread: 0,
+    pellets: 1,
+    heat: 0,
+    blastRadius: 55,
+    homing: 0.8,
+    magazine: 5,
   },
 } as const satisfies Record<string, WeaponDef>;
 

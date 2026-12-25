@@ -63,7 +63,7 @@ export class Frigate extends EnemyShip {
   readonly shapes = SHAPES;
   readonly boundingRadius = 68;
   override scrap = 40;
-  protected override readonly stunFactor = 0.6;
+  override readonly stunFactor = 0.6;
   protected readonly flight = { speed: 46, turnRate: 0.16, thrustResponse: 3 };
 
   /** Point to circle around: a station under attack. Follows the prey when null. */

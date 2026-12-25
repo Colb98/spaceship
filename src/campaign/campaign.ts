@@ -1,0 +1,78 @@
+import { CHAPTER_1 } from '@/chapters/01/missions';
+import type { Mission, MissionDef } from '@/gameplay/Mission';
+import { CHAPTER_UNLOCKS, levelCap } from '@/gameplay/progression';
+
+import type { SaveData } from './save';
+
+/** Missions by chapter, in order. */
+export const CHAPTERS: Readonly<Record<number, readonly MissionDef[]>> = { 1: CHAPTER_1 };
+
+export const CHAPTER_COUNT = 10;
+export const MISSIONS_PER_CHAPTER = 5;
+
+export function findMission(id: string): MissionDef | null {
+  for (const missions of Object.values(CHAPTERS)) {
+    const mission = missions.find((def) => def.id === id);
+    if (mission) return mission;
+  }
+  return null;
+}
+
+export function isFinished(save: SaveData, id: string): boolean {
+  return (save.stars[id] ?? 0) > 0;
+}
+
+export function isChapterFinished(save: SaveData, chapter: number): boolean {
+  return isFinished(save, `${String(chapter)}-${String(MISSIONS_PER_CHAPTER)}`);
+}
+
+/** A mission opens when the one before it is finished; a chapter with the boss before it. */
+export function isUnlocked(save: SaveData, id: string): boolean {
+  const [chapter = 1, number = 1] = id.split('-').map(Number);
+  if (number > 1) return isFinished(save, `${String(chapter)}-${String(number - 1)}`);
+  return chapter === 1 || isChapterFinished(save, chapter - 1);
+}
+
+export function finishedChapters(save: SaveData): number {
+  let count = 0;
+  while (count < CHAPTER_COUNT && isChapterFinished(save, count + 1)) count++;
+  return count;
+}
+
+export function upgradeCap(save: SaveData): number {
+  return levelCap(finishedChapters(save));
+}
+
+export interface MissionOutcome {
+  isWon: boolean;
+  stars: number;
+  /** Pay for the mission, zero after a loss. */
+  reward: number;
+  scrap: number;
+  cores: number;
+  unlocked: readonly string[];
+}
+
+/** Books the result of a mission. Collected scrap stays with the player even after a loss. */
+export function settle(save: SaveData, mission: Mission): MissionOutcome {
+  const { def, player } = mission;
+  const isWon = mission.status === 'won';
+  const { stars } = mission;
+  const isFirstWin = isWon && !isFinished(save, def.id);
+  // Repeating a mission pays a third, so nobody has to grind and nobody can.
+  const reward = isWon ? Math.round(isFirstWin ? def.reward : def.reward / 3) : 0;
+  const cores = isFirstWin || def.kind !== 'boss' ? player.cores : 0;
+  save.hangar.scrap += player.scrap + reward;
+  save.hangar.cores += cores;
+  let unlocked: string[] = [];
+  if (isWon) {
+    save.stars[def.id] = Math.max(save.stars[def.id] ?? 0, stars);
+    if (def.kind === 'boss') {
+      unlocked = (CHAPTER_UNLOCKS[def.chapter] ?? []).filter(
+        (id) => !save.hangar.unlocked.includes(id),
+      );
+      save.hangar.unlocked.push(...unlocked);
+    }
+  }
+  return { isWon, stars, reward, scrap: player.scrap, cores, unlocked };
+}

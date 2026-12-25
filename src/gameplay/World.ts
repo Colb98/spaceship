@@ -51,6 +51,7 @@ export class WorldHit {
   }
 }
 
+const BURN_INTERVAL = 0.3;
 /** Damage that counts as severity 1 for effects and camera shake. */
 const FULL_SEVERITY_DAMAGE = 90;
 
@@ -68,6 +69,9 @@ export class World {
   player: PlayerShip | null = null;
   time = 0;
 
+  /** Fires started by thermal ammunition: they eat into a part for a few seconds. */
+  private burns: { target: Entity; part: string; left: number; sourceId: number }[] = [];
+  private burnClock = 0;
   private readonly byId = new Map<number, Entity>();
   private nextId = 1;
   private readonly hit = new WorldHit();
@@ -121,6 +125,7 @@ export class World {
     this.projectiles.step(this, dt);
     this.telegraphs.step(this, dt);
     this.pickups.step(this, dt);
+    this.stepBurns(dt);
     this.removeDead();
   }
 
@@ -385,6 +390,39 @@ export class World {
       );
     }
     return hits;
+  }
+
+  /** Sets a part on fire. Several hits on the same part feed the same fire. */
+  burn(target: Entity, part: string, amount: number, sourceId: number): void {
+    const fire = this.burns.find((entry) => entry.target === target && entry.part === part);
+    if (fire) fire.left = Math.min(fire.left + amount, amount * 12);
+    else this.burns.push({ target, part, left: amount, sourceId });
+  }
+
+  private stepBurns(dt: number): void {
+    this.burnClock += dt;
+    if (this.burns.length === 0 || this.burnClock < BURN_INTERVAL) return;
+    this.burnClock = 0;
+    for (const fire of this.burns) {
+      const { target } = fire;
+      const bite = Math.min(fire.left, Math.max(1, fire.left * 0.25));
+      fire.left -= bite;
+      if (!target.isAlive) fire.left = 0;
+      else {
+        const up = Vector3.Up();
+        this.damageEntity(
+          target,
+          fire.part,
+          bite,
+          'corrosive',
+          target.position,
+          up,
+          up,
+          fire.sourceId,
+        );
+      }
+    }
+    this.burns = this.burns.filter(({ left }) => left > 0.05);
   }
 
   private removeDead(): void {

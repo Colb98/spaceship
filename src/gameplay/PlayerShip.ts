@@ -37,6 +37,8 @@ export interface PlayerLoadout {
   secondaryAmmo: number;
   repairKits: number;
   abilities: readonly AbilityId[];
+  /** Seconds to lock a missile onto a target. */
+  lockSeconds: number;
   /** Aim assist cone in radians. 0 turns it off. */
   aimAssist: number;
 }
@@ -58,6 +60,7 @@ export const BASE_LOADOUT: Readonly<PlayerLoadout> = {
   secondaryAmmo: 12,
   repairKits: 2,
   abilities: ['emp'],
+  lockSeconds: 1,
   aimAssist: 0.022,
 };
 

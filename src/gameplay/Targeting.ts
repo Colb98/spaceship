@@ -8,7 +8,6 @@ import type { World } from './World';
 const TARGET_RANGE = 4500;
 const LOCK_RANGE = 1700;
 const LOCK_ANGLE = 0.3;
-const LOCK_SECONDS = 1;
 
 /** Chooses the enemy under attack and builds up the missile lock on it. */
 export class Targeting {
@@ -32,7 +31,8 @@ export class Targeting {
       angleTo(ship, target) < LOCK_ANGLE + target.boundingRadius / distance &&
       distance < LOCK_RANGE + target.boundingRadius;
     this.lockProgress = clamp(
-      this.lockProgress + (inSight ? dt / LOCK_SECONDS : -dt / (LOCK_SECONDS * 0.6)),
+      this.lockProgress +
+        (inSight ? dt / ship.loadout.lockSeconds : -dt / (ship.loadout.lockSeconds * 0.6)),
       0,
       1,
     );

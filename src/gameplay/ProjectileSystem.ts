@@ -2,7 +2,8 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 
 import type { Faction } from '@/contracts/surfaces';
 
-import { clamp } from './mathUtils';
+import { applyAmmo } from './ammo';
+import { clamp, dampFactor } from './mathUtils';
 import type { WeaponDef } from './weapons';
 import type { World } from './World';
 
@@ -63,6 +64,7 @@ export class ProjectileSystem {
         continue;
       }
       if (shot.weapon.homing > 0 && shot.targetId !== 0) steer(world, shot, dt);
+      if (shot.weapon.trigger !== undefined && this.stepMine(world, shot, dt)) continue;
       shot.previousPosition.copyFrom(shot.position);
       shot.position.addInPlaceFromFloats(
         shot.velocity.x * dt,
@@ -79,11 +81,37 @@ export class ProjectileSystem {
     shot.isActive = false;
     shot.position.copyFrom(hit.contact.point);
     shot.velocity.normalizeToRef(direction);
-    world.resolveHit(hit, direction, shot.damage, shot.weapon.damageKind, shot.ownerId);
+    const { entity } = hit;
+    if (entity && shot.weapon.ammo) applyAmmo(world, shot.weapon.ammo, entity, hit, shot);
+    else world.resolveHit(hit, direction, shot.damage, shot.weapon.damageKind, shot.ownerId);
     if (shot.weapon.blastRadius > 0) this.explode(world, shot);
   }
 
+  /** Mines stop, pull enemies in and go off when one is close. Returns true once it is gone. */
+  private stepMine(world: World, shot: Projectile, dt: number): boolean {
+    shot.velocity.scaleInPlace(1 - dampFactor(0.7, dt));
+    const { trigger = 0, pull = 0 } = shot.weapon;
+    for (const entity of world.entities) {
+      if (!entity.isAlive || entity.faction === shot.faction) continue;
+      const gap = Vector3.Distance(entity.position, shot.position) - entity.boundingRadius;
+      if (gap < trigger && shot.age > 0.4) {
+        shot.isActive = false;
+        this.explode(world, shot);
+        return true;
+      }
+      if (gap > pull || entity.boundingRadius > 30) continue;
+      shot.position.subtractToRef(entity.position, wanted).normalize();
+      entity.velocity.addInPlace(wanted.scaleInPlace(220 * dt));
+    }
+    return false;
+  }
+
   private explode(world: World, shot: Projectile): void {
+    world.events.emit('blast', {
+      position: shot.position.clone(),
+      radius: shot.weapon.blastRadius,
+      damage: shot.weapon.damageKind,
+    });
     world.blast(
       shot.position,
       shot.weapon.blastRadius,
