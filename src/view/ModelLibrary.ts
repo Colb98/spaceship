@@ -16,15 +16,26 @@ import alienBlinkerUrl from '@assets/models/alien_blinker.glb?url';
 import alienBomberUrl from '@assets/models/alien_bomber.glb?url';
 import alienCourierUrl from '@assets/models/alien_courier.glb?url';
 import alienDroneUrl from '@assets/models/alien_drone.glb?url';
-import alienInterceptorUrl from '@assets/models/alien_interceptor.glb?url';
 import alienFrigateUrl from '@assets/models/alien_frigate.glb?url';
+import alienInterceptorUrl from '@assets/models/alien_interceptor.glb?url';
+import alienJammerUrl from '@assets/models/alien_jammer.glb?url';
 import alienLancerUrl from '@assets/models/alien_lancer.glb?url';
-import alienMineUrl from '@assets/models/alien_mine.glb?url';
 import alienLeechUrl from '@assets/models/alien_leech.glb?url';
+import alienMineUrl from '@assets/models/alien_mine.glb?url';
 import alienMinelayerUrl from '@assets/models/alien_minelayer.glb?url';
 import alienPhantomUrl from '@assets/models/alien_phantom.glb?url';
+import alienSmelterUrl from '@assets/models/alien_smelter.glb?url';
 import alienStormcallerUrl from '@assets/models/alien_stormcaller.glb?url';
+import alienSunshadeUrl from '@assets/models/alien_sunshade.glb?url';
+import alienWatcherUrl from '@assets/models/alien_watcher.glb?url';
 import bossBroodmotherUrl from '@assets/models/boss_broodmother.glb?url';
+import bossForgeTitanUrl from '@assets/models/boss_forge_titan.glb?url';
+import bossLeviathanUrl from '@assets/models/boss_leviathan.glb?url';
+import bossLeviathanBodyUrl from '@assets/models/boss_leviathan_body.glb?url';
+import bossLeviathanTailUrl from '@assets/models/boss_leviathan_tail.glb?url';
+import forgeCoreUrl from '@assets/models/forge_core.glb?url';
+import iceChunkUrl from '@assets/models/ice_chunk.glb?url';
+import iceClampUrl from '@assets/models/ice_clamp.glb?url';
 import pickupCoreUrl from '@assets/models/pickup_core.glb?url';
 import pickupScrapUrl from '@assets/models/pickup_scrap.glb?url';
 import playerGunshipUrl from '@assets/models/player_gunship.glb?url';
@@ -32,6 +43,12 @@ import playerInterceptorUrl from '@assets/models/player_interceptor.glb?url';
 import playerVanguardUrl from '@assets/models/player_vanguard.glb?url';
 import projectileMissileUrl from '@assets/models/projectile_missile.glb?url';
 import propBuoyUrl from '@assets/models/prop_buoy.glb?url';
+import propEscapePodUrl from '@assets/models/prop_escape_pod.glb?url';
+import propRelayUrl from '@assets/models/prop_relay.glb?url';
+import propSensorUrl from '@assets/models/prop_sensor.glb?url';
+import shipFreighterUrl from '@assets/models/ship_freighter.glb?url';
+import shipTankerUrl from '@assets/models/ship_tanker.glb?url';
+import slagBallUrl from '@assets/models/slag_ball.glb?url';
 import stationFuelUrl from '@assets/models/station_fuel.glb?url';
 import stationRepairUrl from '@assets/models/station_repair.glb?url';
 
@@ -68,14 +85,33 @@ const MODELS = {
   alien_leech: { url: alienLeechUrl, paint: 'alien' },
   alien_blinker: { url: alienBlinkerUrl, paint: 'alienRift' },
   alien_ace: { url: alienAceUrl, paint: 'alienAce' },
+  alien_jammer: { url: alienJammerUrl, paint: 'alienFrost' },
+  alien_watcher: { url: alienWatcherUrl, paint: 'alienFrostSmall' },
+  alien_smelter: { url: alienSmelterUrl, paint: 'alienForge' },
+  alien_sunshade: { url: alienSunshadeUrl, paint: 'alienForge' },
   alien_mine: { url: alienMineUrl, paint: 'alienSmall' },
   alien_frigate: { url: alienFrigateUrl, paint: 'alienWarship' },
   boss_broodmother: { url: bossBroodmotherUrl, paint: 'alienMother' },
-  prop_buoy: { url: propBuoyUrl, paint: 'buoy' },
+  boss_leviathan: { url: bossLeviathanUrl, paint: 'alienFrost' },
+  /** One link: the head pulls thirteen of them. `joint` and `iris` belong to every other one. */
+  boss_leviathan_body: { url: bossLeviathanBodyUrl, paint: 'alienFrost' },
+  boss_leviathan_tail: { url: bossLeviathanTailUrl, paint: 'alienFrost' },
+  boss_forge_titan: { url: bossForgeTitanUrl, paint: 'alienForge' },
+  ice_chunk: { url: iceChunkUrl, paint: 'ice' },
+  ice_clamp: { url: iceClampUrl, paint: 'iceClear' },
+  forge_core: { url: forgeCoreUrl, paint: 'alienForgeSmall' },
+  slag_ball: { url: slagBallUrl, paint: 'alienForgeSmall' },
   projectile_missile: { url: projectileMissileUrl, paint: 'small' },
+  prop_buoy: { url: propBuoyUrl, paint: 'buoy' },
+  prop_sensor: { url: propSensorUrl, paint: 'sensor' },
+  prop_escape_pod: { url: propEscapePodUrl, paint: 'rescue' },
+  prop_relay: { url: propRelayUrl, paint: 'sensor' },
   /** Three variants as parts: show one of `scrap_a`, `scrap_b`, `scrap_c`. */
   pickup_scrap: { url: pickupScrapUrl, paint: 'scrap' },
   pickup_core: { url: pickupCoreUrl, paint: 'alienSmall' },
+  ship_freighter: { url: shipFreighterUrl, paint: 'freighter' },
+  /** The hull of the freighter with pressure tanks instead of containers. */
+  ship_tanker: { url: shipTankerUrl, paint: 'freighter' },
   station_fuel: { url: stationFuelUrl, paint: 'fuel' },
   station_repair: { url: stationRepairUrl, paint: 'repair' },
 } as const satisfies Record<string, ModelEntry>;

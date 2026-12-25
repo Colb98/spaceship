@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 FLEET = ["alien_drone", "alien_interceptor", "alien_courier", "alien_phantom", "alien_bomber", "alien_minelayer", "alien_lancer", "alien_leech", "alien_stormcaller",
-         "alien_blinker", "alien_ace"]  # fmt: skip
+         "alien_blinker", "alien_ace", "alien_watcher"]  # fmt: skip
 # As drawn in the game, see SCALES in src/game/looks.ts
 SCALES = {"alien_drone": 1.75, "alien_interceptor": 1.25, "alien_courier": 1.4}
 VIEWS = (("behind", 0, 0), ("front", 180, 0), ("side", 90, 0), ("above", 0, 90), ("turning", 35, 25))

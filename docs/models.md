@@ -51,6 +51,8 @@ Scripts in `art/scripts/` build every model from the shared kit, bake occlusion 
 | `alienkit.py`   | Sweeps, shells, armour scales, ribs, light seams, eyes, eggs, living nozzles  |
 | `fighterkit.py` | Shared by the player's hulls: wing cores, light bars, nozzles, guns, cockpit  |
 | `stationkit.py` | Beams, drums, trusses, tank plating, windows, dishes, robot arms              |
+| `icekit.py`     | Hewn ice, icicles, blades and crystals; steel scales under rime               |
+| `forgekit.py`   | Cracked iron over embers, limbs with cast plates, chimneys, molten metal      |
 
 - Scripts work in **game space** (x right, y up, z forward); only `Model.finish` converts.
 - A body is a dark core (`skin`, `core`) under separate plates. Never leave the core out: holes
@@ -61,6 +63,10 @@ Scripts in `art/scripts/` build every model from the shared kit, bake occlusion 
 
 `python3 art/scripts/silhouettes.py` draws all enemies in black at one scale, and as they look at
 300 m. Every enemy has to be told apart there; add new ones to `FLEET`.
+
+Light can also be painted by hand: put the `isle` of a solid into `Geo.painted`, and its wear is
+kept as baked light on alien surfaces (codes 9, 10, 14). Ice owes its glowing edges to that, and
+cooling slag the heat in its rims.
 
 Add a new model to `MODELS` in `src/view/ModelLibrary.ts`, and look at it on `?page=models`.
 With `shapes=1` the page also draws the collision volumes of the simulation over the model.
@@ -264,8 +270,9 @@ metres. A shape given as `a -> b, r` is a capsule. The visible part has to sit w
 - **`boss_forge_titan`**: a walking war factory. Feet at y -175, chimney tops at y 175. Machinery
   is dark iron, everything that is hot glows from inside, and smoke hangs around the shoulders.
   - Torso box (0, 30, -4), 104 x 112 x 52; hips (0, -42, 0), 72 x 40 x 52; head (0, 104, 8),
-    40 x 36 x 40; legs (±32, -56, 0) -> (±54, -160, 8), r 15; arms (±70, 56, 4) -> (±106, 0, 50),
-    r 13; chimneys (±28, 84, -24) -> (±28, 166, -30), r 9.
+    40 x 36 x 40; legs with a knee, (±33, -58, 0) -> (±45, -104, 9), r 15, and on to
+    (±53, -160, 6), r 18; arms with an elbow, (±72, 57, 4) -> (±101, 20, 22) and on to the
+    wrists (109, -3, 50) and (-109, 6, 48), r 13; chimneys (±28, 84, -24) -> (±28, 166, -30), r 9.
   - `plate_1` (-28, 40, 40) and `plate_2` (28, 40, 40), chest, 50 x 64 x 14; `plate_3`
     (-76, 78, 4) and `plate_4` (76, 78, 4), shoulders, 40 x 30 x 56. Each plate has to be able to
     glow on its own, from dull red to nearly white, and to leave a torn frame when it is gone.
@@ -432,3 +439,82 @@ The Bastion's twelve gun towers are entities of their own (`alien_turret`), at x
   of small lights that give the scale; inside a trench full of pipes, ribs and catwalks that leads the
   eye from reactor to reactor. The reactors are caged suns between two pylons; closed ones wear their
   cage shut. The great cannon stands on a tower over the left edge, its lens shuttered until it loads.
+
+## Chapters 2 and 3 as built
+
+Sizes are length x span x height in metres, with spines, claws and icicles. Paints are in
+`src/view/materials/paints.ts`.
+
+| File                  | Size            | Triangles | Paint             | Script                |
+| --------------------- | --------------- | --------- | ----------------- | --------------------- |
+| `boss_leviathan`      | 92 x 58 x 55    | 23,463    | `alienFrost`      | `boss_leviathan.py`   |
+| `boss_leviathan_body` | 59 x 44 x 50    | 7,929     | `alienFrost`      | `boss_leviathan.py`   |
+| `boss_leviathan_tail` | 79 x 34 x 44    | 7,580     | `alienFrost`      | `boss_leviathan.py`   |
+| `alien_jammer`        | 79 x 89 x 101   | 22,474    | `alienFrost`      | `alien_cold.py`       |
+| `alien_watcher`       | 29 x 15 x 12    | 6,561     | `alienFrostSmall` | `alien_cold.py`       |
+| `ice_chunk`           | 18 x 20 x 15    | 2,184     | `ice`             | `ice_props.py`        |
+| `ice_clamp`           | radius 1        | 2,581     | `iceClear`        | `ice_props.py`        |
+| `prop_sensor`         | 11 x 11 x 16    | 6,062     | `sensor`          | `rescue_props.py`     |
+| `ship_freighter`      | 95 x 38 x 32    | 28,962    | `freighter`       | `ship_freighter.py`   |
+| `ship_tanker`         | 95 x 38 x 32    | 38,168    | `freighter`       | `ship_freighter.py`   |
+| `boss_forge_titan`    | 152 x 277 x 349 | 89,218    | `alienForge`      | `boss_forge_titan.py` |
+| `alien_smelter`       | 151 x 151 x 125 | 39,509    | `alienForge`      | `alien_forge.py`      |
+| `alien_sunshade`      | 54 x 355 x 355  | 28,216    | `alienForge`      | `alien_forge.py`      |
+| `forge_core`          | 17.5 across     | 4,453     | `alienForgeSmall` | `forge_props.py`      |
+| `slag_ball`           | 15 across       | 3,973     | `alienForgeSmall` | `forge_props.py`      |
+| `prop_escape_pod`     | 8.8 x 5.9 x 7.8 | 6,684     | `rescue`          | `rescue_props.py`     |
+| `prop_relay`          | 21 x 30 x 20    | 6,406     | `sensor`          | `rescue_props.py`     |
+
+- `ship_tanker` has the parts, points and volumes of `ship_freighter`, with six pressure tanks for a
+  load. Spawn it with `new Freighter({ kind: 'ship_tanker' })`.
+- `freighterFrost` is a second paint for the freighter: rime all over, the neon nearly out. It is
+  meant for the Halcyon in the ice.
+- `prop_relay` is the measuring station on the way to the sun. Its shield (+Z) faces the sun.
+- `ice_clamp` has a radius of 1: scale its root by `boundingRadius * growth`.
+
+| File                  | Attachment points                                                                                                                  |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `boss_leviathan`      | `muzzle_mouth`, `light_core`, `smoke_core`, `smoke_hull`                                                                           |
+| `boss_leviathan_body` | `light_joint`, `smoke_joint`                                                                                                       |
+| `boss_leviathan_tail` | `smoke_hull`                                                                                                                       |
+| `alien_jammer`        | `muzzle_top`, `light_core`, `smoke_dish_1` to `3`, `smoke_core`, `smoke_hull`                                                      |
+| `alien_watcher`       | `muzzle_beam`, `exhaust_tail`, `smoke_lens`, `smoke_hull`                                                                          |
+| `prop_sensor`         | `beacon_top`, `light_sweep`, `smoke_hull`                                                                                          |
+| `ship_freighter`      | `exhaust_l/r`, `beacon_bridge`, `beacon_stern`, `beacon_rack_l/r`, `light_bridge`, `smoke_engine_l/r`, `smoke_cargo_1` to `3`,     |
+|                       | `smoke_hull`                                                                                                                       |
+| `boss_forge_titan`    | `muzzle_head`, `mouth_l/r`, `muzzle_hammer`, `muzzle_ladle`, `light_furnace`, `light_ladle`, `smoke_chimney_l/r`, `smoke_furnace`, |
+|                       | `smoke_plate_1` to `4`, `smoke_hammer`, `smoke_ladle`, `smoke_hull_1/2`                                                            |
+| `alien_smelter`       | `muzzle_slag`, `light_furnace`, `smoke_chimney`, `smoke_furnace`, `smoke_cooler_1` to `4`, `smoke_hull`                            |
+| `alien_sunshade`      | `smoke_strut_1` to `4`, `smoke_hull`                                                                                               |
+| `prop_escape_pod`     | `beacon_top`, `light_window`, `smoke_hull`                                                                                         |
+| `prop_relay`          | `beacon_top`, `beacon_side`, `smoke_hull`                                                                                          |
+
+### Parts that code moves
+
+Parts besides the zones of the simulation. Each turns about its own pivot; angles are in radians,
+`yaw` about y, `pitch` about x and `roll` about z, as `Quaternion.RotationYawPitchRoll` takes them.
+The pose in the file is the one at rest.
+
+| Model                 | Part              | Movement                                                                               |
+| --------------------- | ----------------- | -------------------------------------------------------------------------------------- |
+| `boss_leviathan`      | `jaw_r`, `jaw_l`  | Open: yaw 0.55 (`jaw_l` -0.55), pitch 0.3                                              |
+|                       | `jaw_upper`       | Open: pitch -0.2                                                                       |
+| `boss_leviathan_body` | `iris`            | Twelve shutters over the light of the joint. Open: roll 0.26 (15 degrees)              |
+| and `_tail`           | `joint`, `iris`   | Hide both on links without a joint: a dark, closed collar stays                        |
+| `alien_jammer`        | `dish_1` to `3`   | Turn about the axis from the mast through the dish                                     |
+|                       | `core_shutter`    | Hide it when all dishes are gone                                                       |
+| `alien_watcher`       | `lens`            | Turns with the beam. Its light is an engine face: `setEngineGlow`                      |
+| `boss_forge_titan`    | `leg_l`, `leg_r`  | Stride: pitch up to 0.2 either way, about the hips                                     |
+|                       | `arm_r`,          | Raise the hammer: pitch -0.9. Both share the shoulder as their pivot, so give them the |
+|                       | `hammer`          | same rotation                                                                          |
+|                       | `ladle`           | Pour: pitch 0.7, about its trunnions                                                   |
+|                       | `head`            | Looks at its prey: yaw up to 0.5                                                       |
+|                       | `shutter_r`,      | Doors of the furnace. Open while it vents: yaw 1.75 (`shutter_l` -1.75)                |
+|                       | `shutter_l`       |                                                                                        |
+| `alien_smelter`       | `furnace_shutter` | Hide it when all coolers are gone                                                      |
+
+- `setStripGlow` heats one plate of the titan: 0.4 is dull, 1 the state at rest, 5 nearly white. The
+  coolers of the smelter react in the same way.
+- The links of the Leviathan are ball joints. The skirt at the end of a link and the ball at the
+  origin of the next one share their centre, so up to 35 degrees between two links nothing
+  opens; on the outer side of a bend more of the glowing ball comes out.

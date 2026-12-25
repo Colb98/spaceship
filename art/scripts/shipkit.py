@@ -284,6 +284,7 @@ class Geo:
     """Triangles to be, in game space. Faces of one `isle` form one closed solid."""
 
     _isles = 0
+    painted = set()  # solids whose wear on alien surfaces is light put there by hand: ice, embers
 
     def __init__(self):
         self.v, self.wear, self.emit = [], [], []
@@ -334,7 +335,11 @@ class Geo:
         self.emit += other.emit
         renamed = {}
         for i in range(len(other.f)):
-            isle = renamed.setdefault(other.isle[i], Geo.new_isle())
+            isle = renamed.get(other.isle[i])
+            if isle is None:
+                isle = renamed[other.isle[i]] = Geo.new_isle()
+                if other.isle[i] in Geo.painted:
+                    Geo.painted.add(isle)
             self.face([base + j for j in other.f[i]], other.code[i], isle, other.tone[i], other.uv[i], other.flat[i],
                       other.calm[i])  # fmt: skip
         return self
@@ -1058,6 +1063,7 @@ def _finish_mesh(geo, smooth):
     return {
         "game": game, "position": position, "tris": tris, "uvs": uvs, "colours": colours,
         "normals": _from_blender(normals.reshape(-1, 3)).reshape(-1, 3, 3), "blender_normals": normals,
+        "painted": np.isin(isle, list(Geo.painted)),
     }  # fmt: skip
 
 
@@ -1182,7 +1188,7 @@ def _bake_spill(records, gain):
     """Light from glowing faces on the alien surfaces near them, without shadows, into G.
 
     Those surfaces show no wear, so the channel is free. Stored as a square root, which keeps
-    the dark end smooth in 8 bits.
+    the dark end smooth in 8 bits. Solids in `Geo.painted` keep the light they were given.
     """
     hull = [r for r in records if r["kind"] == "hull"]
     places, facing, power = [], [], []
@@ -1205,7 +1211,8 @@ def _bake_spill(records, gain):
     for r in hull:
         code = np.round(r["colours"][:, 0, 2] * 255).astype(int) // 16
         takes = np.isin(code, (SHELL, SINEW, HORN)) & (r["colours"][..., 3].max(1) < 0.02)
-        r["colours"][takes, :, 1] = 0
+        by_hand = np.where(r["painted"][:, None], r["colours"][..., 1], 0)[takes]
+        r["colours"][takes, :, 1] = by_hand
         corner = r["tris"][takes].reshape(-1)
         if not len(corner):
             continue
@@ -1223,4 +1230,4 @@ def _bake_spill(records, gain):
             soft = square + power[i : i + 64][None].astype(np.float32) * 0.5
             total += np.sum(power[i : i + 64] * here * (0.25 + 0.75 * there) / (math.pi * soft), -1)
         glow = np.sqrt(np.clip(total * gain, 0, 1))
-        r["colours"][takes, :, 1] = glow[back.reshape(-1)].reshape(-1, 3)
+        r["colours"][takes, :, 1] = np.maximum(glow[back.reshape(-1)].reshape(-1, 3), by_hand)
