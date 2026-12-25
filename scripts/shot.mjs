@@ -6,6 +6,8 @@
 //     --run "<js>"       evaluated in the page before the shot; `dev` is window.dev.
 //                        The render loop is stopped first, so `dev.frame(1/60)` steps time.
 //     --name <file>      file name without extension; repeat --run/--name for several shots
+//     --windows          pretend to be Chrome on Windows. Babylon.js turns uniform buffers off
+//                        on a Mac, so shaders take another path there: check both
 //     --fps              also measure real frames per second for two seconds
 // Prints console errors and the value of each --run expression.
 import { mkdirSync } from 'node:fs';
@@ -38,7 +40,13 @@ const browser = await chromium.launch({
   headless: true,
   args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--hide-scrollbars'],
 });
-const page = await browser.newPage({ viewport: { width, height } });
+const page = await browser.newPage({
+  viewport: { width, height },
+  ...(args.includes('--windows') && {
+    userAgent:
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36',
+  }),
+});
 let failed = false;
 page.on('console', (message) => {
   if (!['error', 'warning'].includes(message.type())) return;

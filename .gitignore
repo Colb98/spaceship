@@ -26,3 +26,4 @@ Thumbs.db
 # Screenshots of scripts/shot.mjs
 .shots/
 .claude/worktrees/
+__pycache__/
