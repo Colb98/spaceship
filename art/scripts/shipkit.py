@@ -910,7 +910,8 @@ class Model:
             low = np.min([r["game"].min(0) for r in mine], 0)
             high = np.max([r["game"].max(0) for r in mine], 0)
             centre, half = (low + high) / 2, max((high - low).max() / 2, 1e-3)
-            uv_scale = max(float(np.abs(r["uvs"]).max()) for r in mine)
+            # Parts that are nothing but lights have no texture coordinates.
+            uv_scale = max(1e-3, *(float(np.abs(r["uvs"]).max()) for r in mine))
             for r in mine:
                 corner = r["tris"].reshape(-1)
                 position = np.round((r["game"][corner] - centre) / half * 32767).astype(np.int16)

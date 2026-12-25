@@ -51,6 +51,23 @@ import shipTankerUrl from '@assets/models/ship_tanker.glb?url';
 import slagBallUrl from '@assets/models/slag_ball.glb?url';
 import stationFuelUrl from '@assets/models/station_fuel.glb?url';
 import stationRepairUrl from '@assets/models/station_repair.glb?url';
+// Chapter 5
+import alienHaulerUrl from '@assets/models/alien_hauler.glb?url';
+import alienBurningGlassUrl from '@assets/models/alien_burning_glass.glb?url';
+import prismWardenMirrorUrl from '@assets/models/prism_warden_mirror.glb?url';
+import bossPrismWardenUrl from '@assets/models/boss_prism_warden.glb?url';
+import stationLighthouseUrl from '@assets/models/station_lighthouse.glb?url';
+import prismMirrorUrl from '@assets/models/prism_mirror.glb?url';
+import prismEchoUrl from '@assets/models/prism_echo.glb?url';
+import prismResonantUrl from '@assets/models/prism_resonant.glb?url';
+import prismWallUrl from '@assets/models/prism_wall.glb?url';
+import propProbeUrl from '@assets/models/prop_probe.glb?url';
+// Chapter 7
+import alienLightningRodUrl from '@assets/models/alien_lightning_rod.glb?url';
+import bossTempestGaleUrl from '@assets/models/boss_tempest_gale.glb?url';
+import bossTempestSurgeUrl from '@assets/models/boss_tempest_surge.glb?url';
+import gasCollectorUrl from '@assets/models/gas_collector.glb?url';
+import propStormGateUrl from '@assets/models/prop_storm_gate.glb?url';
 
 import {
   CanopyGlassMaterial,
@@ -114,6 +131,23 @@ const MODELS = {
   ship_tanker: { url: shipTankerUrl, paint: 'freighter' },
   station_fuel: { url: stationFuelUrl, paint: 'fuel' },
   station_repair: { url: stationRepairUrl, paint: 'repair' },
+  // Chapter 5, Prism Expanse
+  alien_hauler: { url: alienHaulerUrl, paint: 'prismHauler' },
+  alien_burning_glass: { url: alienBurningGlassUrl, paint: 'prismWarden' },
+  prism_warden_mirror: { url: prismWardenMirrorUrl, paint: 'prismWarden' },
+  boss_prism_warden: { url: bossPrismWardenUrl, paint: 'prismWarden' },
+  station_lighthouse: { url: stationLighthouseUrl, paint: 'lighthouse' },
+  prism_mirror: { url: prismMirrorUrl, paint: 'prismMirror' },
+  prism_echo: { url: prismEchoUrl, paint: 'prismEcho' },
+  prism_resonant: { url: prismResonantUrl, paint: 'prismResonant' },
+  prism_wall: { url: prismWallUrl, paint: 'prismWall' },
+  prop_probe: { url: propProbeUrl, paint: 'probe' },
+  // Chapter 7, Tempest Crown
+  alien_lightning_rod: { url: alienLightningRodUrl, paint: 'stormRod' },
+  boss_tempest_gale: { url: bossTempestGaleUrl, paint: 'tempestGale' },
+  boss_tempest_surge: { url: bossTempestSurgeUrl, paint: 'tempestSurge' },
+  gas_collector: { url: gasCollectorUrl, paint: 'collector' },
+  prop_storm_gate: { url: propStormGateUrl, paint: 'stormGate' },
 } as const satisfies Record<string, ModelEntry>;
 
 export type ModelName = keyof typeof MODELS;

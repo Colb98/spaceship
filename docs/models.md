@@ -53,6 +53,8 @@ Scripts in `art/scripts/` build every model from the shared kit, bake occlusion 
 | `stationkit.py` | Beams, drums, trusses, tank plating, windows, dishes, robot arms              |
 | `icekit.py`     | Hewn ice, icicles, blades and crystals; steel scales under rime               |
 | `forgekit.py`   | Cracked iron over embers, limbs with cast plates, chimneys, molten metal      |
+| `prismkit.py`   | Cut crystal with baked refraction, black glass, natural and jeweller's cuts   |
+| `stormkit.py`   | Insulators, windings, thick curved plates, horns, fins with rays              |
 
 - Scripts work in **game space** (x right, y up, z forward); only `Model.finish` converts.
 - A body is a dark core (`skin`, `core`) under separate plates. Never leave the core out: holes
@@ -62,7 +64,8 @@ Scripts in `art/scripts/` build every model from the shared kit, bake occlusion 
 - UVs are in metres. The node's `extras.uvScale` says how many metres 1 stands for.
 
 `python3 art/scripts/silhouettes.py` draws all enemies in black at one scale, and as they look at
-300 m. Every enemy has to be told apart there; add new ones to `FLEET`.
+300 m. Every enemy has to be told apart there; add new ones to `FLEET`. With `--large` it draws the
+large machines and the three crystals of chapter 5 (`LARGE`) at their own scale.
 
 Light can also be painted by hand: put the `isle` of a solid into `Geo.painted`, and its wear is
 kept as baked light on alien surfaces (codes 9, 10, 14). Ice owes its glowing edges to that, and
@@ -586,3 +589,82 @@ The pose in the file is the one at rest.
 - The links of the Leviathan are ball joints. The skirt at the end of a link and the ball at the
   origin of the next one share their centre, so up to 35 degrees between two links nothing
   opens; on the outer side of a bend more of the glowing ball comes out.
+
+## Chapters 5 and 7 as built
+
+Sizes are length x span x height in metres, with spikes, barbels and aerials. Together 9.3 MiB.
+
+| File                  | Size            | Triangles | Paint           | Script                 |
+| --------------------- | --------------- | --------- | --------------- | ---------------------- |
+| `alien_hauler`        | 117 x 44 x 38   | 26,397    | `prismHauler`   | `alien_prism.py`       |
+| `alien_burning_glass` | 80 x 77 x 162   | 17,713    | `prismWarden`   | `alien_prism.py`       |
+| `prism_warden_mirror` | 7.6 x 64 x 59   | 6,531     | `prismWarden`   | `prism_props.py`       |
+| `boss_prism_warden`   | 224 x 224 x 277 | 40,134    | `prismWarden`   | `boss_prism_warden.py` |
+| `station_lighthouse`  | 131 x 93 x 148  | 22,120    | `lighthouse`    | `settlers.py`          |
+| `prism_mirror`        | 6.9 x 61 x 63   | 5,616     | `prismMirror`   | `prism_props.py`       |
+| `prism_echo`          | 94 across       | 5,472     | `prismEcho`     | `prism_props.py`       |
+| `prism_resonant`      | 38 x 44 x 42    | 7,333     | `prismResonant` | `prism_props.py`       |
+| `prism_wall`          | 72 x 224 x 223  | 7,794     | `prismWall`     | `prism_props.py`       |
+| `prop_probe`          | 11 x 18 x 12    | 6,179     | `probe`         | `settlers.py`          |
+| `alien_lightning_rod` | 51 x 51 x 212   | 23,804    | `stormRod`      | `alien_rod.py`         |
+| `boss_tempest_gale`   | 194 x 77 x 68   | 31,310    | `tempestGale`   | `boss_tempest.py`      |
+| `boss_tempest_surge`  | 197 x 75 x 68   | 31,310    | `tempestSurge`  | `boss_tempest.py`      |
+| `gas_collector`       | 55 x 124 x 132  | 21,180    | `collector`     | `settlers.py`          |
+| `prop_storm_gate`     | 6 x 132 x 126   | 7,976     | `stormGate`     | `settlers.py`          |
+
+- **How crystal is made.** The shader does not refract, so `prismkit.gem` bakes it: it looks through
+  every facet of a convex stone, cuts the facet along the outlines of the far side that are seen
+  through it, and follows a ray from each corner to find its light. `Cut` holds the look: spread of
+  dark and bright, share of the second colour, fractures, ground edges. Cells that are too dark are
+  black glass. `OBSIDIAN` is the same with hardly any light: the dark shell of this fleet.
+- Crystal takes its body colour from the **engine** channel, because that runs from its own colour to
+  white, and the split light from the **lamps**. `setEngineGlow` therefore brightens or dims a
+  crystal. The strips stay free for hearts, charges and signals.
+- Gold is the colour of the Warden's strips: its heart, the light that leaks from its shell, its lit
+  mirrors and the pupil of the burning glass. Gold means that something can be hurt now.
+- The crystals with a rule of the game share neither shape nor colour: a flat silver disc with yellow
+  paddles, a white ball of cube corners, an amber star.
+- The twins hold no lamps and no signals: strips and engines at 0 leave them completely dark.
+
+| File                  | Attachment points                                                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `alien_hauler`        | `muzzle_flak`, `exhaust_l/r`, `smoke_pod_1` to `3`, `smoke_engine_l/r`, `smoke_hull`                                     |
+| `alien_burning_glass` | `muzzle_lens`, `light_focus`, `smoke_hull`                                                                               |
+| `boss_prism_warden`   | `muzzle_prism_1` to `4`, `light_core`, `smoke_core`, `smoke_prism_1` to `4`, `smoke_hull_1/2`                            |
+| `station_lighthouse`  | `lens`, `light_lens`, `beacon_top`, `beacon_wing_l/r`, `smoke_hull_1/2`                                                  |
+| `prop_probe`          | `beacon_top`, `smoke_hull`                                                                                               |
+| `alien_lightning_rod` | `muzzle_collar`, `muzzle_tip`, `light_collar`, `smoke_collar`, `smoke_hull`                                              |
+| `boss_tempest_*`      | `muzzle_horn`, `muzzle_bolt`, `light_horn`, `light_coil`, `exhaust_l/r`, `smoke_engine_l/r`, `smoke_horn`, `smoke_coil`, |
+|                       | `smoke_hull_1/2`                                                                                                         |
+| `gas_collector`       | `beacon_top`, `beacon_scoop_l/r`, `light_tank`, `smoke_hull_1/2`                                                         |
+
+### Parts that code moves in chapters 5 and 7
+
+As above: radians, about the pivot of the part, the pose in the file is the one at rest. "Glow" is
+`setStripGlow` unless it says engine.
+
+| Model                 | Part                         | Movement or light                                                                       | Driven by                             |
+| --------------------- | ---------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------- |
+| `boss_prism_warden`   | `door_1` to `door_6`         | Petals of the shell, all alike. Open: yaw 1.15 (66 degrees) about upright hinges        | `openness`; a `Mirage` is always open |
+|                       | `core`                       | Glow 0.6 behind the closed shell, 1.4 in the open                                       | `openness`                            |
+|                       | `prism_1` to `prism_4`       | Hide when broken: the claws of black glass stay. Engine glow 1.8 while it fires         | part state, `fireShards`              |
+| `prism_warden_mirror` | `glow_1`, `glow_2`, `glow_3` | Rings of light, embers at glow 1. Lit: 9, one after the other from the rim inwards      | `WardenMirror.lit`                    |
+| `alien_burning_glass` | `focus`                      | Pupil: glow 0.3 at rest, rising to 4 while the red line stands                          | its telegraph, `BurningGlass.reload`  |
+| `alien_hauler`        | `pod_1` to `pod_3`           | Engine glow 1 + damage. Hide when broken: claws and a cradle with stumps stay           | condition of the part                 |
+| `station_lighthouse`  | `fresnel`                    | The lens. Engine glow 1 at rest, 1.8 during a pulse                                     | `LightBeam`                           |
+| `prism_resonant`      | `hull` (the root)            | Trembles: a few centimetres and 0.02 rad, faster with damage; engine glow 1 to 2        | condition of the hull                 |
+| `alien_lightning_rod` | `leaf_1` to `leaf_8`         | Petals over the coil. Open: 0.84 (48 degrees) about the axis (z, 0, -x) of the position | `LightningRod.openness`               |
+|                       |                              | of their node, normalised, with `Quaternion.RotationAxis`                               |                                       |
+|                       | `hull`                       | Rings of the mast: glow 0.5 at rest, 2 with the charge                                  | `LightningRod.isCharged`              |
+| `boss_tempest_*`      | `seams`                      | Lines between the plates: glow 1 without, 3.2 with the shield                           | `TempestTwin.isShielded`              |
+|                       | `horn`                       | Glow 1; 2.5 while the shield is about to change sides, and before an arc                | `TempestPair.isSwapping`              |
+|                       | all                          | Fallen: glow 0 and engine glow 0                                                        | `TempestTwin.isDown`                  |
+| `gas_collector`       | `level_1` to `level_8`       | Lamps of the tank from below to the top: glow 1 or 0                                    | how full the tank is                  |
+| `prop_storm_gate`     | `lamps_blue`                 | Hide it once passed: `lamps_white` lies right below it                                  | `StormGate.isPassed`                  |
+
+- The Warden's zone `door` is the six parts `door_1` to `door_6`; there is no part named `door`.
+- Which way the Warden turns: its seams, buttresses and pinnacles trail behind positive yaw, so the
+  upper end of every seam lags. On its images, which turn the other way, the upper end leads.
+- The rod is wider than its shape while it is open: the tips of the petals stand 48 m from the axis.
+- The coil of the twins leans with the ship, and their horns have a longer tine on one side, so the
+  two are mirror images; `boss_tempest_surge` is reflected as a whole.

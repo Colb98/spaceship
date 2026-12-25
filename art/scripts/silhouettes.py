@@ -4,7 +4,7 @@
 
 Each row shows a model from behind, from the front, from the side, from above and in a turn, and
 then as it is seen at 300 m on a 1080p screen (camera of the game, sizes of src/game/looks.ts),
-enlarged three times. Needs Pillow and numpy, not Blender.
+enlarged three times. `--large` does the same for the large ones at 5 km. Needs Pillow and numpy, not Blender.
 """
 
 import argparse
@@ -19,6 +19,8 @@ from PIL import Image, ImageDraw
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 FLEET = ["alien_drone", "alien_interceptor", "alien_courier", "alien_phantom", "alien_bomber", "alien_minelayer", "alien_lancer", "alien_leech", "alien_stormcaller",
          "alien_blinker", "alien_ace", "alien_watcher"]  # fmt: skip
+# Large machines and crystals, drawn with --large at a smaller scale and seen at 5 km
+LARGE = ["alien_hauler", "alien_burning_glass", "alien_lightning_rod", "boss_prism_warden", "boss_tempest_gale", "boss_tempest_surge", "prism_mirror", "prism_echo", "prism_resonant"]
 # As drawn in the game, see SCALES in src/game/looks.ts
 SCALES = {"alien_drone": 1.75, "alien_interceptor": 1.25, "alien_courier": 1.4}
 VIEWS = (("behind", 0, 0), ("front", 180, 0), ("side", 90, 0), ("above", 0, 90), ("turning", 35, 25))
@@ -69,13 +71,17 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("models", nargs="*", default=FLEET)
     parser.add_argument("--out", default=os.path.join(ROOT, ".shots", "silhouettes.png"))
+    parser.add_argument("--large", action="store_true", help="large models, at 0.6 pixels per metre and 5 km")
     options = parser.parse_args()
+    scale, metres = (0.6, 5000) if options.large else (7.0, 300)
+    if options.large and options.models is FLEET:
+        options.models = LARGE
     cell, label, far = (250, 170), 150, 110
     sheet = Image.new("L", (label + cell[0] * len(VIEWS) + far * 3, 24 + cell[1] * len(options.models)), 236)
     draw = ImageDraw.Draw(sheet)
     for i, (title, *_) in enumerate(VIEWS):
         draw.text((label + cell[0] * i + 100, 6), title, fill=60)
-    draw.text((label + cell[0] * len(VIEWS) + 90, 6), "turning at 300 m, x3", fill=60)
+    draw.text((label + cell[0] * len(VIEWS) + 90, 6), f"turning at {metres} m, x3", fill=60)
     for row, name in enumerate(options.models):
         size = SCALES.get(name, 1)
         tris = triangles(name) * size
@@ -83,9 +89,9 @@ def main():
         length = np.ptp(tris.reshape(-1, 3), axis=0)
         draw.text((10, top + 70), f"{name}\n{length[2]:.0f} x {length[0]:.0f} x {length[1]:.0f} m" + (f"\n(x{size})" if size != 1 else ""), fill=20)
         for i, (_, yaw, pitch) in enumerate(VIEWS):
-            mask = shape(tris, yaw, pitch, 7.0, cell)
+            mask = shape(tris, yaw, pitch, scale, cell)
             sheet.paste(20, (label + cell[0] * i, top), mask)
-        small = shape(tris, 35, 25, PIXELS_PER_METRE, (far, cell[1] // 3))
+        small = shape(tris, 35, 25, PIXELS_PER_METRE * 300 / metres, (far, cell[1] // 3))
         sheet.paste(20, (label + cell[0] * len(VIEWS), top), small.resize((far * 3, cell[1] // 3 * 3), Image.Resampling.NEAREST))
         draw.line([(0, top), (sheet.width, top)], fill=190)
     os.makedirs(os.path.dirname(os.path.abspath(options.out)), exist_ok=True)
