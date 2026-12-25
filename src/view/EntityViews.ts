@@ -59,7 +59,8 @@ interface Wreck {
   model: ModelInstance;
   part: ModelPart;
   velocity: Vector3;
-  spin: Quaternion;
+  /** Radians per second about each axis. */
+  spin: Vector3;
   age: number;
 }
 
@@ -229,12 +230,12 @@ export class EntityViews {
     // The part turns about its own centre once it is free of the ship.
     part.node.setParent(null);
     const away = part.node.position.subtract(entity.position).normalize();
-    const turn = 0.02 + (entity.id % 5) * 0.004;
+    const turn = 1.2 + (entity.id % 5) * 0.24;
     this.wrecks.push({
       model: copy,
       part,
       velocity: entity.velocity.scale(0.82).addInPlace(away.scaleInPlace(24)),
-      spin: Quaternion.RotationYawPitchRoll(turn, turn * 1.7, -turn * 1.2),
+      spin: new Vector3(turn * 1.7, turn, -turn * 1.2),
       age: 0,
     });
   }
@@ -251,11 +252,14 @@ export class EntityViews {
       }
       const { node } = wreck.part;
       node.position.addInPlace(wreck.velocity.scaleToRef(dt, step));
-      node.rotationQuaternion?.multiplyInPlace(wreck.spin);
+      const { x, y, z } = wreck.spin;
+      Quaternion.RotationYawPitchRollToRef(y * dt, x * dt, z * dt, turned);
+      node.rotationQuaternion?.multiplyInPlace(turned);
       const shrink = Math.min(1, (WRECK_SECONDS - wreck.age) * 1.5);
-      if (shrink < 1) node.scaling.scaleInPlace(0.94);
+      if (shrink < 1) node.scaling.scaleInPlace(Math.exp(-3.7 * dt));
     }
   }
 }
 
 const step = new Vector3();
+const turned = new Quaternion();
