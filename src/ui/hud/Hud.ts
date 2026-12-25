@@ -1,0 +1,179 @@
+import { PartState } from '@/contracts/parts';
+import type { HudState } from '@/contracts/hud';
+
+import { glyph } from '../art';
+import { keycap } from '../controls';
+import { el, LiveClass, LiveText } from '../dom';
+import { formatNumber, onLanguageChange, tId } from '../i18n';
+import { DANGER_COLOURS } from '../viewModels';
+import type { GameSettings } from '../viewModels';
+import { BossPanel } from './BossPanel';
+import { ConditionPanel } from './ConditionPanel';
+import { Interference } from './Interference';
+import { MarkerLayer } from './MarkerLayer';
+import { MessagePanel } from './MessagePanel';
+import { ObjectivePanel } from './ObjectivePanel';
+import { Radar } from './Radar';
+import { Reticle } from './Reticle';
+import { WeaponPanel } from './WeaponPanel';
+
+/** Key of each action hint, `HudState.prompt`. */
+const PROMPT_KEYS: Readonly<Record<string, string>> = {
+  dock: 'G',
+  undock: 'G',
+  interact: 'G',
+  salvage: 'G',
+  warp: 'G',
+  repairKit: 'X',
+};
+
+/** Where the ship hologram has to be drawn, in CSS pixels from the top left of the window. */
+export interface HologramRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * The whole in-flight interface. Call `update` once per frame with the state object of the
+ * game; elements are written only where something changed.
+ */
+export class Hud {
+  readonly root = el('div', 'hud');
+  /** Changes when the window does. Give it to the `ShipHologram`. */
+  readonly hologramRect: HologramRect = { x: 0, y: 0, width: 0, height: 0 };
+  /** Called after each change of `hologramRect`. */
+  onLayout: (() => void) | null = null;
+
+  private readonly frame = el('div', 'hud-frame');
+  private readonly reticle = new Reticle();
+  private readonly markers = new MarkerLayer();
+  private readonly radar = new Radar();
+  private readonly objective = new ObjectivePanel();
+  private readonly boss = new BossPanel();
+  private readonly message = new MessagePanel();
+  private readonly weapons = new WeaponPanel();
+  private readonly condition = new ConditionPanel();
+  private readonly interference = new Interference(this.frame);
+
+  private readonly promptText = el('span', 'prompt-text');
+  private readonly promptKey = el('span', 'prompt-key');
+  private readonly prompt = el('div', 'prompt', this.promptKey, this.promptText);
+  private readonly hasPrompt = new LiveClass(this.prompt, 'is-visible');
+  private readonly scrapNode = el('span', 'amount-value');
+  private readonly coresNode = el('span', 'amount-value');
+  private readonly scrap = new LiveText(this.scrapNode);
+  private readonly cores = new LiveText(this.coresNode);
+  private readonly isBlind = new LiveClass(this.root, 'is-blind');
+  private readonly cleanup = new AbortController();
+  private readonly stopListening: () => void;
+  private lastPrompt: string | null = null;
+  private lastScrap = -1;
+  private lastCores = -1;
+  private width = 0;
+  private height = 0;
+
+  constructor(overlay: HTMLElement) {
+    this.frame.append(
+      this.markers.root,
+      this.reticle.leadElement,
+      this.reticle.root,
+      this.boss.root,
+      this.objective.root,
+      el(
+        'div',
+        'hud-wallet',
+        el('span', 'amount amount-scrap', glyph('scrap'), this.scrapNode),
+        el('span', 'amount amount-core', glyph('core'), this.coresNode),
+      ),
+      this.message.root,
+      this.condition.root,
+      this.radar.root,
+      this.weapons.root,
+      this.prompt,
+    );
+    this.root.append(this.interference.alarm, this.interference.glass, this.frame);
+    overlay.append(this.root);
+    window.addEventListener(
+      'resize',
+      () => {
+        this.measure();
+      },
+      { signal: this.cleanup.signal },
+    );
+    this.stopListening = onLanguageChange(() => {
+      this.lastPrompt = null;
+      this.lastScrap = -1;
+      this.lastCores = -1;
+    });
+    this.measure();
+    // The font changes the size of nothing that is measured, but late styles do.
+    requestAnimationFrame(() => {
+      this.measure();
+    });
+  }
+
+  /** Follows the settings that concern the HUD. */
+  applySettings(settings: Pick<GameSettings, 'flashReduction' | 'dangerColour'>): void {
+    this.interference.isFlickerAllowed = !settings.flashReduction;
+    this.root.classList.toggle('is-calm', settings.flashReduction);
+    this.root.style.setProperty('--danger', DANGER_COLOURS[settings.dangerColour]);
+  }
+
+  setVisible(isVisible: boolean): void {
+    this.root.classList.toggle('is-off', !isVisible);
+  }
+
+  update(state: HudState, dt: number): void {
+    const isBlind = state.parts.canopy === PartState.Broken;
+    this.isBlind.set(isBlind);
+    this.reticle.update(state, this.width, this.height);
+    this.markers.update(state, this.width, this.height);
+    if (!isBlind) this.radar.update(state);
+    this.objective.update(state);
+    this.boss.update(state);
+    this.message.update(state);
+    this.weapons.update(state);
+    this.condition.update(state, dt);
+    this.interference.update(state, dt);
+
+    if (state.scrap !== this.lastScrap) {
+      this.lastScrap = state.scrap;
+      this.scrap.set(formatNumber(state.scrap));
+    }
+    if (state.cores !== this.lastCores) {
+      this.lastCores = state.cores;
+      this.cores.set(formatNumber(state.cores));
+    }
+    this.hasPrompt.set(state.prompt !== null);
+    if (state.prompt !== null && state.prompt !== this.lastPrompt) {
+      this.promptText.textContent = tId('prompt', state.prompt);
+      const key = PROMPT_KEYS[state.prompt];
+      this.promptKey.replaceChildren(...(key ? [keycap(key)] : []));
+    }
+    this.lastPrompt = state.prompt;
+  }
+
+  dispose(): void {
+    this.cleanup.abort();
+    this.stopListening();
+    this.reticle.dispose();
+    this.markers.dispose();
+    this.message.dispose();
+    this.weapons.dispose();
+    this.root.remove();
+  }
+
+  private measure(): void {
+    this.width = window.innerWidth;
+    this.height = window.innerHeight;
+    this.radar.measure();
+    const box = this.condition.window.getBoundingClientRect();
+    this.hologramRect.x = box.left;
+    this.hologramRect.y = box.top;
+    this.hologramRect.width = box.width;
+    this.hologramRect.height = box.height;
+    this.onLayout?.();
+  }
+}

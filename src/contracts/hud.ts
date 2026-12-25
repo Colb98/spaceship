@@ -55,6 +55,9 @@ export interface HudMessage {
 export interface HudState {
   /** Metres per second. */
   speed: number;
+  /** Ends of the speed scale: full throttle and full boost. Left out, the base hull is used. */
+  maxSpeed?: number;
+  boostSpeed?: number;
   throttle: number;
   isBoosting: boolean;
   /** 0 to 1. */
@@ -74,6 +77,8 @@ export interface HudState {
   shipRoll: number;
 
   primaryWeapon: string;
+  /** Kind of ammunition in the primary weapon, for example `thermal`. */
+  ammo?: string;
   secondaryWeapon: string;
   secondaryAmmo: number;
   /** 0 to 1 while the missile lock builds up, 1 when locked. */

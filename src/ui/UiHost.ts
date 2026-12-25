@@ -1,0 +1,117 @@
+import { el } from './dom';
+import { getLanguage, onLanguageChange } from './i18n';
+import { directionOf, focusFirst, moveFocus } from './menuFocus';
+import type { Screen } from './Screen';
+
+const LEAVE_MS = 220;
+
+/**
+ * Shows one menu at a time above the game, with a stack for menus opened from menus, and
+ * makes all of them work with the keyboard. The mouse and the keys share one highlight:
+ * pointing at a control gives it the focus. A menu that was closed can be shown again; whoever
+ * created it disposes it.
+ */
+export class UiHost {
+  readonly root = el('div', 'ui-host');
+  private readonly stack: Screen[] = [];
+  private readonly cleanup = new AbortController();
+  private readonly stopListening: () => void;
+
+  constructor(overlay: HTMLElement) {
+    overlay.append(this.root);
+    const { signal } = this.cleanup;
+    window.addEventListener('keydown', this.onKeyDown, { signal });
+    this.root.addEventListener('pointermove', this.onPointerMove, { signal });
+    const markLanguage = (): void => {
+      document.documentElement.lang = getLanguage();
+    };
+    markLanguage();
+    this.stopListening = onLanguageChange(markLanguage);
+  }
+
+  /** The menu in front, or null while flying. */
+  get current(): Screen | null {
+    return this.stack.at(-1) ?? null;
+  }
+
+  /** Replaces everything with one menu, or with nothing. */
+  show(screen: Screen | null): void {
+    const previous = this.current;
+    for (const other of this.stack) if (other !== screen) this.leave(other);
+    this.stack.length = 0;
+    if (!screen) return;
+    this.stack.push(screen);
+    if (previous !== screen) this.enter(screen);
+  }
+
+  /** Opens a menu above the present one, which comes back with `pop`. */
+  push(screen: Screen): void {
+    if (this.current) this.leave(this.current);
+    this.stack.push(screen);
+    this.enter(screen);
+  }
+
+  pop(): void {
+    const screen = this.stack.pop();
+    if (screen) this.leave(screen);
+    if (this.current) this.enter(this.current);
+  }
+
+  dispose(): void {
+    this.cleanup.abort();
+    this.stopListening();
+    for (const screen of this.stack) screen.dispose();
+    this.stack.length = 0;
+    this.root.remove();
+  }
+
+  private enter(screen: Screen): void {
+    screen.root.classList.remove('is-leaving');
+    screen.root.classList.add('is-entering');
+    screen.refresh();
+    this.root.append(screen.root);
+    screen.onShown();
+    if (!screen.root.contains(document.activeElement)) focusFirst(screen.root);
+    // Content written later, such as a new tab, must not play the opening again.
+    window.setTimeout(() => {
+      screen.root.classList.remove('is-entering');
+    }, 900);
+  }
+
+  private leave(screen: Screen): void {
+    screen.onHidden();
+    screen.root.classList.remove('is-entering');
+    screen.root.classList.add('is-leaving');
+    window.setTimeout(() => {
+      if (screen.root.classList.contains('is-leaving')) screen.root.remove();
+    }, LEAVE_MS);
+  }
+
+  private readonly onPointerMove = (event: PointerEvent): void => {
+    const screen = this.current;
+    if (!screen || !(event.target instanceof Element) || event.buttons !== 0) return;
+    if (document.activeElement instanceof HTMLTextAreaElement) return;
+    const control = event.target.closest<HTMLElement>('button:not(:disabled)');
+    if (control && screen.root.contains(control) && document.activeElement !== control) {
+      control.focus({ preventScroll: true });
+    }
+  };
+
+  private readonly onKeyDown = (event: KeyboardEvent): void => {
+    const screen = this.current;
+    if (!screen) return;
+    if (event.code === 'Escape') {
+      event.preventDefault();
+      screen.back();
+      return;
+    }
+    if (screen.handleKey(event)) {
+      event.preventDefault();
+      return;
+    }
+    const direction = directionOf(event);
+    if (!direction) return;
+    event.preventDefault();
+    moveFocus(screen.root, direction);
+  };
+}

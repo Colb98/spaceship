@@ -1,0 +1,435 @@
+/* Menus: shared parts ---------------------------------------------------------------- */
+
+.ui-host {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.screen.is-entering {
+  animation: screen-in 0.35s ease-out;
+}
+
+.screen.is-leaving {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+@keyframes screen-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Panels slide in from their own side once, when the screen opens. */
+.is-entering :is(.map-panel, .shop-card, .briefing-side, .pause-side, .result-side, .over-side) {
+  animation: from-right 0.6s var(--ease);
+}
+
+.is-entering
+  :is(.shop-list, .briefing-main, .pause-main, .result-main, .over-main, .settings-pages) {
+  animation: from-left 0.6s var(--ease);
+}
+
+@keyframes from-right {
+  from {
+    transform: translateX(3rem);
+    opacity: 0;
+  }
+}
+
+@keyframes from-left {
+  from {
+    transform: translateX(-3rem);
+    opacity: 0;
+  }
+}
+
+:where(.screen button) {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+:where(.screen button:disabled) {
+  cursor: default;
+}
+
+.screen :focus {
+  outline: none;
+}
+
+.screen-head {
+  position: absolute;
+  left: 3rem;
+  right: 3rem;
+  top: 2rem;
+  display: flex;
+  align-items: center;
+  gap: 2.5rem;
+}
+
+.head-title {
+  font-size: 2.1rem;
+  font-weight: 600;
+  font-stretch: 116%;
+  line-height: 1.2;
+}
+
+.screen-foot {
+  position: absolute;
+  left: 3rem;
+  right: 3rem;
+  bottom: 1.8rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.side-title {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-soft);
+  line-height: 1.4;
+}
+
+.button {
+  --cut: 0.8rem;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+  min-height: 3rem;
+  padding: 0.45rem 1.4rem;
+  background: rgb(168 220 236 / 13%);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%
+  );
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+
+.button:focus {
+  background: #e9f8fc;
+  color: #06101a;
+}
+
+.button:focus .keycap {
+  border-color: rgb(6 16 26 / 50%);
+  background: none;
+  color: #06101a;
+}
+
+.button:active {
+  transform: translateY(1px);
+}
+
+.button:disabled {
+  background: rgb(168 220 236 / 7%);
+  color: var(--text-faint);
+}
+
+.button-quiet {
+  background: none;
+}
+
+.button-main {
+  min-width: 15rem;
+  min-height: 3.6rem;
+  background: var(--amber);
+  color: #1c1003;
+  font-size: 1.2rem;
+  font-weight: 680;
+}
+
+.button-main:focus {
+  background: #ffd592;
+  color: #1c1003;
+}
+
+.button-main:disabled {
+  background: rgb(255 184 77 / 18%);
+  color: #d8b98a;
+}
+
+.button-warning {
+  background: rgb(255 143 46 / 26%);
+}
+
+.button-warning:focus {
+  background: var(--state-2);
+  color: #1c0d02;
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.back-button {
+  padding-left: 0;
+}
+
+.back-button:focus {
+  padding-left: 1.4rem;
+}
+
+/* Large text menu: the marker is the same arc tick as on the flight gauges. */
+.menu-list {
+  display: grid;
+  justify-items: start;
+  gap: 0.15rem;
+}
+
+.menu-item {
+  position: relative;
+  display: grid;
+  min-width: 19rem;
+  padding: 0.5rem 1.6rem 0.5rem 1.5rem;
+  color: var(--text-soft);
+  transition:
+    color 0.12s,
+    transform 0.18s var(--ease);
+}
+
+.menu-item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 0.2rem;
+  height: 1rem;
+  background: rgb(168 220 236 / 35%);
+  transform: translateY(-50%);
+  transition:
+    height 0.18s var(--ease),
+    background 0.12s;
+}
+
+.menu-item:focus {
+  color: #fff;
+  background: linear-gradient(90deg, rgb(111 227 255 / 20%), transparent 85%);
+}
+
+.menu-item:focus::before {
+  height: 100%;
+  background: var(--cyan);
+}
+
+.menu-item:disabled {
+  color: #71858f;
+}
+
+.menu-label {
+  font-size: 1.45rem;
+  font-weight: 550;
+  font-stretch: 106%;
+  line-height: 1.3;
+}
+
+.menu-detail {
+  font-size: 1rem;
+  line-height: 1.4;
+  color: var(--text-soft);
+}
+
+.menu-item:disabled .menu-detail {
+  color: #71858f;
+}
+
+.confirmation {
+  display: grid;
+  gap: 1.4rem;
+  width: 27rem;
+}
+
+.confirmation-text {
+  font-size: 1.25rem;
+  line-height: 1.45;
+}
+
+.wallet {
+  display: flex;
+  gap: 1.6rem;
+  font-size: 1.15rem;
+}
+
+.price {
+  display: inline-flex;
+  gap: 0.9rem;
+}
+
+.price .is-short {
+  color: #ffb27a;
+}
+
+.button-main .amount .glyph {
+  color: inherit;
+}
+
+.stars {
+  display: inline-flex;
+  gap: 0.18rem;
+}
+
+.stars .glyph,
+.star-goals .glyph {
+  width: 1.05rem;
+  height: 1.05rem;
+  color: rgb(168 220 236 / 24%);
+}
+
+.stars .is-earned,
+.star-goals .is-earned .glyph {
+  color: var(--amber);
+}
+
+.lock-mark {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+/* Property bars */
+.stats {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  align-items: center;
+  gap: 0.42rem 1rem;
+}
+
+.stat-name {
+  color: var(--text-soft);
+}
+
+.stat-value {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.stat-bar {
+  position: relative;
+  flex: 1;
+  height: 0.38rem;
+  background: rgb(168 220 236 / 14%);
+}
+
+.stat-base,
+.stat-delta {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  background: #d9eef5;
+}
+
+.stat-delta.is-better {
+  background: var(--cyan);
+}
+
+.stat-delta.is-worse {
+  background: repeating-linear-gradient(
+    -55deg,
+    #ff9c45 0 0.16rem,
+    rgb(255 156 69 / 25%) 0.16rem 0.34rem
+  );
+}
+
+.stat-change {
+  width: 2rem;
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.stat-change.is-better {
+  color: var(--cyan);
+}
+
+.stat-change.is-worse {
+  color: #ff9c45;
+}
+
+/* Condition of the ship as a list */
+.part-list {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.part-row {
+  display: grid;
+  grid-template-columns: 0.7rem 1fr max-content;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.part-mark {
+  width: 0.7rem;
+  height: 0.7rem;
+  transform: rotate(45deg) scale(0.85);
+  background: var(--state-0);
+}
+
+.part-state-1 .part-mark {
+  background: var(--state-1);
+}
+
+.part-state-2 .part-mark {
+  background: var(--state-2);
+}
+
+.part-state-3 .part-mark {
+  background: none;
+  box-shadow: inset 0 0 0 0.12rem #c98a68;
+}
+
+.part-condition {
+  color: var(--text-soft);
+}
+
+.part-state-1 .part-condition {
+  color: var(--state-1);
+}
+
+.part-state-2 .part-condition {
+  color: var(--state-2);
+}
+
+.part-state-3 .part-condition {
+  color: #e0a483;
+}
+
+.portrait {
+  display: block;
+  width: 7rem;
+  height: 7rem;
+  object-fit: cover;
+}
+
+.item-picture {
+  display: block;
+  object-fit: contain;
+}
