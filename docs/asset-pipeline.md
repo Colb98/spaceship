@@ -9,6 +9,7 @@
 | `assets/models/`   | Exported `.glb` models                                      | Yes          |
 | `assets/textures/` | Textures and environment maps                               | Yes          |
 | `assets/audio/`    | Music and sound effects                                     | Yes          |
+| `assets/ui/`       | Pictures and icons of the screens                           | Yes          |
 
 `art/` is the editable source. `assets/` holds only what the game loads. Both are committed,
 so anyone can re-export a model.
@@ -58,6 +59,45 @@ exporting. A model is accepted on how it looks in the game, not on the script fi
 
 Everything in `assets/` is inlined into the standalone HTML as base64, which adds about a
 third to its size. Keep each file small and delete assets that are no longer used.
+
+## Pictures of the missions and the bosses
+
+`assets/ui/missions/<id>.webp` (1280 x 720, at most 130 KB, one for each mission and `endless`) and
+`assets/ui/bosses/<n>.webp` (1200 x 900 with alpha, at most 110 KB) are rendered in Blender from the
+models of the game. Never edit them by hand:
+
+```bash
+blender=/Applications/Blender.app/Contents/MacOS/Blender
+# Two pictures at full quality
+$blender --background --factory-startup --python art/scripts/pictures.py -- 3-4 boss-7
+# A quick look at a chapter, in .shots/pictures
+$blender --background --factory-startup --python art/scripts/pictures.py -- --chapter 3 --draft
+```
+
+`--bosses` and `--all` render more at once, `--out <folder>` writes somewhere else. A picture takes
+10 to 40 seconds on the GPU of an M5 Pro, a draft about 6.
+
+| File in `art/scripts/`                  | Holds                                                                                |
+| --------------------------------------- | ------------------------------------------------------------------------------------ |
+| `pictures.py`                           | The command line                                                                     |
+| `pictures_early.py`, `_late`, `_bosses` | One function for each picture: chapters 1 to 5, 6 to 10 and `endless`, the portraits |
+| `picturekit.py`                         | Camera, light, models in the paints of `paints.ts`, rocks, beams, sparks, the finish |
+| `skykit.py`                             | Skies, planets, black hole, explosions and clouds, painted by shaders                |
+| `growthkit.py`                          | The living things of chapter 4, which have no model                                  |
+
+- The sky comes from the shaders in `src/world/render/glsl` and the colours in
+  `src/world/gen/systems.ts`, and the paints from `src/view/materials/paints.ts`. Change those, and the
+  pictures show it when they are rendered again. The scripts read these files with simple patterns, so a
+  picture that fails after a refactoring needs a look at `skykit.py`.
+- **To add a picture**, write a function with `@picture('<id>', fov=..., seed=...)`. Everything is placed
+  by where it shows: `pic.at(0.65, 0.5, 40)` is the point at 65 percent of the width and half the height,
+  40 m away. A heading of 0 flies into the picture, 90 to the right, 180 towards the eye. The function
+  returns the arguments of `Picture.finish`: exposure, bloom, haze, focus.
+- The text of the briefing covers the left 45 percent and a panel the right 20: put the subject at 55 to 75
+  percent of the width, keep the left third calm, and look at the result at 160 x 90 as well. Red beams and
+  zones only where the picture shows exactly such an attack.
+- The star map draws the bosses as black shapes from their alpha, so nothing in a portrait may glow beyond
+  its own surface: no `dot`, `streak` or flames there.
 
 ## Using an asset in code
 
