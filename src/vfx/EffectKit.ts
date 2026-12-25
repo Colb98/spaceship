@@ -1,9 +1,12 @@
+import type { Camera } from '@babylonjs/core/Cameras/camera';
+import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 
 import { Rng } from '@/core/Rng';
 
 import { Debris, DebrisKind } from './Debris';
 import type { Distortion } from './Distortion';
+import { Fireballs } from './Fireballs';
 import type { Flipbooks } from './flipbooks';
 import { Glows } from './Glows';
 import { LightPool } from './LightPool';
@@ -14,16 +17,20 @@ import { Ribbons } from './Ribbons';
 import type { SceneDepth } from './SceneDepth';
 import { Sparks, travelled } from './Sparks';
 import type { VfxFrame } from './VfxFrame';
+import { createVolumeNoise } from './VolumeNoise';
 
 /** The building blocks that every recipe (impact, explosion, damage) is made of. */
 export class EffectKit {
   readonly sparks: Sparks;
   readonly glows: Glows;
   readonly puffs: Puffs;
+  /** Volumes for close explosions, on machines that can afford them. */
+  readonly fireballs: Fireballs | null;
   readonly ribbons: Ribbons;
   readonly lightning: Lightning;
   readonly lights: LightPool;
   readonly debris: Readonly<Record<DebrisKind, Debris>>;
+  private readonly noise: BaseTexture;
   private readonly batches: readonly ParticleBatch<never>[];
   /** Only for looks, so it is separate from the random numbers of the simulation. */
   readonly rng = new Rng('vfx');
@@ -35,12 +42,16 @@ export class EffectKit {
     readonly distortion: Distortion | null,
     flipbooks: Flipbooks,
     depth: SceneDepth | null,
+    /** Set on machines that can afford fire as real volumes. */
+    volumeCamera: Camera | null = null,
   ) {
     this.sparks = new Sparks(frame, 10_240);
     this.glows = new Glows(frame, 1024);
-    this.puffs = new Puffs(frame, 2048, flipbooks);
+    this.noise = createVolumeNoise(frame.scene);
+    this.puffs = new Puffs(frame, 2048, flipbooks, this.noise);
+    this.fireballs = volumeCamera ? new Fireballs(frame, volumeCamera, this.noise) : null;
     this.ribbons = new Ribbons(frame, 3072);
-    this.lightning = new Lightning(frame, 128);
+    this.lightning = new Lightning(frame, 224);
     this.lights = new LightPool(frame);
     this.debris = {
       [DebrisKind.Metal]: new Debris(frame, DebrisKind.Metal, 640, depth),
@@ -92,18 +103,22 @@ export class EffectKit {
   flush(): void {
     const { now } = this.frame;
     for (const batch of this.batches) batch.flush(now);
+    this.fireballs?.flush();
   }
 
   warmUp(): void {
     for (const batch of this.batches) batch.warmUp();
+    this.fireballs?.warmUp();
   }
 
   coolDown(): void {
     for (const batch of this.batches) batch.coolDown();
+    this.fireballs?.coolDown();
   }
 
   clear(): void {
     for (const batch of this.batches) batch.clear();
+    this.fireballs?.clear();
     this.lights.clear();
     this.distortion?.clear();
   }
@@ -117,7 +132,9 @@ export class EffectKit {
 
   dispose(): void {
     for (const batch of this.batches) batch.dispose();
+    this.fireballs?.dispose();
     this.lights.dispose();
+    this.noise.dispose();
   }
 }
 

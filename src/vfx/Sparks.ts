@@ -19,20 +19,23 @@ attribute vec4 drift;
 attribute vec4 look;
 attribute vec4 tint;
 varying vec2 vUv;
-varying vec3 vColor;
-varying float vRatio;
-const float SHUTTER = 0.03;
+varying vec4 vColor;
+varying vec2 vRatio;
+const float SHUTTER = 0.032;
 vec3 at(float age, vec3 bend) {
   float travel = velocity.w > 0.001 ? (1.0 - exp(-velocity.w * age)) / velocity.w : age;
-  return velocity.xyz * travel + drift.xyz * age + bend * travel * age;
+  // Hot grains burn unevenly and are pushed about by their own gas.
+  vec3 stray = sin(age * (9.0 + 14.0 * fract(look.z * 0.37)) + look.z * vec3(1.0, 1.7, 2.3)) * look.w
+    * length(velocity.xyz) * 0.02 * min(age * 6.0, 1.0);
+  return velocity.xyz * travel + drift.xyz * age + bend * travel * age + stray;
 }
 void main() {
   float age = now - origin.w;
   float x = age / drift.w;
   gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
   vUv = position.xy;
-  vColor = vec3(0.0);
-  vRatio = 1.0;
+  vColor = vec4(0.0);
+  vRatio = vec2(1.0, 0.0);
   if (!(x >= 0.0 && x < 1.0)) return;
   float seed = look.z;
   vec3 bend = (hash3(seed) - 0.5) * look.w * length(velocity.xyz);
@@ -59,7 +62,7 @@ void main() {
   vec3 side = normalize(cross(along, eye - middle) + vec3(1e-6));
   vec3 p = middle + side * position.x * width + along * position.y * width;
   gl_Position = viewProjection * vec4(p, 1.0);
-  vRatio = width / (len + 2.0 * width);
+  vRatio = vec2(width / (len + 2.0 * width), seed);
   float heat = look.y * pow(1.0 - x, 0.85);
   float twinkle = 0.72 + 0.28 * sin(age * (38.0 + 50.0 * hash1(seed)) + seed);
   vec3 fire = heatLight(heat) * 17.0;
@@ -67,22 +70,31 @@ void main() {
   // Thin sparks keep some of the light they lose by being widened to a pixel.
   float kept = pow(clamp(base / width, 0.0, 1.0), 0.8);
   float spread = 1.0 / (1.0 + 0.25 * len / (width * 6.0));
-  vColor = mix(fire, plain, tint.a) * twinkle * kept * mix(1.0, spread, 0.6)
-    * smoothstep(0.6, 3.0, far) * clearTo(head);
+  vColor = vec4(mix(fire, plain, tint.a) * twinkle * kept * mix(1.0, spread, 0.6)
+    * smoothstep(0.6, 3.0, far) * clearTo(head), tint.a);
 }`;
 
 const fragmentSource = `
 precision highp float;
+${MATH_GLSL}
 varying vec2 vUv;
-varying vec3 vColor;
-varying float vRatio;
+varying vec4 vColor;
+varying vec2 vRatio;
 void main() {
-  float past = max(abs(vUv.y) - (1.0 - 2.0 * vRatio), 0.0) / (2.0 * vRatio);
-  float d = length(vec2(vUv.x, past));
-  float body = pow(max(1.0 - d, 0.0), 1.3);
-  // The front is where the spark is now: brightest there, fading along the trail.
-  float fade = mix(0.08, 1.0, smoothstep(-1.0, 0.9, vUv.y));
-  gl_FragColor = vec4(vColor * body * fade, 1.0);
+  float ratio = vRatio.x;
+  // 1 at the head, 0 at the end of the trail.
+  float y = clamp((vUv.y + 1.0 - 2.0 * ratio) / max(2.0 - 4.0 * ratio, 1e-3), 0.0, 1.0);
+  float past = max(abs(vUv.y) - (1.0 - 2.0 * ratio), 0.0) / (2.0 * ratio);
+  // The trail thins out behind a small round head. A spark that stands still is only the head.
+  float isLong = smoothstep(0.45, 0.15, ratio);
+  float thin = mix(1.0, 0.16 + 0.62 * y * y, isLong * (1.0 - smoothstep(0.985, 1.0, y) * 0.35));
+  float d = length(vec2(vUv.x / thin, past));
+  float body = exp(-d * d * 4.5) + 0.12 * max(1.0 - length(vec2(vUv.x, past)), 0.0);
+  float grain = 0.72 + 0.56 * noise2(vec2(y * 7.0 + vRatio.y, vRatio.y * 3.0));
+  float fade = mix(1.0, y * y * (0.35 + 0.65 * y) * grain, isLong);
+  // What lies behind has cooled already.
+  vec3 color = vColor.rgb * mix(mix(vec3(0.95, 0.5, 0.2), vec3(1.0), y), vec3(1.0), max(vColor.a, 1.0 - isLong));
+  gl_FragColor = vec4(color * body * fade * 1.25 * smoothstep(1.0, 0.85, abs(vUv.x)), 1.0);
 }`;
 
 /** Description of the next spark. One instance is reused: set every field that matters. */

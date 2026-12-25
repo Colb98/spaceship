@@ -103,7 +103,7 @@ export class Pulses implements HazardView {
   }
 
   update(now: number, _dt: number, blend: number): void {
-    const { shells, rings } = this.context.volumes;
+    const { shells } = this.context.volumes;
     this.showRadar(blend);
     this.showSensors(now);
     for (let i = this.waves.length - 1; i >= 0; i--) {
@@ -123,9 +123,6 @@ export class Pulses implements HazardView {
       const left = (1 - x) ** 1.4;
       const { kind, position, color, power, trail, seed } = wave;
       shells.add(kind, position, radius, color, power * left, x, trail, seed);
-      if (kind === ShellKind.Discharge && radius < 700) {
-        rings.add(RingKind.Line, position, UP, radius, color, power * left * 0.5, 0.012);
-      }
     }
   }
 

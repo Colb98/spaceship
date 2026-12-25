@@ -34,6 +34,8 @@ export interface Blast {
 
 /** Hulls larger than this burn along their length before they burst. */
 const CHAIN_SIZE = 14;
+/** Hulls larger than this burst in several places, one after the other. */
+const CLUSTER_SIZE = 20;
 const LONGEST_CHAIN = 2.6;
 
 /**
@@ -72,7 +74,7 @@ function emitFireball(kit: EffectKit, blast: Blast): void {
   const seconds = fireSeconds(size);
   const root = Math.sqrt(size);
 
-  const glare = size > 20 ? 3 : 4.4;
+  const glare = size > 20 ? 2.6 : 3.4;
   flash(
     kit,
     birth,
@@ -80,8 +82,8 @@ function emitFireball(kit: EffectKit, blast: Blast): void {
     velocity,
     size * glare,
     FLASH,
-    10,
-    Math.min(0.2, 0.075 + 0.018 * root),
+    6,
+    Math.min(0.17, 0.05 + 0.014 * root),
   );
   const glow = glows.spec;
   glow.kind = GlowKind.Soft;
@@ -91,20 +93,20 @@ function emitFireball(kit: EffectKit, blast: Blast): void {
   glow.startSize = size * 4.5;
   glow.endSize = size * 6;
   glow.fade = 1.8;
-  setScaled(glow.tint, WARM, 0.4);
+  setScaled(glow.tint, WARM, 0.26);
   glows.emit(birth);
   glow.kind = GlowKind.Shell;
   glow.life = 0.34 * seconds;
   glow.startSize = size * 0.8;
   glow.endSize = size * 6.5;
   glow.fade = 2;
-  setScaled(glow.tint, HOT, 0.6 * richness);
+  setScaled(glow.tint, HOT, 0.42 * richness);
   glows.emit(birth);
   glow.kind = GlowKind.Streak;
   glow.life = 0.16 + 0.03 * root;
   glow.startSize = size * 9;
   glow.endSize = size * 13;
-  setScaled(glow.tint, FLASH, 1.5 * richness);
+  setScaled(glow.tint, FLASH, 0.9 * richness);
   glows.emit(birth);
   // In front of the fire, seen from the camera: inside of it the light would burn a hole into
   // the nearest hull and leave everything else dark.
@@ -124,6 +126,8 @@ function emitFireball(kit: EffectKit, blast: Blast): void {
 
   // The fire keeps some of the speed of the ship and is left behind slowly.
   velocity.scaleToRef(0.75, gasDrift);
+  const isVolume = burnsAsVolume(kit, blast);
+  if (isVolume) addVolumes(kit, blast, seconds);
   const lobes = kit.count((5 + Math.min(7, root * 1.1)) * (0.45 + 0.55 * richness));
   for (let i = 0; i < lobes; i++) {
     const lobe = LOBES[i] ?? LOBES[0];
@@ -139,7 +143,7 @@ function emitFireball(kit: EffectKit, blast: Blast): void {
   }
   const used = LOBES.slice(0, lobes + 1).sort((a, b) => a.depth - b.depth);
   const { spec } = puffs;
-  for (const lobe of used) {
+  for (const lobe of isVolume ? [] : used) {
     const isHeart = lobe === heart;
     const wait = isHeart ? 0 : rng.next() ** 1.5 * 0.2 * seconds;
     spec.layer =
@@ -168,17 +172,17 @@ function emitFireball(kit: EffectKit, blast: Blast): void {
   }
 
   sparkFan(kit, birth, position, velocity, {
-    count: (80 + 62 * root) * (0.4 + 0.6 * richness),
+    count: (110 + 90 * root) * (0.4 + 0.6 * richness),
     direction: UP,
     spread: EVERYWHERE,
-    slowest: size * 1.6 + 5,
-    fastest: 26 * size ** 0.72 + 26,
-    shortest: 0.3 * seconds,
-    longest: 1.25 * seconds,
-    width: 0.02 * size ** 0.62,
-    heat: 1.1,
+    slowest: size * 1.2 + 4,
+    fastest: 30 * size ** 0.72 + 30,
+    shortest: 0.22 * seconds,
+    longest: 1.3 * seconds,
+    width: 0.0125 * size ** 0.62,
+    heat: 1.12,
     drag: 1.9,
-    curl: 0.03,
+    curl: 0.09,
     scatter: size * 0.5,
   });
   burstingSparks(
@@ -190,23 +194,23 @@ function emitFireball(kit: EffectKit, blast: Blast): void {
     EVERYWHERE,
     kit.count((4 + root * 1.6) * richness),
     24 * size ** 0.7 + 20,
-    0.018 * size ** 0.6,
+    0.012 * size ** 0.6,
   );
   if (richness < 0.6) return;
 
   // Embers drift in the smoke long after the bang.
   sparkFan(kit, birth + 0.1 * seconds, position, gasDrift, {
-    count: 26 + 14 * root,
+    count: 40 + 26 * root,
     direction: UP,
     spread: EVERYWHERE,
     slowest: size * 0.4,
     fastest: size * 3.4 + 6,
     shortest: 1.3 * seconds,
     longest: 3.2 * seconds,
-    width: 0.02 * size ** 0.6,
-    heat: 0.74,
+    width: 0.011 * size ** 0.6,
+    heat: 0.78,
     drag: 1.3,
-    curl: 0.12,
+    curl: 0.3,
     scatter: size,
   });
   chunks(kit, birth, position, velocity, {
@@ -221,11 +225,11 @@ function emitFireball(kit: EffectKit, blast: Blast): void {
     heat: 0.95,
     scatter: size * 0.7,
     trails: Math.min(11, Math.round(3.5 + root * 1.1)),
-    trailFrom: size * 1.5,
+    trailFrom: size,
   });
 
   // What is left: dark smoke with a heart that glows for a while.
-  const remains = kit.count(3 + Math.min(4, root * 0.6));
+  const remains = isVolume ? 0 : kit.count(3 + Math.min(4, root * 0.6));
   const thinning = size > 20 ? 0.6 : 1;
   for (let i = 0; i < remains; i++) {
     kit.anyDirectionToRef(offset).scaleInPlace(size * rng.range(0.3, 1.1));
@@ -251,6 +255,43 @@ function emitFireball(kit: EffectKit, blast: Blast): void {
     spec.erosion = 1;
     // Late enough not to cover the fire while it is at its best.
     puffs.emit(birth + seconds * rng.range(0.5, 0.85));
+  }
+}
+
+/** Close explosions are worth a volume; from afar nobody can tell it from sprites. */
+function burnsAsVolume(
+  { fireballs, frame }: EffectKit,
+  { position, size, richness = 1 }: Blast,
+): boolean {
+  if (!fireballs?.hasRoom || richness < 0.6) return false;
+  return Vector3.Distance(position, frame.eye) < 60 + size * 9;
+}
+
+/** One ball of fire, or a cluster that goes off piece by piece for the hull of a large ship. */
+function addVolumes(kit: EffectKit, { birth, position, size }: Blast, seconds: number): void {
+  const { fireballs, rng } = kit;
+  if (!fireballs) return;
+  const life = Math.min(2 * seconds, 2.4 + seconds);
+  const isLarge = size > CLUSTER_SIZE;
+  const parts = isLarge ? 4 : 1;
+  for (let i = 0; i < parts; i++) {
+    const isHeart = i === 0;
+    kit.anyDirectionToRef(offset);
+    axis.copyFrom(kit.anyDirectionToRef(way));
+    const share = isHeart ? (isLarge ? 0.82 : 1) : rng.range(0.42, 0.6);
+    offset.scaleInPlace(isHeart ? 0 : size * rng.range(0.85, 1.25));
+    const wait = isHeart ? 0 : rng.range(0.04, 0.3) * seconds;
+    offset.scaleToRef(0.32 / seconds, way).addInPlace(gasDrift);
+    offset.addInPlace(position);
+    fireballs.add(
+      birth + wait,
+      life * (0.6 + 0.4 * share),
+      offset,
+      way,
+      axis,
+      size * share,
+      rng.next(),
+    );
   }
 }
 
@@ -443,3 +484,5 @@ const PRISM = new Color3(0.55, 0.62, 1);
 const gasDrift = new Vector3();
 const toEye = new Vector3();
 const offset = new Vector3();
+const way = new Vector3();
+const axis = new Vector3();

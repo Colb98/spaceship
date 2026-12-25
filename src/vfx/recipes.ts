@@ -215,9 +215,9 @@ export function chunks(
     if (options.kind === DebrisKind.Metal) {
       // Plates, beams and lumps from one shape.
       const form = rng.next();
-      if (form < 0.55) spec.size.set(1, rng.range(0.1, 0.22), rng.range(0.5, 1.1));
-      else if (form < 0.8) spec.size.set(0.2, 0.18, rng.range(1.1, 1.7));
-      else spec.size.set(0.6, 0.5, 0.7);
+      if (form < 0.5) spec.size.set(1, rng.range(0.1, 0.2), rng.range(0.55, 1.1));
+      else if (form < 0.78) spec.size.set(0.22, 0.2, rng.range(1.1, 1.7));
+      else spec.size.set(0.55, 0.5, 0.75);
     } else {
       spec.size.set(rng.range(0.6, 1), rng.range(0.6, 1.1), rng.range(0.6, 1));
     }

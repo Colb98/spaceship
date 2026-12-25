@@ -18,6 +18,7 @@ export const EFFECT_ORDER = {
   plumes: 10,
   shields: 20,
   puffs: 30,
+  fireballs: 31,
   glows: 40,
   beams: 50,
   telegraphs: 60,

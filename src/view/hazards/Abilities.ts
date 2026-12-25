@@ -5,12 +5,12 @@ import type { GameEvents } from '@/contracts/events';
 import { EMP_RADIUS } from '@/gameplay/abilities';
 import { EnemyShip } from '@/gameplay/enemies/EnemyShip';
 import { Leech } from '@/gameplay/enemies/Leech';
+import type { Entity } from '@/gameplay/Entity';
 import { Decoy } from '@/gameplay/helpers';
 import { damp, forwardToRef, rotateToRef } from '@/gameplay/mathUtils';
 import { MUZZLES } from '@/gameplay/PlayerShip';
 import type { PlayerShip } from '@/gameplay/PlayerShip';
-import { ELECTRIC } from '@/vfx/electric';
-import { GlowKind } from '@/vfx/Glows';
+import { brush, ELECTRIC, emitCrawl } from '@/vfx/electric';
 import { SHIELD_COLORS } from '@/vfx/palette';
 import { flash, setScaled, sparkFan } from '@/vfx/recipes';
 import { RingKind } from '@/vfx/Rings';
@@ -67,6 +67,7 @@ export class Abilities implements HazardView {
     vfx.shields.hold(player, GUARD, this.guard * 0.5);
     this.showOverdrive(player, now, dt);
     this.showLeeches(player, now, dt);
+    this.showDisrupted(player, now, dt);
   }
 
   dispose(): void {
@@ -79,8 +80,8 @@ export class Abilities implements HazardView {
     const user = world.entity(entityId);
     const drift = user?.velocity ?? STILL;
     if (ability === 'emp') {
-      this.pulses.add(ShellKind.Discharge, position, null, ELECTRIC, 0.75, 14, EMP_RADIUS, 3, 45);
-      this.letGo(position, drift);
+      this.pulses.add(ShellKind.Discharge, position, null, ELECTRIC, 0.75, 14, EMP_RADIUS, 2.1, 45);
+      this.letGo(user, position, drift);
       kit.distortion?.shock(birth, position, drift, 6, EMP_RADIUS * 0.8, 0.7, 1, 0.08);
       vfx.feelBlast(position, 9, 0.5);
     } else if (ability === 'shieldBurst') {
@@ -116,47 +117,75 @@ export class Abilities implements HazardView {
   }
 
   /** Arcs jump off the hull on all sides but the one of the camera: there they would only blind. */
-  private letGo(position: Vector3, drift: Vector3): void {
+  private letGo(user: Entity | undefined, position: Vector3, drift: Vector3): void {
     const { kit, vfx } = this.context;
     const { rng, lightning } = kit;
     const { spec } = lightning;
+    const { birth } = vfx;
     kit.frame.eye.subtractToRef(position, at).normalize();
-    for (let i = kit.count(22); i > 0; i--) {
+    const mains = kit.count(9);
+    for (let i = mains + kit.count(20); i > 0; i--) {
+      // A few long strokes, and many short ones that feel around for something to strike.
+      const isMain = i <= mains;
       kit.anyDirectionToRef(way);
       if (Vector3.Dot(way, at) > 0.25) way.scaleInPlace(-1);
-      way.scaleToRef(rng.range(2, 5), spec.from).addInPlace(position);
-      way.scaleToRef(rng.range(14, 46), spec.to).addInPlace(position);
-      spec.width = rng.range(0.05, 0.14);
-      spec.wander = 4.5;
-      spec.arms = 0.8;
-      spec.life = rng.range(0.12, 0.3);
-      setScaled(spec.tint, ELECTRIC, 8);
-      lightning.emit(vfx.birth + rng.next() * 0.14);
+      const reach = isMain ? rng.range(26, 62) : rng.range(7, 22);
+      way.scaleToRef(rng.range(1.5, 4), spec.from).addInPlace(position);
+      way.scaleToRef(reach, spec.to).addInPlace(position);
+      spec.width = isMain ? rng.range(0.05, 0.09) : 0.025;
+      spec.wander = reach * rng.range(0.1, 0.17);
+      spec.arms = isMain ? 1 : 0.5;
+      spec.life = rng.range(0.14, 0.42) * (isMain ? 1 : 0.7);
+      spec.drift.copyFrom(drift);
+      setScaled(spec.tint, ELECTRIC, isMain ? 7 : 5);
+      lightning.emit(birth + rng.next() ** 2 * 0.24);
     }
-    flash(kit, vfx.birth, position, drift, 30, ELECTRIC, 5, 0.13);
-    kit.lights.flash(vfx.birth, position, drift, ELECTRIC, 2600, 0.4, 0.4);
+    if (user) {
+      charge(user, position, user.rotation, user.boundingRadius);
+      for (let i = kit.count(16); i > 0; i--) emitCrawl(kit, birth + rng.next() * 0.55, hull);
+    }
+    flash(kit, birth, position, drift, 17, ELECTRIC, 5, 0.11);
+    brush(kit, birth, position, drift, 12, ELECTRIC, 4, 0.34);
+    kit.lights.flash(birth, position, drift, ELECTRIC, 2600, 0.45, 0.5);
+    sparkFan(kit, birth, position, drift, {
+      count: 90,
+      direction: UP,
+      spread: 40,
+      slowest: 14,
+      fastest: 190,
+      shortest: 0.15,
+      longest: 0.7,
+      width: 0.03,
+      drag: 2.8,
+      curl: 0.06,
+      tint: ELECTRIC,
+      tintShare: 0.85,
+      scatter: 4,
+    });
   }
 
   /** Arcs crawl over whatever an EMP has knocked out, for as long as it drifts. */
   private showStunned(enemy: EnemyShip, now: number, dt: number, blend: number): void {
     if (enemy.stunned <= 0 || !enemy.isAlive) return;
     const { kit } = this.context;
-    const { rng, glows } = kit;
     const size = Math.min(enemy.boundingRadius, 60);
-    if (rng.next() > dt * (9 + size * 0.35)) return;
+    // Thick and fast at first, then only a twitch here and there.
+    const wild = 0.45 + 0.55 * Math.min(1, enemy.stunned / 2.4);
+    if (kit.rng.next() > dt * (13 + size * 0.3) * wild) return;
     placeOf(enemy, blend, at);
-    const { spec } = glows;
-    kit.anyDirectionToRef(way);
-    way.scaleToRef(size * 0.5, spec.position).addInPlace(at);
-    kit.anyDirectionToRef(spec.axis).scaleInPlace(size * rng.range(0.4, 0.95));
-    spec.kind = GlowKind.Arc;
-    spec.drift.copyFrom(enemy.velocity);
-    spec.life = rng.range(0.07, 0.2);
-    spec.startSize = spec.endSize = 0.35 + size * 0.09;
-    spec.fade = 0.4;
-    spec.heatShare = 0;
-    setScaled(spec.tint, ELECTRIC, 9);
-    glows.emit(now);
+    turnOf(enemy, blend, turn2);
+    charge(enemy, at, turn2, size);
+    emitCrawl(kit, now, hull, ELECTRIC, 0.6 + 0.5 * wild);
+  }
+
+  /** The own ship after a hit by an EMP: the instruments are dead, and the hull shows why. */
+  private showDisrupted(player: PlayerShip, now: number, dt: number): void {
+    const { kit } = this.context;
+    if (player.disrupted <= 0) return;
+    const wild = Math.min(1, 0.35 + player.disrupted / 2.5);
+    if (kit.rng.next() > dt * 17 * wild) return;
+    charge(player, place, turn, player.boundingRadius);
+    emitCrawl(kit, now, hull, ELECTRIC, 0.75 * wild);
   }
 
   /** Guns and engines run beyond their limits: a sheath of gold that streams off the hull. */
@@ -224,3 +253,20 @@ const place = new Vector3();
 const at = new Vector3();
 const way = new Vector3();
 const turn = new Quaternion();
+const turn2 = new Quaternion();
+/** The hull that `emitCrawl` is told about. */
+const hull = {
+  shapes: [] as Entity['shapes'],
+  position: new Vector3(),
+  rotation: new Quaternion(),
+  velocity: STILL,
+  size: 1,
+};
+
+function charge(entity: Entity, position: Vector3, rotation: Quaternion, size: number): void {
+  hull.shapes = entity.shapes;
+  hull.position.copyFrom(position);
+  hull.rotation.copyFrom(rotation);
+  hull.velocity = entity.velocity;
+  hull.size = size;
+}

@@ -3,6 +3,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 
 import type { EffectKit } from './EffectKit';
+import { brush } from './electric';
 import { FlipbookLayer } from './flipbooks';
 import { GlowKind } from './Glows';
 import { setScaled, sparkFan } from './recipes';
@@ -130,19 +131,22 @@ export class PartEmitters {
     const { size, intensity, color } = emitter;
     if (emitter.kind === 'arcs') {
       emitter.wait = rng.range(0.03, 0.2) / (0.3 + 0.7 * intensity);
-      const { spec } = kit.glows;
-      kit.anyDirectionToRef(offset).scaleInPlace(size * 0.8);
-      spec.kind = GlowKind.Arc;
-      spec.position.copyFrom(here).addInPlace(offset);
-      kit.anyDirectionToRef(spec.axis).scaleInPlace(size * rng.range(1.1, 2.4));
+      const { spec } = kit.lightning;
+      kit.anyDirectionToRef(offset);
+      offset.scaleToRef(size * 0.75, spec.from).addInPlace(here);
+      kit.aroundToRef(offset, 1.5, spec.to);
+      spec.to.scaleInPlace(size * rng.range(0.6, 1.5));
+      // Away from the middle of the damage, or it would run through the hull.
+      spec.to.addToRef(offset, spec.bend).scaleInPlace(rng.range(0.1, 0.5));
+      spec.to.addInPlace(here);
       spec.drift.copyFrom(speed);
-      spec.life = rng.range(0.05, 0.16);
-      spec.startSize = size * 0.42;
-      spec.endSize = size * 0.5;
-      spec.fade = 0.5;
-      spec.heatShare = 0;
-      setScaled(spec.tint, color, 8);
-      kit.glows.emit(now);
+      spec.width = 0.012 + 0.012 * size;
+      spec.wander = size * 0.34;
+      spec.arms = 0.7;
+      spec.life = rng.range(0.06, 0.22);
+      setScaled(spec.tint, color, 7);
+      brush(kit, now, spec.to, speed, 0.16 + size * 0.34, color, 4, spec.life);
+      kit.lightning.emit(now);
       kit.lights.flash(now, here, speed, color, 45 * size * size + 12, 0.09);
       if (rng.next() < 0.75) return;
     } else {

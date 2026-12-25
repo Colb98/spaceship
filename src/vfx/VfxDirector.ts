@@ -149,7 +149,13 @@ export class VfxDirector {
     this.frame = new VfxFrame(scene, this.depth);
     this.distortion = pipeline && quality !== 'low' ? new Distortion(this.frame, camera) : null;
     if (pipeline) pipeline.distortion = this.distortion;
-    this.kit = new EffectKit(this.frame, this.distortion, options.flipbooks, this.depth);
+    this.kit = new EffectKit(
+      this.frame,
+      this.distortion,
+      options.flipbooks,
+      this.depth,
+      quality === 'high' ? camera : null,
+    );
     this.kit.density = DENSITY[quality];
     this.beams = new Beams(this.frame);
     this.shields = new Shields(this.frame);

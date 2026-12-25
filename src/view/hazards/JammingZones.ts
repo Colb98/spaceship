@@ -85,11 +85,10 @@ export class JammingZones implements HazardView {
       kit.anyDirectionToRef(spec.position).scaleInPlace(rng.range(40, 260)).addInPlace(frame.eye);
       frame.eyeForward.scaleAndAddToRef(170, spec.position);
       const isBar = rng.next() < 0.6;
-      spec.kind = isBar ? GlowKind.Streak : GlowKind.Arc;
+      spec.kind = isBar ? GlowKind.Streak : GlowKind.Brush;
       spec.drift.copyFrom(frame.eyeVelocity);
       spec.life = rng.range(0.04, 0.13);
-      spec.startSize = spec.endSize = isBar ? rng.range(3, 16) : 1.4;
-      kit.anyDirectionToRef(spec.axis).scaleInPlace(rng.range(4, 14));
+      spec.startSize = spec.endSize = isBar ? rng.range(3, 16) : rng.range(2, 6);
       spec.fade = 0.2;
       spec.heatShare = 0;
       setScaled(spec.tint, rng.next() < 0.5 ? HAZE : COLD, rng.range(0.6, 2.2) * this.inside);

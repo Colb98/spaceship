@@ -1,4 +1,5 @@
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import type { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture';
 import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
@@ -133,6 +134,12 @@ export class VolumeBoxes {
     );
     this.boxes.mesh.renderingGroupId = EFFECT_GROUP;
     this.boxes.mesh.alphaIndex = order;
+  }
+
+  /** Draws the boxes into a texture instead of the picture. */
+  drawInto(target: RenderTargetTexture): void {
+    this.frame.scene.removeMesh(this.boxes.mesh);
+    target.renderList = [this.boxes.mesh];
   }
 
   begin(): void {

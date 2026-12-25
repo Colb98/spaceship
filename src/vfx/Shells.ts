@@ -15,7 +15,7 @@ const CAPACITY = 32;
 export const ShellKind = {
   /** Search pulse: a thin skin with a fine grid that draws the outline of what it crosses. */
   Pulse: 0,
-  /** Discharge: a web of lightning on the skin. */
+  /** Discharge: a net of lightning on the skin that jumps from place to place. */
   Discharge: 1,
   /** Border of a jammed area: torn bands of static, seen only from close by. */
   Static: 2,
@@ -52,14 +52,47 @@ float skin(vec3 p, vec3 way, float radius, float t, float kind, float x) {
     return limb * wisps * 1.8 + lines * 0.09 * young + girdle * 0.34 * young + wisps * wisps * 0.12;
   }
   if (kind < 1.5) {
-    vec3 q = n * 1.1 + vSeed;
-    float beat = floor(now * 18.0) * 0.013;
-    vec4 a = textureLod(volumeNoise, q * 0.7 + beat, 0.0);
-    vec4 b = textureLod(volumeNoise, q * 1.9 + beat * 2.0, 0.0);
-    // Threads run where smooth noise crosses its middle, and only in patches of the skin.
-    float thread = 0.012 / (abs(a.b - 0.5 + (b.b - 0.5) * 0.3) + 0.006) * smoothstep(0.5, 0.72, a.r);
-    float hair = 0.006 / (abs(b.b - 0.5) + 0.006) * smoothstep(0.52, 0.7, a.g);
-    return thread * 0.75 + hair * 0.35 + limb * 0.5 + 0.012;
+    float beat = floor(now * 20.0);
+    vec4 wide = textureLod(volumeNoise, n * 0.6 + vSeed + now * 0.06, 0.0);
+    vec4 fine = textureLod(volumeNoise, n * 2.1 + vSeed + beat * 0.017, 0.0);
+    // The borders of cells make a net that branches everywhere and never ends in a curl.
+    vec3 q = n * 5.2 + vSeed * 7.0 + (wide.brg - 0.5) * 1.7 + (fine.brg - 0.5) * 0.4;
+    vec3 i = floor(q - 0.5);
+    vec3 f = q - i;
+    float a = 9.0;
+    float b = 9.0;
+    vec2 own = vec2(0.0);
+    vec3 toA = vec3(1.0);
+    vec3 toB = vec3(1.0);
+    for (int k = 0; k < 8; k++) {
+      vec3 o = vec3(float(k & 1), float((k >> 1) & 1), float(k >> 2));
+      vec3 cell = i + o;
+      float dice = hash3d(cell + 3.7);
+      vec3 d = o + 0.22 + 0.56 * vec3(dice, hash1(dice * 91.7), hash1(dice * 37.3 + 5.0)) - f;
+      float d2 = dot(d, d);
+      if (d2 < a) { b = a; toB = toA; own.y = own.x; own.x = dice; a = d2; toA = d; }
+      else if (d2 < b) { b = d2; toB = d; own.y = dice; }
+    }
+    float farA = sqrt(a);
+    float farB = sqrt(b);
+    // Distance to the border along the skin: one that lies nearly flat in it would else leave a
+    // wide patch of light.
+    vec3 slope = toB / max(farB, 1e-3) - toA / max(farA, 1e-3);
+    slope -= n * dot(slope, n);
+    float steep = length(slope);
+    float gap = (farB - farA) / max(steep, 0.03);
+    // A border carries current only now and then: strokes jump from place to place.
+    float lit = hash1((own.x + own.y) * 71.0 + beat * 1.9);
+    float on = smoothstep(0.62, 0.95, lit) + 0.12;
+    float px = t * pixel / radius * 5.2;
+    float w = 0.012 + px * 0.8;
+    float patches = smoothstep(0.42, 0.66, wide.r);
+    float line = (exp(-gap * gap / (w * w)) + 0.05 / (1.0 + gap * gap * 260.0)) * 0.03 / w;
+    float hair = 0.004 / (abs(fine.b - 0.5) + 0.004 + px * 0.1) * smoothstep(0.55, 0.72, fine.r);
+    float film = limb * (0.12 + 0.8 * wide.r * wide.r) + 0.02 * wide.r * fine.g;
+    // It runs over the camera in an instant: right there it would only be a blur.
+    line *= smoothstep(radius * 0.12, radius * 0.5, t) * smoothstep(0.12, 0.55, steep);
+    return line * on * patches * 2.1 + hair * patches * 0.12 + film;
   }
   if (kind < 2.5) {
     // Bands of snow slide over the border and tear.
@@ -118,7 +151,10 @@ void main() {
 export class Shells {
   private readonly boxes: VolumeBoxes;
 
-  constructor(frame: VfxFrame, noise: BaseTexture) {
+  constructor(
+    private readonly frame: VfxFrame,
+    noise: BaseTexture,
+  ) {
     this.boxes = new VolumeBoxes(
       frame,
       'shells',
@@ -155,6 +191,8 @@ export class Shells {
   ): void {
     if (power <= 0.001 || radius <= 0) return;
     this.hasTrail ||= trail > 0;
+    // With fewer flashes a discharge still shows how far it reaches, but it only glows.
+    const light = kind === ShellKind.Discharge ? power * (0.3 + 0.7 * this.frame.glare) : power;
     this.boxes.add(
       position,
       UP,
@@ -166,7 +204,7 @@ export class Shells {
       color,
       radius,
       x,
-      power,
+      light,
       trail,
       0,
     );
