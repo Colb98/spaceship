@@ -11,6 +11,7 @@ import { ForgeTitan } from '@/gameplay/enemies/ForgeTitan';
 import { Interceptor } from '@/gameplay/enemies/Interceptor';
 import { Leviathan } from '@/gameplay/enemies/Leviathan';
 import { PrismWarden } from '@/gameplay/enemies/PrismWarden';
+import { Revenant, ScrapHeap } from '@/gameplay/enemies/Revenant';
 import { Riftweaver } from '@/gameplay/enemies/Riftweaver';
 import { TempestPair } from '@/gameplay/enemies/TempestTwins';
 import { wearinessOf } from '@/gameplay/endless/waves';
@@ -44,6 +45,8 @@ interface BossDef {
 }
 
 const AT = new Vector3(0, 0, 250);
+/** Wrecks that the Revenant can mend himself with. */
+const HEAPS = 8;
 
 export const BOSS_DEFS: Readonly<Record<BossKind, BossDef>> = {
   broodmother: {
@@ -123,6 +126,47 @@ export const BOSS_DEFS: Readonly<Record<BossKind, BossDef>> = {
       warden.velocity.setAll(0);
       warden.rotation.set(0, 0, 0, 1);
       return { bodies: [warden] };
+    },
+  },
+  revenant: {
+    name: t('Revenant', 'The Revenant'),
+    hint: t(
+      'Phá từng bộ phận, và bắn vỡ xác tàu trước khi hắn kịp vá',
+      'Take him apart, and shoot the wreck before he can mend himself',
+    ),
+    entities: ['boss_revenant', 'alien_husk', 'revenant_decoy', 'prop_scrap_heap'],
+    room: 500,
+    enter(m) {
+      const ace = new Revenant();
+      for (let i = 0; i < HEAPS; i++) {
+        const angle = (i / HEAPS) * 2 * Math.PI;
+        const reach = i % 2 === 0 ? 560 : 800;
+        const place = new Vector3(
+          Math.sin(angle) * reach,
+          (i % 4) * 90 - 135,
+          Math.cos(angle) * reach,
+        ).addInPlace(AT);
+        const heap = m.world.spawn(new ScrapHeap(place, i * 1.9));
+        heap.rememberState();
+        ace.heaps.push(heap);
+      }
+      let marker: MissionMarker | null = null;
+      let marked: ScrapHeap | null = null;
+      return {
+        bodies: [m.enter(ace, AT.add(new Vector3(0, 160, 450)))],
+        watch() {
+          const goal = ace.isAlive && ace.goal?.isAlive ? ace.goal : null;
+          if (goal === marked) return;
+          if (marker) m.unmark(marker);
+          marker = goal && m.markTarget(goal, t('Xác tàu hắn cần', 'The wreck he wants'));
+          marked = goal;
+        },
+        stop() {
+          if (marker) m.unmark(marker);
+          // Only he could wear them; they would lie in the way of the next wave.
+          for (const heap of ace.heaps) if (heap.isAlive) m.world.vanish(heap);
+        },
+      };
     },
   },
   riftweaver: {

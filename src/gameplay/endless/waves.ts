@@ -25,6 +25,7 @@ export type BossKind =
   | 'prismWarden'
   | 'tempestTwins'
   | 'riftweaver'
+  | 'revenant'
   | 'bastion';
 
 /** What makes a boss different from the one of the campaign. */
@@ -244,6 +245,7 @@ export const BOSSES: readonly BossKind[] = [
   'leviathan',
   'prismWarden',
   'forgeTitan',
+  'revenant',
   'riftweaver',
   'tempestTwins',
   'bastion',

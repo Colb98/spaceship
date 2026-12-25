@@ -61,7 +61,8 @@ one star system, the fifth is a boss. The same seed always gives the same run.
 - **New boss**: a line in `BOSSES` (the easier, the earlier) and an entry in `BOSS_DEFS` with its
   models, a hint and `enter`. `bosses-*.test.ts` then checks that the bot can beat it in every
   variant. Whatever a boss needs around it has to come from `enter`; rocks lie elsewhere in every
-  run, so nothing may depend on their places.
+  run, so nothing may depend on their places. Mycelion is no boss of the endless mode: its body is a
+  place that has to be there before the mission starts.
 - **New gift**: an entry in `BOONS`, and its effect in `withBoons` or in `Sector`.
 - What a group cannot spend of its budget goes into tougher ships, so every wave presses harder than
   the last. After 100 seconds the last group tires (`wearinessOf`), so every wave ends.
