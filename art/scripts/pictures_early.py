@@ -472,10 +472,13 @@ def smelters(pic):
     stone = ember(pic, sun, 5.0, 1.3, look=(150, 0, 0), lamps=[((-0.8, 0.3, -0.5), (0.75, 0.42, 0.32), 45)])
     place = pic.at(0.655, 0.535, 310)
     heat = {"cooler_1": 2.6, "cooler_2": 0.9, "cooler_3": 2.4, "cooler_4": 1.8}
-    works = pic.model("alien_smelter", place, turn=turned(24, 26, 7), strips=1.5, part_strips=heat, hide=("furnace_shutter",), part_damage={"cooler_2": 0.75})
+    works = pic.model("alien_smelter", place, turn=turned(24, 26, 7), strips=2.4, part_strips=heat, hide=("furnace_shutter",), part_damage={"cooler_2": 0.75})
     fire = works.point("light_furnace")[0]
     pic.lamp(fire + (0, -10, -14), (1.0, 0.5, 0.16), 7.0, 30)
     pic.dot(fire, 40, np.array(MOLTEN) * 1.0)
+    # Without a rim of light it would sink into the sky.
+    pic.lamp(place + (70, 60, 90), (1.0, 0.62, 0.34), 34.0, 60)
+    pic.lamp(place + (-80, 10, -60), (0.55, 0.62, 0.8), 9.0, 60)
     slag, way, _ = works.point("muzzle_slag")
     for i in range(7):
         size = 12 + i * 7

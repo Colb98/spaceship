@@ -364,8 +364,8 @@ STAR_STYLES = {
 
 def star(kind, lens, size, at, radius, color, corona=5.0, time=3.0, gain=1.0, beam_axis=None, corona_gain=1.0):
     """A sun in the picture, with its corona. `radius` is half its height as a share of the picture."""
-    with open(os.path.join(ROOT, "src", "world", "render", "StarView.ts"), encoding="utf-8") as f:
-        body = re.search(r"const fragmentSource = `(.*?)`;", f.read(), re.S)[1].split("void main() {", 1)[1]
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "star_surface.glsl"), encoding="utf-8") as f:
+        body = f.read().split("void main() {", 1)[1]
     brightness, grain, spots, glow, beams = STAR_STYLES[kind]
     way = lens.ray(*at)
     angle = math.atan(2 * radius * lens.tan) * max(way[2], 0.3)
