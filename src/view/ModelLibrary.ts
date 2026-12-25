@@ -15,6 +15,7 @@ import alienAceUrl from '@assets/models/alien_ace.glb?url';
 import alienAnchorUrl from '@assets/models/alien_anchor.glb?url';
 import alienBlinkerUrl from '@assets/models/alien_blinker.glb?url';
 import alienBomberUrl from '@assets/models/alien_bomber.glb?url';
+import alienCrownAnchorUrl from '@assets/models/alien_crown_anchor.glb?url';
 import alienCourierUrl from '@assets/models/alien_courier.glb?url';
 import alienCruiserUrl from '@assets/models/alien_cruiser.glb?url';
 import alienDroneUrl from '@assets/models/alien_drone.glb?url';
@@ -38,11 +39,14 @@ import alienWatcherUrl from '@assets/models/alien_watcher.glb?url';
 import allyLanderUrl from '@assets/models/ally_lander.glb?url';
 import bossBastionUrl from '@assets/models/boss_bastion.glb?url';
 import bossBroodmotherUrl from '@assets/models/boss_broodmother.glb?url';
+import bossEclipseUrl from '@assets/models/boss_eclipse.glb?url';
+import bossEclipseHulkUrl from '@assets/models/boss_eclipse_hulk.glb?url';
 import bossForgeTitanUrl from '@assets/models/boss_forge_titan.glb?url';
 import bossLeviathanUrl from '@assets/models/boss_leviathan.glb?url';
 import bossLeviathanBodyUrl from '@assets/models/boss_leviathan_body.glb?url';
 import bossLeviathanTailUrl from '@assets/models/boss_leviathan_tail.glb?url';
 import bossRiftweaverUrl from '@assets/models/boss_riftweaver.glb?url';
+import burningTankUrl from '@assets/models/burning_tank.glb?url';
 import forgeCoreUrl from '@assets/models/forge_core.glb?url';
 import iceChunkUrl from '@assets/models/ice_chunk.glb?url';
 import iceClampUrl from '@assets/models/ice_clamp.glb?url';
@@ -204,6 +208,12 @@ const MODELS = {
   boss_tempest_surge: { url: bossTempestSurgeUrl, paint: 'tempestSurge' },
   gas_collector: { url: gasCollectorUrl, paint: 'collector' },
   prop_storm_gate: { url: propStormGateUrl, paint: 'stormGate' },
+  // Chapter 10, Null Crown
+  boss_eclipse: { url: bossEclipseUrl, paint: 'crown' },
+  boss_eclipse_hulk: { url: bossEclipseHulkUrl, paint: 'crown' },
+  alien_crown_anchor: { url: alienCrownAnchorUrl, paint: 'crownSmall' },
+  /** Sits on the back of `ship_freighter` and `ship_tanker`. */
+  burning_tank: { url: burningTankUrl, paint: 'burningTank' },
 } as const satisfies Record<string, ModelEntry>;
 
 export type ModelName = keyof typeof MODELS;

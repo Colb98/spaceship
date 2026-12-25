@@ -713,6 +713,60 @@ export const PAINTS = {
     wear: 0.6,
     grime: 0.8,
   },
+  /**
+   * Eclipse and the machines of the Null Crown: black lacquer and old gold, both of them metal.
+   * All light is in the strips, windows included, so that it can go out as a whole.
+   */
+  crown: {
+    primary: new Color3(0.68, 0.42, 0.15),
+    secondary: new Color3(0.026, 0.025, 0.028),
+    accent: new Color3(0.6, 0.4, 0.14),
+    paintMetallic: 0.94,
+    shell: new Color3(0.03, 0.026, 0.03),
+    veins: 0,
+    strip: new Color3(1, 0.77, 0.42),
+    stripIntensity: 7,
+    engine: new Color3(1, 0.74, 0.38),
+    engineIntensity: 8,
+    lamp: new Color3(1, 0.76, 0.42),
+    lampIntensity: 5,
+    signal: new Color3(1, 0.8, 0.45),
+    signalIntensity: 10,
+    detailScale: 5,
+    wear: 0.3,
+    grime: 0.3,
+  },
+  /** The same for machines of a hundred metres and less: finer plates, more glow in the lines. */
+  crownSmall: {
+    primary: new Color3(0.68, 0.42, 0.15),
+    secondary: new Color3(0.03, 0.029, 0.033),
+    accent: new Color3(0.6, 0.4, 0.14),
+    paintMetallic: 0.94,
+    veins: 0,
+    strip: new Color3(1, 0.77, 0.42),
+    stripIntensity: 7,
+    engine: new Color3(1, 0.74, 0.38),
+    engineIntensity: 8,
+    detailScale: 2.6,
+    wear: 0.32,
+    grime: 0.35,
+  },
+  /** A pressure tank about to go off: signal yellow and black, and fire in its cracks (strips). */
+  burningTank: {
+    primary: new Color3(0.72, 0.4, 0.02),
+    secondary: new Color3(0.035, 0.036, 0.04),
+    accent: new Color3(0.5, 0.48, 0.42),
+    marking: new Color3(0.02, 0.02, 0.022),
+    strip: new Color3(1, 0.46, 0.08),
+    stripIntensity: 7,
+    lamp: new Color3(1, 0.62, 0.16),
+    lampIntensity: 6,
+    signal: new Color3(1, 0.66, 0.1),
+    signalIntensity: 22,
+    detailScale: 1.5,
+    wear: 0.75,
+    grime: 0.9,
+  },
 } satisfies Record<string, Partial<HullPaint>>;
 
 export type PaintName = keyof typeof PAINTS;

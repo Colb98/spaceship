@@ -23,6 +23,8 @@ FLEET = ["alien_drone", "alien_interceptor", "alien_courier", "alien_phantom", "
 LARGE = ["alien_hauler", "alien_burning_glass", "alien_lightning_rod", "boss_prism_warden", "boss_tempest_gale", "boss_tempest_surge", "prism_mirror", "prism_echo", "prism_resonant"]
 # Things of chapter 9 that stand on the ground: python3 art/scripts/silhouettes.py --scale 2.2 machines
 MACHINES = ["alien_turret", "alien_projector", "alien_radar", "alien_siege_gun", "alien_anchor"]
+# The Null Crown, chapter 10: python3 art/scripts/silhouettes.py --large --scale 0.28 court
+COURT = ["boss_eclipse", "boss_eclipse_hulk", "alien_crown_anchor"]
 # As drawn in the game, see SCALES in src/game/looks.ts
 SCALES = {"alien_drone": 1.75, "alien_interceptor": 1.25, "alien_courier": 1.4}
 VIEWS = (("behind", 0, 0), ("front", 180, 0), ("side", 90, 0), ("above", 0, 90), ("turning", 35, 25))
@@ -97,6 +99,8 @@ def main():
         options.models = LARGE
     if options.models == ["machines"]:
         options.models = MACHINES
+    if options.models == ["court"]:
+        options.models = COURT
     cell, label, far = (250, 170), 150, 110
     sheet = Image.new("L", (label + cell[0] * len(VIEWS) + far * 3, 24 + cell[1] * len(options.models)), 236)
     draw = ImageDraw.Draw(sheet)

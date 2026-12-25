@@ -57,6 +57,7 @@ Scripts in `art/scripts/` build every model from the shared kit, bake occlusion 
 | `stormkit.py`   | Insulators, windings, thick curved plates, horns, fins with rays              |
 | `citadelkit.py` | Black slabs with bronze edges, loopholes of light, storeys of lamps, tanks    |
 | `wreckkit.py`   | Torn plates over open frames, patches, sinew, violet light, rings of machines |
+| `crownkit.py`   | Round bodies in sectors, golden bars along edges, sunbursts, lines of light   |
 
 - Scripts work in **game space** (x right, y up, z forward); only `Model.finish` converts.
 - A body is a dark core (`skin`, `core`) under separate plates. Never leave the core out: holes
@@ -70,7 +71,8 @@ Scripts in `art/scripts/` build every model from the shared kit, bake occlusion 
 
 `python3 art/scripts/silhouettes.py` draws all enemies in black at one scale, and as they look at
 300 m. Every enemy has to be told apart there; add new ones to `FLEET`. With `--large` it draws the
-large machines and the three crystals of chapter 5 (`LARGE`) at their own scale.
+large machines and the three crystals of chapter 5 (`LARGE`) at their own scale, with
+`--large --scale 0.28 court` Eclipse, her wreck and the crown anchor.
 
 Light can also be painted by hand: put the `isle` of a solid into `Geo.painted`, and its wear is
 kept as baked light on alien surfaces (codes 9, 10, 14). Ice owes its glowing edges to that, and
@@ -715,7 +717,7 @@ name is the name of its object.
 | Eclipse disc (`hull`)               | About z 70, 24 thick, round, radius 158: the black face she turns to the player. The eye of the main gun at (0, 0, 96)                                                                     |
 | Eclipse `generator_1` to `6`        | Balls of radius 19 at (102, 178, 34), (205, 0, 34), (102, -178, 34), (-102, -178, 34), (-205, 0, 34), (-102, 178, 34), each on an arm of radius 8 from the disc                            |
 | Eclipse `shell_1` to `6`            | Not a zone of the simulation. One sixth of a barrel around the heart each: radius 120, 50 thick, z -150 to 46, 60 degrees wide, centred on the angle of the generator with the same number |
-| Eclipse stern (`hull`)              | Block 156 x 156 x 68 at z -196, spine of radius 36 from z -230 to -430, engines of radius 18 at x ±74, z -420 to -330                                                                      |
+| Eclipse stern (`hull`)              | Drum of radius 105, 68 long at z -196, spine of radius 36 from z -230 to -430, engines of radius 18 at x ±74, z -420 to -330                                                               |
 | Crown anchor ring (`hull`)          | Radius 125 in the XY plane, tube of radius 8. The well sits in the middle, 40 across the core: leave the inside empty                                                                      |
 | Crown anchor `clamp_1` to `clamp_3` | Balls of radius 17 on the ring at (0, 125, 0), (108, -62, 0), (-108, -62, 0). Shots leave them at z 22                                                                                     |
 | Burning tank                        | Ball of radius 13 about the origin; it is drawn at (0, 21, -4) of the ship                                                                                                                 |
@@ -749,6 +751,73 @@ name is the name of its object.
   600 metres away.
 - **Burning tank**: a round pressure tank of a human ship with hazard stripes, a cracked seam and fire
   coming out of it. The thing to shoot, so it must stand out against the hull.
+
+## Chapter 10 as built
+
+Sizes are length x span x height in metres, with spears and buds. `Drawn` counts every copy of a part,
+`File` the geometry that is stored once. Together 3.4 MB.
+
+| File                 | Size            | Drawn   | File   | KB    | Paint         | Script                  |
+| -------------------- | --------------- | ------- | ------ | ----- | ------------- | ----------------------- |
+| `boss_eclipse`       | 581 x 496 x 430 | 129,804 | 44,855 | 1,310 | `crown`       | `boss_eclipse.py`       |
+| `boss_eclipse_hulk`  | 581 x 351 x 366 | 65,692  | 51,372 | 1,617 | `crown`       | `boss_eclipse_hulk.py`  |
+| `alien_crown_anchor` | 40 x 293 x 289  | 26,580  | 7,104  | 241   | `crownSmall`  | `alien_crown_anchor.py` |
+| `burning_tank`       | 26 x 30 x 32    | 9,680   | 9,680  | 289   | `burningTank` | `burning_tank.py`       |
+
+- **Everything of hers is a sector of 60 degrees**, built straight up and drawn six times: `face_n`,
+  `rays_n`, `back_n`, `arm_n`, `generator_n`, `shell_n`, `stern_n`, `spine_n`. Number n stands at 30 + 60 (n - 1)
+  degrees from above, x = sin, y = cos, as in the simulation. Four petals `guard_n_a` to `guard_n_d` for
+  each generator, eight blades `iris_1` to `iris_8` in the eye, two engines `pod_1` and `pod_2`.
+- **Her windows are strips, not lamps.** `crown` has no lamps at all: `setStripGlow` can put out all of
+  her light, and every part goes dark on its own.
+- `channel_1` to `channel_4` are the lines of light in the slots of the black face, from the rim to the
+  eye. Hide them while they are dark: glass still shines a little, and the face has to be black.
+- The six spears between the arms (50 m) and the smaller rays have no volume, like the corona around them.
+- Her nozzles are called `nozzle_*`, not `exhaust_*`, so that they do not get the violet flames of the other
+  aliens. The flames belong to the corona.
+- The heart (`core`) is dim on purpose. Its face, with cells and storms at the scale of a star, is drawn by
+  the corona right in front of it.
+- **The wreck** is made by the same functions. `shard_a` to `shard_c` are thirds of the disc with their rim,
+  back and arms, `cracks_a` to `cracks_c` the glow under their splinters: move each pair together. `tail` hangs
+  on cables behind the break, `pod` is a lost engine, `core` a burnt crust with embers in its cracks. The rig
+  burns the hull with `setDamage` 0.62, so its holes are not modelled.
+- **The anchor** has nine spans and three hands that reach in for the well. Closed nothing reaches further in
+  than 96 m from the axis. `hull` holds the wrists, which stay as finished sockets when a hand is gone.
+- **The tank** stands on feet that end at y -14, on the racks of the freighter and the tanker alike.
+- The wingmen fly `player_vanguard` and `player_gunship`, the Aces `alien_ace`: no model of their own.
+
+| File                 | Attachment points                                                                                                    |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `boss_eclipse`       | `muzzle_main`, `light_core`, `nozzle_main`, `nozzle_l/r`, `smoke_generator_1` to `6`, `smoke_core`, `smoke_hull_1/2` |
+| `boss_eclipse_hulk`  | `light_core`, `smoke_hull`                                                                                           |
+| `alien_crown_anchor` | `muzzle_1` to `3`, `light_well`, `smoke_clamp_1` to `3`                                                              |
+| `burning_tank`       | `fire_1` to `4` (the torn seams; repeated in `src/view/hazards/CrownMachines.ts`), `smoke_hull`                      |
+
+### Parts that code moves in chapter 10
+
+As above: radians, about the pivot of the part, the pose in the file is the one at rest. "Glow" is
+`setStripGlow` unless it says engine. All of it is in `src/view/rigs/crown.ts`, which also tells the effects
+in `src/view/hazards/EclipseViews.ts` how far each movement has come (`moodOf`, `gripOf`, `decayOf`).
+
+| Model                | Part                         | Movement or light                                                                                | Driven by                            |
+| -------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------ |
+| `boss_eclipse`       | all with windows             | Glow 1 to 0, one after the other: pods, spine, hull, stern, shells, back, arms, `corona` last    | `darkness`                           |
+|                      | `corona`                     | The groove in the rim. Glow 1.7, 0 in the dark                                                   | `darkness`                           |
+|                      | `channel_1` to `4`           | Light up from the outside to the inside while the gun loads, all at once with the shot           | telegraphs from her eye, `isBare`    |
+|                      | `iris_1` to `iris_8`         | Open: roll -0.84. They close a little right before the shot                                      | the same                             |
+|                      | `eye`                        | Engine glow 0.12, up to 4 loaded, 3 more at the shot                                             | the same                             |
+|                      | `guard_n_a` to `d`           | Petals. Open: 1.32 about (stem x direction of the petal), stem = (0.958 sin, 0.958 cos, -0.287)  | `isBare`                             |
+|                      | `generator_n`                | Glow 1.1 shut, 5.5 open, and it shivers when hurt. Torn off when broken; hide its petals         | `isBare`, part state                 |
+|                      | `shell_n`                    | Swings open about its front edge, tears off, tumbles away and dissolves after 11.5 s             | `isSegmentGone(n - 1)`               |
+|                      | `orbit_1` to `3`             | Rings around the heart, turn at different rates. Slow in the dark, fast in the last phase        | `darkness`, `phase`                  |
+|                      | `core`                       | Glow 0.22, 0.3 in the last phase, less in the dark                                               | `darkness`, `phase`                  |
+| `boss_eclipse_hulk`  | `cracks_a` to `c`            | Glow 9 as light bursts through her, then embers that fade within a minute of her own time        | time of her own (`pace` added up)    |
+|                      | `shard_a` to `c`, with these | Drift apart and turn, slower and slower                                                          | the same                             |
+|                      | `tail`, `pod`                | Drift away behind her                                                                            | the same                             |
+| `alien_crown_anchor` | `finger_n_a` to `d`          | Open: 1.62 about (inwards x direction of the finger), on the diagonals. Hide them with the clamp | `isStrained`                         |
+|                      | `clamp_n`                    | Glow 0.12 shut, 4.3 open, 0 asleep. Torn off when broken                                         | `isStrained`, `isAsleep`, part state |
+|                      | `hull`, `span_1` to `9`      | Glow 0.5, 1.7 strained, about 3 and trembling while it caves in                                  | the same, `isCollapsing`             |
+| `burning_tank`       | `hull`                       | Glow of the seams 0.8 to 4.2, beating faster and faster                                          | `AdriftShip.fuse`                    |
 
 ## Chapters 2 and 3 as built
 
