@@ -20,7 +20,7 @@ const HEART = new Vector3(0, 0, -58);
 /** The wave that leaves her at the end: seconds, and how far it gets. */
 const WAVE = { life: 2.8, to: 1900 } as const;
 /** Moment of the last burst, a breath after all light has gone out. */
-const BURST_AT = HULK_TIMES.dark + 0.16;
+const BURST_AT = HULK_TIMES.burst;
 /** Particles of a wreck whose time stands still would stay for hours: longest life, seconds. */
 const LONGEST = 70;
 

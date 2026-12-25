@@ -1,14 +1,22 @@
+import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
+
 import type { GameEvents } from '@/contracts/events';
 import { Eclipse } from '@/gameplay/enemies/Eclipse';
 import { EclipseHulk } from '@/gameplay/enemies/EclipseHulk';
 import { AccretionStream } from '@/gameplay/hazards/AccretionStream';
 import { GravityField } from '@/gameplay/hazards/GravityField';
-import { clamp } from '@/gameplay/mathUtils';
+import { clamp, smoothstep } from '@/gameplay/mathUtils';
+import { HULK_TIMES } from '@/view/rigs/crown';
 
 import { Changes, Flip } from './Stage';
 import type { SoundLayer, Stage } from './Stage';
 
 const ECLIPSE_REACH = 1300;
+/**
+ * Speed of `eclipseDrink` at her end. Its light is gone after 2.3 s, but the game shows the death of
+ * a boss in slow motion, and it only gets dark there after 3.2 s.
+ */
+const LAST_DRINK_RATE = 0.72;
 /** Single grains of the stream do this little to the ship and to others: they are its roar. */
 const GRAIN_SEVERITY = 0.06;
 const DUST_SEVERITY = 0.015;
@@ -25,6 +33,8 @@ export class CrownSounds implements SoundLayer {
   private readonly slowed = new Flip();
   private stream: AccretionStream | null = null;
   private isSlow = false;
+  /** The end of Eclipse, from the last hit until the burst: when and where. */
+  private end: { at: number; place: Vector3 } | null = null;
 
   constructor(private readonly stage: Stage) {
     const { audio, roster } = stage;
@@ -37,6 +47,7 @@ export class CrownSounds implements SoundLayer {
 
   update(): void {
     const { audio, world } = this.stage;
+    if (this.end) this.burst(this.end, world.time - this.end.at);
     this.stream = this.stage.hazard(AccretionStream);
     if (this.stream) {
       const { density, exposure } = this.stream;
@@ -70,6 +81,28 @@ export class CrownSounds implements SoundLayer {
     const at = this.stage.passing(origin, end);
     this.stage.audio.play('eclipseFire', { at, volume: 1.15, reach: 420, reverb: 0.5 });
     return true;
+  }
+
+  /** She does not burst at once: her light falls back into her heart, as in `EclipseFall`. */
+  onExplosion({ entityId, position }: GameEvents['explosion']): boolean {
+    const { audio, world } = this.stage;
+    if (!(world.entity(entityId) instanceof Eclipse)) return false;
+    this.end = { at: world.time, place: position.clone() };
+    const options = { at: position, reach: ECLIPSE_REACH, reverb: 0.5 };
+    audio.duckMusic(0.85, 6);
+    audio.play('explosionLarge', { ...options, volume: 2 });
+    audio.play('eclipseDrink', { ...options, volume: 1.5, rate: LAST_DRINK_RATE });
+    return true;
+  }
+
+  private burst({ place: at }: { place: Vector3 }, age: number): void {
+    // One moment without a sound, then all of it at once.
+    if (age < HULK_TIMES.burst) {
+      this.stage.dull(smoothstep(HULK_TIMES.blaze, HULK_TIMES.dark, age));
+      return;
+    }
+    this.end = null;
+    this.stage.audio.play('explosionBoss', { at, volume: 4, reach: ECLIPSE_REACH, reverb: 0.6 });
   }
 
   private bend(field: GravityField): void {

@@ -300,7 +300,7 @@ interface Decay {
 }
 const decays = new WeakMap<Entity, Decay>();
 /** Up to `blaze` light bursts through the cracks, then all of it falls back into her heart. */
-export const HULK_TIMES = { shows: 0.32, blaze: 1.25, dark: 1.5 } as const;
+export const HULK_TIMES = { shows: 0.32, blaze: 1.25, dark: 1.5, burst: 1.66 } as const;
 
 /** Her own clock, which runs down with her. */
 export function decayOf(entity: Entity): Decay {

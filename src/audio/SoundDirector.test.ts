@@ -12,6 +12,7 @@ import { EndlessRun } from '@/gameplay/endless/EndlessRun';
 import { Boss } from '@/gameplay/enemies/Boss';
 import type { MissionDef } from '@/gameplay/Mission';
 import { ALIEN_WEAPONS, PLAYER_WEAPONS } from '@/gameplay/weapons';
+import { HULK_TIMES } from '@/view/rigs/crown';
 
 import { AudioEngine } from './AudioEngine';
 import { Music } from './Music';
@@ -134,6 +135,29 @@ describe('SoundDirector', () => {
     if (boss) world.destroy(boss);
     director.update({ globalPosition: Vector3.Zero() }, player.flight.aim, STEP_SECONDS);
     expect(themes).toEqual(['spacearray outworld eclipse', 'ponder ponder ponder']);
+  });
+
+  it('lets Eclipse burst when her light has gone out, not before', () => {
+    const audio = new AudioEngine({ master: 1, effects: 1, music: 1 });
+    const built = createMissionWorld(mission('10-5'), loadoutOfChapter(10), 'easy', 'a');
+    const director = new SoundDirector(built.mission, audio, new Music(audio));
+    const { world, player } = built;
+    built.mission.step(STEP_SECONDS);
+    const boss = world.entities.find((entity) => entity instanceof Boss);
+    const played: { name: SoundName; at: number }[] = [];
+    const start = world.time;
+    audio.play = (name) => played.push({ name, at: world.time - start });
+    if (boss) world.destroy(boss);
+    const pilot = new Autopilot(built.mission);
+    for (let i = 0; i < 2.5 / STEP_SECONDS; i++) {
+      world.step(pilot.read(STEP_SECONDS));
+      director.update({ globalPosition: Vector3.Zero() }, player.flight.aim, STEP_SECONDS);
+    }
+    const timesOf = (wanted: SoundName): number[] =>
+      played.filter(({ name }) => name === wanted).map(({ at }) => at);
+    expect(timesOf('eclipseDrink')).toEqual([0]);
+    expect(timesOf('explosionBoss')).toHaveLength(1);
+    expect(timesOf('explosionBoss')[0]).toBeCloseTo(HULK_TIMES.burst, 1);
   });
 
   it('has a sound for every weapon', async () => {
