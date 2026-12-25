@@ -1009,12 +1009,12 @@
   color: var(--amber);
 }
 
-/* Below the crosshair: signs about the place ---------------------------------------- */
+/* Above the crosshair: signs about the place ---------------------------------------- */
 
 .status-row {
   position: absolute;
   left: 50%;
-  top: calc(50% + 9.4rem);
+  top: calc(50% - 10.6rem);
   display: flex;
   gap: 0.6rem;
   transform: translateX(-50%);
