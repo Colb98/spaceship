@@ -46,6 +46,8 @@ function duel(
     kind: 'assault',
     title: text,
     briefing: text,
+    goal: text,
+    threats: [],
     bonus: text,
     reward: 0,
     stations: [],

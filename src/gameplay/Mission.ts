@@ -39,6 +39,10 @@ export interface MissionDef {
   kind: MissionKind;
   title: Text;
   briefing: Text;
+  /** The task in one line. */
+  goal: Text;
+  /** Kinds of enemies to expect, for the briefing. */
+  threats: readonly string[];
   /** Extra goal for the third star. The second star is finishing without a broken part. */
   bonus: Text;
   /** Scrap paid on success, on top of what was collected. */
