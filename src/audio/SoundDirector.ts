@@ -20,6 +20,8 @@ const PLAYER_SHOTS: Readonly<Record<string, SoundName>> = {
 /** Turns what happens in a mission into sound, and keeps the music at the level of the fight. */
 export class SoundDirector {
   private readonly unsubscribe: (() => void)[] = [];
+  /** Loudness of a storm of fire around the ship, 0 to 1. */
+  storm = 0;
   private lastLock = 0;
   private lockClock = 0;
   private alarmClock = 0;
@@ -146,6 +148,7 @@ export class SoundDirector {
     audio.loop('engine', player.isAlive ? 0.16 + 0.2 * Math.min(share, 1.4) : 0, 0.7 + share * 0.5);
     audio.loop('boostLoop', flight.isBoosting && player.isAlive ? 0.5 : 0, 1);
     audio.loop('ambience', 0.12);
+    audio.loop('storm', this.storm * 0.9, 0.8 + this.storm * 0.4);
 
     this.updateLock(dt);
     this.updateAlarm(dt);
@@ -159,7 +162,8 @@ export class SoundDirector {
 
   dispose(): void {
     for (const off of this.unsubscribe) off();
-    for (const name of ['engine', 'boostLoop', 'ambience'] as const) this.audio.loop(name, 0);
+    for (const name of ['engine', 'boostLoop', 'ambience', 'storm'] as const)
+      this.audio.loop(name, 0);
   }
 
   private updateLock(dt: number): void {

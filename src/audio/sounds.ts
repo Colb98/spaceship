@@ -334,6 +334,16 @@ export const LOOPS = {
       .saturate(1.6)
       .loop(0.4)
       .gain(0.45),
+  /** Fire of the star rushing past: a deep roar with a hiss on top. */
+  storm: () =>
+    Signal.noise(5.4, 'storm')
+      .lowpass((t) => 420 + 180 * Math.sin((t / 5.4) * 4 * Math.PI))
+      .gain(1.6)
+      .add(Signal.noise(5.4, 'storm deep').lowpass(90), 4)
+      .add(Signal.noise(5.4, 'storm hiss').highpass(3800), 0.16)
+      .saturate(1.5)
+      .loop(0.5)
+      .gain(0.5),
   ambience: () =>
     Signal.noise(8.8, 'space')
       .bandpass((t) => 210 + 120 * Math.sin((t / 8.8) * 2 * Math.PI), 3)

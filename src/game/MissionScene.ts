@@ -40,6 +40,7 @@ import { lookOf, modelsFor, PLAYER_PAINT } from './looks';
 import { createMissionWorld } from './missionWorld';
 import { paintShip } from './paintShip';
 import { ShipEffects } from './ShipEffects';
+import { StormViews } from './StormViews';
 
 /** Aim assist cone at the middle of its slider. */
 const AIM_ASSIST = 0.022;
@@ -105,6 +106,7 @@ export class MissionScene {
     private readonly dust: SpaceDust,
     private readonly pickups: PickupView,
     private readonly loose: LooseModels,
+    private readonly storms: StormViews,
     private readonly hud: Hud,
     private readonly hologram: ShipHologram,
     private readonly hudBuilder: HudStateBuilder,
@@ -235,6 +237,7 @@ export class MissionScene {
       new SpaceDust(scene),
       new PickupView(world.pickups, scene),
       new LooseModels(world, library, (name) => models.includes(name)),
+      new StormViews(world, scene, system),
       hud,
       hologram,
       new HudStateBuilder(mission, rig.camera, settings.language),
@@ -273,6 +276,10 @@ export class MissionScene {
     this.pickups.update(blend);
     this.loose.update(blend);
     this.dust.update(isMoving ? player.velocity : Vector3.ZeroReadOnly);
+    const { storms } = this;
+    storms.update(dt, player.position);
+    if (storms.heat > 0.05) rig.shake(storms.heat * dt * 3.4);
+    if (this.sound) this.sound.storm = Math.max(storms.menace * 0.45, storms.heat);
     this.system.update(dt);
     this.vfx.update(blend);
     this.pipeline.update(frameSeconds);
@@ -300,6 +307,7 @@ export class MissionScene {
     this.dust.dispose();
     this.pickups.dispose();
     this.loose.dispose();
+    this.storms.dispose();
     this.shadows.dispose();
     this.views.dispose();
     this.system.dispose();
