@@ -107,6 +107,23 @@ With `shapes=1` the page also draws the collision volumes of the simulation over
 Lights: 0 neon strip, 1 engine, 2 lamp and window, 3 signal (flashes), 4 heart (living plasma that
 beats; it dies with damage). `setStripGlow` also dims hearts and baked light.
 
+## Light that says where to shoot
+
+A player has to see within two seconds what to shoot at. All large enemies share one language, set
+by `src/view/rigs/lure.ts` through `ModelPart.setLure`:
+
+- **Open** (shots count now): every light of the part turns gold, a heart beats, and the outline of
+  the part catches the same gold. It needs its own object, named after its zone.
+- **Covered** (armour, or something else has to go first): the fire is banked. A heart is nearly
+  dark and does not beat; shutters, lids and petals are shut.
+- **Everything else** steps back. Lines on the hull that would outshine the parts are dimmed by kind
+  in `HULL_GLOW`.
+
+For a new model that means: hearts (code 24), balls of light and glowing eggs belong to zones and
+never to `hull`. Light around a socket belongs to the part in it, so that it goes out with the part.
+Small windows, seams and pores are fine. Gold is for weak spots, red for warnings, violet and pink
+for the aliens themselves. Whoever paints a machine in gold light has to dim its hull.
+
 ## Texture set
 
 `assets/textures/hull/`, made by `python3 art/scripts/make_hull_textures.py`. All models share it.

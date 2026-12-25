@@ -41,6 +41,7 @@ import {
 } from './citadel';
 import { moveCrown } from './crown';
 import { moveGraveyard } from './graveyard';
+import { showLure } from './lure';
 import { pose, warm, works } from './pose';
 import { chargeLens, lightMirror, narrowPupil, openWarden, shiver, strainPods } from './prism';
 import { openClaws, weave } from './rift';
@@ -85,6 +86,7 @@ export function moveRig(entity: Entity, model: ModelInstance, world: World, dt: 
     moveGraveyard(entity, model, world, dt);
     moveCrown(entity, model, world, dt);
   }
+  showLure(entity, model, dt);
 }
 
 function showCloak(phantom: Phantom, model: ModelInstance): void {

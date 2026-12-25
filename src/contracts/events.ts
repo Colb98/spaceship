@@ -32,6 +32,9 @@ export interface GameEvents {
     severity: number;
     /** Armour stopped the shot: show a ricochet, not a wound. */
     isDeflected?: boolean;
+    /** Part of the target that was hit, and who did it. Left out for rocks and domes. */
+    part?: string;
+    sourceId?: number;
   };
   explosion: {
     entityId: number;

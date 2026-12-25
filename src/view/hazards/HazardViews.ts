@@ -9,6 +9,7 @@ import { ThrownBlock } from '@/gameplay/enemies/ThrownBlock';
 import { Leviathan } from '@/gameplay/enemies/Leviathan';
 import type { World } from '@/gameplay/World';
 import type { ModelInstance } from '@/view/ModelLibrary';
+import { SpotTracker } from '@/view/SpotTracker';
 import { emitExplosion } from '@/vfx/explosions';
 import type { QualityLevel } from '@/vfx/RenderPipeline';
 import type { VfxDirector } from '@/vfx/VfxDirector';
@@ -46,6 +47,7 @@ import { RiftRunners } from './RiftRunners';
 import { Searchlights } from './Searchlights';
 import { StormMachines } from './StormMachines';
 import { Torpedoes } from './Torpedoes';
+import { WeakSpotMarks } from './WeakSpotMarks';
 import { WeaverViews } from './WeaverViews';
 import { Weather } from './Weather';
 
@@ -68,6 +70,8 @@ export interface HazardViewOptions {
  */
 export class HazardViews implements VfxLayer {
   readonly volumes: VolumeKit;
+  /** What of the large enemies can be shot now. The HUD reads it as well. */
+  readonly spots: SpotTracker;
   private readonly roster: Roster;
   private readonly views: HazardView[];
   private readonly crystals: Crystals;
@@ -91,6 +95,7 @@ export class HazardViews implements VfxLayer {
     const { quality, skyLight = null, hasModel = () => false } = options;
     this.volumes = new VolumeKit(vfx.frame, skyLight, vfx.depth, quality);
     this.roster = new Roster(world);
+    this.spots = new SpotTracker(world);
     const context: HazardContext = {
       world,
       vfx,
@@ -149,6 +154,7 @@ export class HazardViews implements VfxLayer {
       new Torpedoes(context),
       new Abilities(context, pulses),
       new HullMarks(context),
+      new WeakSpotMarks(context, this.spots),
     ];
     this.claimants = [
       frost,
@@ -234,6 +240,7 @@ export class HazardViews implements VfxLayer {
 
   dispose(): void {
     for (const view of this.views) view.dispose?.();
+    this.spots.dispose();
     this.roster.dispose();
     this.volumes.dispose();
   }

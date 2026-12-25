@@ -9,8 +9,6 @@ const BASE_MAX_SPEED = 150;
 const BASE_BOOST_SPEED = 360;
 const LOW_FUEL = 0.25;
 const HOT = 0.7;
-/** The lead point counts as covered when it is this close to the crosshair, in CSS pixels. */
-const ON_TARGET_PIXELS = 15;
 
 const GAUGE_RADIUS = 132;
 const HEAT_RADIUS = 38;
@@ -128,7 +126,7 @@ export class Reticle {
     return this.lead;
   }
 
-  update(state: HudState, width: number, height: number): void {
+  update(state: HudState): void {
     const maxSpeed = state.maxSpeed ?? BASE_MAX_SPEED;
     const boostSpeed = state.boostSpeed ?? BASE_BOOST_SPEED;
     this.setCruise.set(clamp01(state.speed / maxSpeed));
@@ -160,8 +158,7 @@ export class Reticle {
     this.hasLead.set(lead !== null);
     if (lead) {
       this.lead.style.transform = `translate3d(${lead.x.toFixed(1)}px,${lead.y.toFixed(1)}px,0)`;
-      const distance = Math.hypot(lead.x - width / 2, lead.y - height / 2);
-      this.isOnTarget.set(distance < ON_TARGET_PIXELS);
+      this.isOnTarget.set(lead.isOnTarget ?? false);
     }
   }
 

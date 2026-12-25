@@ -16,16 +16,24 @@ const vec4 hullState = vec4(0., 0., 1., 1.);
 varying vec4 vHullMask;
 varying vec4 vHullState;
 varying vec3 vHullPosition;
+// How much this part wants to be shot: 1 open and golden, -1 covered and dull, 0 neither.
+varying float vHullLure;
 `;
 
 export const HULL_VERTEX_POSITION = /* glsl */ `
 vHullMask = hullMask;
 vHullState = hullState;
+// The random seed is the fraction, see \`ModelPart.setLure\`.
+vHullState.y = fract(hullState.y);
+{
+  float steps = floor(hullState.y);
+  vHullLure = (steps < 15.5 ? steps : 15. - steps) / 15.;
+}
 vHullPosition = position;
 {
   // Heavy damage bends the structure a little. A smooth field, so plates stay together.
   float bend = hullState.x * hullState.x * 0.075 * hullLook.w;
-  vec3 q = position * (1.35 / hullLook.w) + hullState.y * 17.;
+  vec3 q = position * (1.35 / hullLook.w) + vHullState.y * 17.;
   positionUpdated += bend * vec3(
     sin(q.y * 1.7 + q.z * 1.1), sin(q.x * 1.3 + q.z * 1.9 + 1.7), sin(q.x * 1.6 - q.y * 1.4 + 4.1));
 }
@@ -35,6 +43,9 @@ export const HULL_FRAGMENT_DEFINITIONS = /* glsl */ `
 varying vec4 vHullMask;
 varying vec4 vHullState;
 varying vec3 vHullPosition;
+varying float vHullLure;
+// The one colour for what can be shot, as in the marks and in the HUD.
+const vec3 HULL_GOLD = vec3(1., .56, .13);
 uniform sampler2D hullPanelsNormal;
 uniform sampler2D hullPanelsMask;
 uniform sampler2D hullMachineryNormal;
@@ -109,13 +120,21 @@ export const HULL_FRAGMENT_SURFACE = /* glsl */ `
   vec3 tangentNormal = vec3(0., 0., 1.);
   float glow = 0.;
 
+  // A part that lies open shines in gold and beats, one that is still covered hardly shines.
+  float lure = clamp(vHullLure, 0., 1.);
+  float dull = clamp(-vHullLure, 0., 1.);
+  float lureBeat = .78 + .22 * sin(hullLook2.x * 4.6);
+  float stripLevel = mix(vHullState.z, max(vHullState.z, 1.) * lureBeat, lure);
+  vec4 strip = mix(hullStrip, vec4(HULL_GOLD, max(hullStrip.a, 7.)), lure);
+
   if (isLight) {
     // Switched off, a strip is dark glass.
     rough = .22;
-    vec3 light = code < .5 ? hullStrip.rgb * hullStrip.a * vHullState.z
-      : code < 1.5 ? hullEngine.rgb * hullEngine.a * max(vHullState.w, 0.)
-      : code < 2.5 ? hullLamp.rgb * hullLamp.a
+    vec3 light = code < .5 ? strip.rgb * strip.a * stripLevel
+      : code < 1.5 ? mix(hullEngine.rgb, HULL_GOLD, lure * .85) * hullEngine.a * max(vHullState.w, 0.)
+      : code < 2.5 ? mix(hullLamp.rgb, HULL_GOLD, lure) * hullLamp.a
       : code < 3.5 ? hullSignal.rgb * hullSignal.a : vec3(0.);
+    light *= 1. - .74 * dull;
     // Signal lamps flash, each ship and station in its own rhythm.
     if (code == 3.) light *= .06 + .94 * smoothstep(.55, .8, sin(hullLook2.x * 3.4 + vHullState.y * 40.));
     // The hottest gas burns out to white.
@@ -130,8 +149,10 @@ export const HULL_FRAGMENT_SURFACE = /* glsl */ `
       float thread = 1. - abs(2. * hullFractal(q * 1.3 + swirl * 2.4 + vec3(t * .16, 0., 7.)) - 1.);
       float fire = smoothstep(.70, 1., thread);
       float facing = clamp(dot(normalW, viewDirectionW), 0., 1.);
-      light = hullStrip.rgb * hullStrip.a * vHullState.z * (.04 + .12 * swirl * swirl + fire * (.34 + .55 * beat)) * (.35 + .65 * facing)
-        + vec3(1., .72, .9) * hullStrip.a * vHullState.z * fire * fire * (.05 + .28 * beat);
+      light = strip.rgb * strip.a * stripLevel * (.04 + .12 * swirl * swirl + fire * (.34 + .55 * beat)) * (.35 + .65 * facing)
+        + mix(vec3(1., .72, .9), vec3(1., .8, .45), lure) * strip.a * stripLevel * fire * fire * (.05 + .28 * beat);
+      // Behind its cover the fire is banked: a few threads, and no beat that calls for a shot.
+      light = mix(light, strip.rgb * strip.a * stripLevel * (.015 + .05 * swirl * swirl) * facing, dull);
       // A dying heart loses its fire in patches and ends as a burnt husk.
       light *= mix(1., smoothstep(.35, .75, swirl + .25 * beat) * .5, smoothstep(.3, .7, damage))
         * (1. - .97 * smoothstep(.7, 1., damage));
@@ -186,10 +207,10 @@ export const HULL_FRAGMENT_SURFACE = /* glsl */ `
       // Something alive glows in the deepest seams, slowly, a few of them at a time.
       float awake = smoothstep(.52, .74, hullValueNoise(position * .9 + 3.));
       float vein = smoothstep(.27, .12, cavity) * awake * step(code, 13.) * (.75 + .25 * sin(hullLook2.x * 1.7 + position.z * 2.));
-      hullEmission = hullStrip.rgb * hullStrip.a * vHullState.z * vein * .22 * hullShell.a;
+      hullEmission = strip.rgb * strip.a * stripLevel * vein * .22 * hullShell.a;
       // Baked light of the glowing parts around, see _bake_spill in art/scripts/shipkit.py.
       vec3 skin = code == 9. ? vec3(.17, .15, .22) : code == 14. ? vec3(.34, .31, .33) : vec3(.36, .20, .26);
-      hullEmission += hullStrip.rgb * hullStrip.a * vHullState.z * edge * edge * skin * (.35 + .65 * cavity)
+      hullEmission += strip.rgb * strip.a * stripLevel * edge * edge * skin * (.35 + .65 * cavity) * (1. - .7 * lure)
         * (.12 + .88 * bakedOcclusion)
         * (.75 + .5 * detail.b);
       wearAmount = 0.;
@@ -363,7 +384,12 @@ export const HULL_FRAGMENT_SURFACE = /* glsl */ `
     base = mix(base, film * mix(.3, 1., cavity), .6 * (1. - burn));
   }
 
-  if (!isLight) surfaceAlbedo = base;
+  if (!isLight) {
+    surfaceAlbedo = base;
+    // Its outline catches the same light, so that parts without a lamp of their own stand out.
+    float rimLight = pow(1. - clamp(dot(normalW, viewDirectionW), 0., 1.), 3.);
+    hullEmission += HULL_GOLD * lure * lureBeat * (.02 + .6 * rimLight) * (1. - burn);
+  }
   hullMetallic = metal;
   hullRoughness = clamp(rough, .04, 1.);
   hullCoat = coat;

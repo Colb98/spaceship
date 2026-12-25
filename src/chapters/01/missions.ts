@@ -344,6 +344,9 @@ const defence: MissionDef = {
   },
 };
 
+/** Metres at which the main gun of the frigate begins to matter. */
+const LANCE_RANGE = 1450;
+
 /** 1-4: take a warship apart, gun by gun. */
 const assault: MissionDef = {
   id: '1-4',
@@ -377,9 +380,22 @@ const assault: MissionDef = {
     const turrets = [1, 2, 3, 4, 5, 6].map((n) => `turret_${String(n)}`);
     m.goal(
       t('Phá tháp pháo', 'Destroy the turrets'),
-      t('Phá bốn tháp để lộ lõi', 'Four turrets have to go to open the core'),
+      t(
+        'Bắn bốn trong sáu ụ pháo tròn viền vàng, trên lưng và dưới bụng nó',
+        'Four of the six round guns marked in gold, on its back and belly',
+      ),
       () => Math.min(1, frigate.parts.countBroken(turrets) / 4),
     );
+    m.say(
+      'engineer',
+      t(
+        'Đạn sẽ nảy khỏi lớp giáp của nó. Nhắm vào các ụ pháo tròn viền vàng: vỡ bốn ụ là lõi lộ ra.',
+        'Shots bounce off its armour. Aim for the round guns marked in gold: four of them gone, and the core lies open.',
+      ),
+      9,
+    );
+    const isThin = m.gone(guard, 2);
+    yield () => isThin() || m.distanceTo(frigate.position) < LANCE_RANGE;
     m.say(
       'commander',
       t(
@@ -388,18 +404,21 @@ const assault: MissionDef = {
       ),
       8,
     );
-    yield m.gone(guard, 2);
+    yield isThin;
     m.interceptors(2, new Vector3(500, 200, 700));
     yield () => frigate.isCoreOpen || !frigate.isAlive;
     if (frigate.isAlive) {
       m.goal(
         t('Bắn vào lõi', 'Hit the core'),
-        t('Lõi đã lộ trên lưng tàu', 'The core lies open on its back'),
+        t('Quả cầu vàng giữa lưng tàu', 'The golden ball in the middle of its back'),
         () => 1 - frigate.parts.conditionOf('core'),
       );
       m.say(
         'engineer',
-        t('Lõi hở rồi! Dồn hoả lực vào đó.', 'The core is open! Give it all you have.'),
+        t(
+          'Lõi hở rồi! Quả cầu vàng trên lưng nó: dồn hết hoả lực vào đó.',
+          'The core is open! The golden ball on its back: give it all you have.',
+        ),
       );
       m.drones(6, new Vector3(0, 300, 900));
     }
@@ -450,14 +469,14 @@ const boss: MissionDef = {
     const guns = ['laser', 'launcher', 'emitter'];
     m.goal(
       t('Phá các khoang ấp', 'Destroy the hatcheries'),
-      t('Bốn khoang ở hai bên hông', 'Four of them, along her sides'),
+      t('Bốn khoang tròn viền vàng, hai bên hông', 'Four round ones marked in gold, on her sides'),
       () => mother.parts.countBroken(bays) / 4,
     );
     m.say(
       'commander',
       t(
-        'Nó to hơn cả trạm của ta. Khoang ấp ở hai bên hông, phá từng cái một.',
-        'She is larger than our station. The hatcheries are on her sides. One at a time.',
+        'Nó to hơn cả trạm của ta, và giáp dày khắp người. Chỉ bốn khoang ấp tròn viền vàng hai bên hông là mềm. Phá từng cái một.',
+        'She is larger than our station, and armoured all over. Only the four round hatcheries on her sides are soft, marked in gold. One at a time.',
       ),
       8,
     );
@@ -480,8 +499,8 @@ const boss: MissionDef = {
       m.goal(
         t('Bay vào trong', 'Fly inside'),
         t(
-          'Cửa sau đã mở, lõi ở cuối đường hầm',
-          'The rear door is open, the core at the end of the tunnel',
+          'Bay theo các khung vàng qua cửa sau, tới lõi ở cuối đường hầm',
+          'Follow the golden frames through the rear door, to the core at the end',
         ),
         () => 1 - mother.parts.conditionOf('core'),
       );

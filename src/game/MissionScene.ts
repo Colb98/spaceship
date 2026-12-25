@@ -283,7 +283,7 @@ export class MissionScene {
       wells,
       hud,
       hologram,
-      new HudStateBuilder(mission, rig.camera, settings.language),
+      new HudStateBuilder(mission, rig.camera, settings.language, hazards.spots),
       sound,
       vfx.depth ? new RockDepth(scene, vfx.depth) : null,
       hazards,

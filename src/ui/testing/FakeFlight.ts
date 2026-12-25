@@ -187,7 +187,25 @@ export class FakeFlight {
     state.markers = markers;
     state.radar = radar;
     const target = markers[0];
-    state.leadPoint = target?.isOnScreen ? { x: target.x + 46, y: target.y - 18 } : null;
+    state.leadPoint = target?.isOnScreen
+      ? { x: target.x + 46, y: target.y - 18, isOnTarget: Math.sin(time * 2) > 0 }
+      : null;
+    // A part of the boss that is open, and after a while the core that is not.
+    const isShut = Math.sin(time * 0.6) < 0;
+    const at = { x: width * 0.56, y: height * 0.44 };
+    state.aim = isShut
+      ? null
+      : { ...at, radius: 44, label: pick('Khoang ấp 2', 'Hatchery 2'), isLeft: false };
+    state.cover = isShut
+      ? {
+          ...at,
+          label: pick('Lõi', 'Core'),
+          reason: pick('Phá bốn khoang ấp trước', 'Destroy the four hatcheries first'),
+          strength: 1,
+        }
+      : null;
+    state.hits = isShut ? state.hits : Math.floor(time * 6);
+    state.wasted = isShut ? Math.floor(time * 6) : state.wasted;
     state.targetName = 'Interceptor';
     state.targetZones = [
       zone('wing_l', '', PartState.Critical),
@@ -331,14 +349,14 @@ function createFakeBoss(): NonNullable<HudState['boss']> {
     phases: 3,
     zones: [
       zone('bay_1', `${bay} 1`, PartState.Broken),
-      zone('bay_2', `${bay} 2`, PartState.Critical, true),
-      zone('bay_3', `${bay} 3`, PartState.Scratched),
-      zone('bay_4', `${bay} 4`, PartState.Intact),
+      { ...zone('bay_2', `${bay} 2`, PartState.Critical, true), isAimed: true },
+      zone('bay_3', `${bay} 3`, PartState.Scratched, true),
+      zone('bay_4', `${bay} 4`, PartState.Intact, true),
       zone('laser', 'Laser', PartState.Broken),
-      zone('launcher', pick('Bệ phóng', 'Launcher'), PartState.Scratched),
-      zone('emitter', pick('Máy phát EMP', 'EMP emitter'), PartState.Intact),
-      zone('core', pick('Lõi', 'Core'), PartState.Intact),
-      zone('door', pick('Cửa lõi', 'Core door'), PartState.Critical),
+      zone('launcher', pick('Bệ phóng', 'Launcher'), PartState.Scratched, true),
+      zone('emitter', pick('Máy phát EMP', 'EMP emitter'), PartState.Intact, true),
+      { ...zone('core', pick('Lõi', 'Core'), PartState.Intact), isShut: true },
+      { ...zone('door', pick('Cửa lõi', 'Core door'), PartState.Critical), isShut: true },
     ],
   };
 }

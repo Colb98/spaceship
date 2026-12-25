@@ -12,8 +12,13 @@ import { forwardToRef } from '@/gameplay/mathUtils';
 import type { Mission } from '@/gameplay/Mission';
 import { Station } from '@/gameplay/Station';
 import type { StationService } from '@/gameplay/Station';
+import { OPEN_ARMOUR, weakSpotsToRef } from '@/gameplay/weakSpots';
+import type { WeakSpot } from '@/gameplay/weakSpots';
 import { en } from '@/ui/i18n/en';
 import { vi } from '@/ui/i18n/vi';
+
+import { coverOf } from './covers';
+import { nameOfZone } from './names';
 
 const t = (vietnamese: string, english: string): Text => ({ vi: vietnamese, en: english });
 
@@ -222,6 +227,12 @@ const LESSONS: readonly Lesson[] = [
   },
 ];
 
+/** Shots in a row that armour has stopped before somebody says so, and the gap that ends the row. */
+const WASTED_SHOTS = 9;
+const WASTED_GAP = 2.5;
+/** Names of parts in one line. */
+const MOST_NAMES = 3;
+
 const FIRST_SECONDS = 1.6;
 /** Pause between two lessons, and how long a finished one stays to be read to its end. */
 const PAUSE_SECONDS = 1.4;
@@ -262,6 +273,10 @@ export class Coach {
   private lookIn = 0;
   private tailedFor = 0;
   private readonly lessons: readonly Lesson[];
+  /** Shots that the armour of `wastedOn` has stopped, one after the other. */
+  private wasted = 0;
+  private wastedOn: Entity | null = null;
+  private sinceWasted = 0;
 
   constructor(
     readonly mission: Mission,
@@ -273,6 +288,18 @@ export class Coach {
     const { player, world } = mission;
     world.events.on('hit', ({ targetId, damage }) => {
       if (targetId === player.id && damage !== 'collision') this.secondsUnderFire = 1.5;
+    });
+    world.events.on('hit', ({ targetId, part, sourceId, damage }) => {
+      const target = world.entity(targetId);
+      if (sourceId !== player.id || damage === 'collision' || !target || !part) return;
+      if (target.faction !== 'alien') return;
+      if (target.parts.armourOf(part) <= OPEN_ARMOUR) {
+        this.wasted = 0;
+        return;
+      }
+      this.wasted = target === this.wastedOn ? this.wasted + 1 : 1;
+      this.wastedOn = target;
+      this.sinceWasted = 0;
     });
   }
 
@@ -326,6 +353,8 @@ export class Coach {
     }
     this.secondsUnderFire = Math.max(0, this.secondsUnderFire - dt);
     this.pause = Math.max(0, this.pause - dt);
+    this.sinceWasted += dt;
+    if (this.sinceWasted > WASTED_GAP) this.wasted = 0;
     this.lookIn -= dt;
     const isLooking = this.lookIn <= 0;
     if (isLooking) {
@@ -363,6 +392,12 @@ export class Coach {
   }
 
   private find(onlyUrgent: boolean): Lesson | null {
+    const urgent = this.search(true);
+    if (urgent || onlyUrgent) return urgent;
+    return this.armourLesson() ?? this.search(false);
+  }
+
+  private search(onlyUrgent: boolean): Lesson | null {
     for (const lesson of this.lessons) {
       if (this.taught.has(lesson.id) || (onlyUrgent && !lesson.isUrgent)) continue;
       if (lesson.control && this.isUnderstood(lesson.control)) {
@@ -372,6 +407,39 @@ export class Coach {
       if (lesson.isDue(this)) return lesson;
     }
     return null;
+  }
+
+  /** Somebody fires at armour that nothing gets through. Said once for each kind of enemy. */
+  private armourLesson(): Lesson | null {
+    const { wastedOn, wasted } = this;
+    if (wasted < WASTED_SHOTS || !wastedOn?.isAlive) return null;
+    const id = `armour-${wastedOn.kind}`;
+    if (this.taught.has(id)) return null;
+    const spots = weakSpotsToRef(wastedOn, found);
+    if (spots.length === 0) return null;
+    this.wasted = 0;
+    const open = spots.filter(({ isOpen }) => isOpen);
+    const best = open.some(({ isKey }) => isKey) ? open.filter(({ isKey }) => isKey) : open;
+    const { position } = this.mission.player;
+    const names = best
+      .sort(
+        (a, b) => Vector3.Distance(a.position, position) - Vector3.Distance(b.position, position),
+      )
+      .slice(0, MOST_NAMES)
+      .map(({ zone }) => nameOfZone(zone));
+    const shut = spots.find(({ isVital }) => isVital) ?? spots[0];
+    const reason = shut ? coverOf(wastedOn, shut.part) : null;
+    const text =
+      names.length > 0 || !reason
+        ? t(
+            `Giáp chỗ này chặn hết đạn. Nhắm vào khung vàng: ${names.map((name) => name.vi).join(', ')}.`,
+            `Armour stops your shots here. Aim for the gold brackets: ${names.map((name) => name.en).join(', ')}.`,
+          )
+        : t(
+            `Giáp chỗ này chặn hết đạn. ${reason.vi}.`,
+            `Armour stops your shots here. ${reason.en}.`,
+          );
+    return { id, text, isDue: () => true, seconds: 7 };
   }
 
   private lookAround(): void {
@@ -431,6 +499,7 @@ function isInside(shape: TelegraphShape, place: Vector3, margin: number): boolea
   return Vector3.Distance(nearest, place) < radius + margin;
 }
 
+const found: WeakSpot[] = [];
 const forward = new Vector3();
 const offset = new Vector3();
 const end = new Vector3();

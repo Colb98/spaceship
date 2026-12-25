@@ -58,7 +58,7 @@ export const ENTITY_NAMES: Readonly<Record<string, Text>> = {
   boss_tempest_surge: { vi: 'Tempest Twins: Surge', en: 'Tempest Twins: Surge' },
 };
 
-/** Names of ship zones, without their number. */
+/** Names of ship zones, without their number. See `nameOfZone`. */
 export const ZONE_NAMES: Readonly<Record<string, Text>> = {
   hull: { vi: 'Thân', en: 'Hull' },
   core: { vi: 'Lõi', en: 'Core' },
@@ -101,3 +101,10 @@ export const ZONE_NAMES: Readonly<Record<string, Text>> = {
   clamp: { vi: 'Ngàm', en: 'Clamp' },
   generator: { vi: 'Máy phát khiên', en: 'Generator' },
 };
+
+/** Name of a part as it stands beside its mark and in the panel: `bay_2` is Hatchery 2. */
+export function nameOfZone(id: string): Text {
+  const name = ZONE_NAMES[id.replace(/_\d+$/, '')] ?? { vi: id, en: id };
+  const number = /_(\d+)$/.exec(id)?.[1];
+  return number ? { vi: `${name.vi} ${number}`, en: `${name.en} ${number}` } : name;
+}

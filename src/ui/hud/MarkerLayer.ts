@@ -140,6 +140,7 @@ class Marker {
   private readonly isEdge = new LiveClass(this.root, 'is-edge');
   private readonly isTargeted = new LiveClass(this.root, 'is-targeted');
   private readonly isLow = new LiveClass(this.root, 'is-low');
+  private readonly isLarge = new LiveClass(this.root, 'is-large');
   private readonly setAngle = new LiveNumber((angle) => {
     this.arrow.style.transform = `rotate(${angle.toFixed(3)}rad)`;
   }, 0.005);
@@ -175,6 +176,7 @@ class Marker {
     }
     this.isEdge.set(!data.isOnScreen);
     this.isTargeted.set(data.isTargeted);
+    this.isLarge.set(data.isLarge ?? false);
     let { x, y } = data;
     if (!data.isOnScreen) {
       const isDanger = data.kind === 'danger';

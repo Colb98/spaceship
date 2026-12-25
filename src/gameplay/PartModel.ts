@@ -38,8 +38,8 @@ export interface DamageResult {
 const SCRATCHED_BELOW = 0.74;
 const CRITICAL_BELOW = 0.38;
 const DEFAULT_OVERFLOW = 0.7;
-/** From this armour on, hits count as deflected and look like it. */
-const DEFLECT_ARMOUR = 0.8;
+/** From this armour on, hits count as deflected: they look and sound like it. */
+const DEFLECT_ARMOUR = 0.6;
 
 interface PartRuntime {
   readonly spec: PartSpec;

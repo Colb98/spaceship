@@ -10,6 +10,7 @@ import type { Script } from '../Script';
 import type { World } from '../World';
 import { announceBeam, announceBlast, predict } from './attacks';
 import { Boss, withoutParts } from './Boss';
+import type { Lane } from './Boss';
 import { spawnDrones } from './Drone';
 import { GunTower } from './GunTower';
 import { Interceptor } from './Interceptor';
@@ -89,6 +90,7 @@ export class Bastion extends Boss {
   cannonFiresAt = 0;
   private lensDamage = 0;
   private ventDamage = 0;
+  private readonly trench: Lane = { from: new Vector3(), to: new Vector3() };
   private readonly fighters: Entity[] = [];
 
   constructor() {
@@ -109,6 +111,18 @@ export class Bastion extends Boss {
     const next = REACTORS.find(({ id }) => this.parts.stateOf(id) !== PartState.Broken);
     if (!next) return null;
     return { id: next.id, position: this.toWorld(new Vector3(0, REACTOR_HEIGHT, next.z)) };
+  }
+
+  /** Along the trench to the reactor that lies open. */
+  override get wayIn(): Lane | null {
+    const next = REACTORS.find(({ id }) => this.parts.stateOf(id) !== PartState.Broken);
+    if (!next) return null;
+    const { from, to } = this.trench;
+    rotateToRef(from.set(0, 60, -TRENCH.halfLength - 330), this.rotation, from);
+    rotateToRef(to.set(0, REACTOR_HEIGHT, next.z), this.rotation, to);
+    from.addInPlace(this.position);
+    to.addInPlace(this.position);
+    return this.trench;
   }
 
   /** From the frame of the trench, measured from the middle of its floor, to the world. */

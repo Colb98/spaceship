@@ -6,6 +6,11 @@ import type { Script } from '../Script';
 import type { World } from '../World';
 import { EnemyShip } from './EnemyShip';
 
+export interface Lane {
+  from: Vector3;
+  to: Vector3;
+}
+
 /**
  * Base of the ten bosses. A boss fights in phases; each phase is a script that strings its
  * attacks together, and ends as soon as `nextPhase` says so.
@@ -17,7 +22,7 @@ export abstract class Boss extends EnemyShip {
   override readonly stunFactor: number = 0.25;
   protected readonly script = new ScriptRunner();
   /** Way to a weak spot that is hidden inside, in world space: fly to `from`, then along to `to`. */
-  lane: { from: Vector3; to: Vector3 } | null = null;
+  lane: Lane | null = null;
   private isDormant = false;
 
   /** Stands still and cannot be hurt until the fight starts. */
@@ -29,6 +34,11 @@ export abstract class Boss extends EnemyShip {
   wake(): void {
     this.isDormant = false;
     this.isUntouchable = false;
+  }
+
+  /** The way in as it is shown to the pilot. Usually that of the bot, see `lane`. */
+  get wayIn(): Lane | null {
+    return this.lane;
   }
 
   /** Attacks of a phase, in an endless loop. */

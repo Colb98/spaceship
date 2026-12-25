@@ -8,6 +8,7 @@ import type { HintId } from '../hints';
 import { formatNumber, onLanguageChange, tId } from '../i18n';
 import { DANGER_COLOURS } from '../viewModels';
 import type { GameSettings } from '../viewModels';
+import { AimLayer } from './AimLayer';
 import { BossPanel } from './BossPanel';
 import { ConditionPanel } from './ConditionPanel';
 import { Interference } from './Interference';
@@ -52,6 +53,7 @@ export class Hud {
   private readonly frame = el('div', 'hud-frame');
   private readonly reticle = new Reticle();
   private readonly markers = new MarkerLayer();
+  private readonly aim = new AimLayer();
   private readonly radar = new Radar();
   private readonly objective = new ObjectivePanel();
   private readonly boss = new BossPanel();
@@ -87,6 +89,7 @@ export class Hud {
   constructor(overlay: HTMLElement) {
     this.frame.append(
       this.markers.root,
+      this.aim.root,
       this.reticle.leadElement,
       this.reticle.root,
       this.boss.root,
@@ -142,8 +145,9 @@ export class Hud {
   update(state: HudState, dt: number): void {
     const isBlind = state.parts.canopy === PartState.Broken;
     this.isBlind.set(isBlind);
-    this.reticle.update(state, this.width, this.height);
+    this.reticle.update(state);
     this.markers.update(state, this.width, this.height);
+    this.aim.update(state, this.width);
     if (!isBlind) this.radar.update(state);
     this.objective.update(state);
     this.boss.update(state);

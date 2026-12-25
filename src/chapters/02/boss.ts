@@ -64,7 +64,10 @@ export const boss: MissionDef = {
     });
     m.goal(
       t('Phá các khớp sáng', 'Break the glowing joints'),
-      t('Khớp mở ra khi nó choáng hoặc cuộn mình', 'They open while it is stunned or coiled'),
+      t(
+        'Khớp viền vàng dọc thân. Chúng mở toang khi nó choáng hoặc cuộn mình',
+        'Marked in gold along its body. They open wide while it is stunned or coiled',
+      ),
       () => serpent.parts.countBroken(JOINTS) / JOINTS.length,
     );
     m.say(

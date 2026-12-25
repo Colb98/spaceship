@@ -30,6 +30,8 @@ class ZoneCell {
   private readonly labelNode = el('span', 'zone-label');
   private readonly label = new LiveText(this.labelNode);
   private readonly isExposed = new LiveClass(this.root, 'is-exposed');
+  private readonly isShut = new LiveClass(this.root, 'is-shut');
+  private readonly isAimed = new LiveClass(this.root, 'is-aimed');
   private readonly isHidden = new LiveClass(this.root, 'is-hidden');
   private id = '';
   private state = -1;
@@ -46,6 +48,8 @@ class ZoneCell {
     }
     this.label.set(hasLabel ? zone.label : '');
     this.isExposed.set(zone.isExposed && zone.state !== 3);
+    this.isShut.set(zone.isShut ?? false);
+    this.isAimed.set(zone.isAimed ?? false);
     if (zone.state === this.state && zone.id === this.id) return;
     const isWorse = zone.id === this.id && zone.state > this.state;
     this.root.classList.remove(`zone-state-${String(this.state)}`);

@@ -1,5 +1,6 @@
 import './styles/base.css';
 import './styles/hud.css';
+import './styles/aim.css';
 import './styles/menu.css';
 import './styles/screens.css';
 import './styles/endless.css';

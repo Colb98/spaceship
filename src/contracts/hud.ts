@@ -14,6 +14,8 @@ export interface HudMarker {
   distance: number;
   isTargeted: boolean;
   label?: string;
+  /** Has parts of its own to aim at: the mark stands above it and frames nothing. */
+  isLarge?: boolean;
 }
 
 /** One dot on the radar, in the frame of the pilot: x right, y up, z ahead, from -1 to 1. */
@@ -32,6 +34,32 @@ export interface HudZone {
   state: PartState;
   /** Shot at this right now is worthwhile: open core, weak spot. */
   isExposed: boolean;
+  /** Nothing gets through to it yet. */
+  isShut?: boolean;
+  /** The crosshair is on it. */
+  isAimed?: boolean;
+}
+
+/** The part of a large enemy that the next shot is meant for. */
+export interface HudAim {
+  x: number;
+  y: number;
+  /** Of the ring around it, CSS pixels. */
+  radius: number;
+  label: string;
+  /** On the left there is room for the name, on the right stands something else. */
+  isLeft: boolean;
+}
+
+/** A part under the crosshair that armour still covers. */
+export interface HudCover {
+  x: number;
+  y: number;
+  label: string;
+  /** What has to go first, in a few words. Empty once that was said often enough. */
+  reason: string;
+  /** 0 to 1. */
+  strength: number;
 }
 
 export interface HudAbility {
@@ -104,8 +132,13 @@ export interface HudState {
   abilities: readonly (HudAbility | null)[];
 
   markers: readonly HudMarker[];
-  /** Where to aim to hit the target, or null. */
-  leadPoint: { x: number; y: number } | null;
+  /** Where to aim to hit the target, or null. `isOnTarget` when a shot fired now would hit. */
+  leadPoint: { x: number; y: number; isOnTarget?: boolean } | null;
+  aim?: HudAim | null;
+  cover?: HudCover | null;
+  /** Shots of the player that counted, and shots that armour has stopped, since the start. */
+  hits?: number;
+  wasted?: number;
   /** Condition of the selected target, empty when there is none. */
   targetZones: readonly HudZone[];
   targetName: string | null;

@@ -39,6 +39,21 @@ A chapter is five missions: four with different tasks and a boss. Chapter 1
 - `VITE_BOT_LOG=1 npx vitest run src/chapters/<nn> --silent=false --reporter=verbose` prints how
   the bot did. `node scripts/play.mjs <id> --at 10,40` films it in the real game.
 
+## Where to shoot
+
+`src/gameplay/weakSpots.ts` says which parts of a large enemy can be hurt now. It reads collision
+shapes and armour, so a new enemy gets its marks for free. Missiles, the aim assist, the gold brackets
+in space, the panel of the boss and the light on the model all follow it.
+
+- Parts whose names begin like an engine or a weapon (`SIDE_PART`) are extras; all others count as the
+  way to the heart. `Entity.refineSpot` corrects what shapes and armour cannot tell, and
+  `Boss.wayIn` is the way to a heart inside, drawn as golden frames.
+- `src/view/SpotTracker.ts` chooses what deserves a mark, `src/view/hazards/WeakSpotMarks.ts` draws it.
+- Give every covered part a line in `src/game/covers.ts`: what has to go first, in a few words. It
+  appears while the crosshair is on that part, and in the line of the coach for whoever fires at it.
+- The first goal and radio line about such an enemy say what the marked parts look like.
+- How the model has to look: docs/models.md, "Light that says where to shoot".
+
 ## Balance
 
 `node scripts/campaign.mjs` lets the bot play without a browser, on all processors:

@@ -8,6 +8,7 @@ import { clamp, forwardToRef, lookRotationToRef, rightToRef } from '../mathUtils
 import { PartModel } from '../PartModel';
 import type { DamageResult } from '../PartModel';
 import type { Script } from '../Script';
+import type { WeakSpot } from '../weakSpots';
 import { ALIEN_WEAPONS } from '../weapons';
 import type { World } from '../World';
 import { announceBeam, announceBlast, predict } from './attacks';
@@ -148,6 +149,7 @@ export class Revenant extends Boss {
   ]);
   shapes: readonly ColliderShape[] = BODY;
   readonly boundingRadius = 19;
+  override readonly isSectioned = true;
   override scrap = 240;
   override readonly stunFactor = 0.45;
   protected readonly flight = { speed: 235, turnRate: 1.9, thrustResponse: 0.45 };
@@ -182,6 +184,12 @@ export class Revenant extends Boss {
   /** Dead for the moment: his husks fall with him. */
   get isGone(): boolean {
     return this.mood === 'dead';
+  }
+
+  /** Each part that he loses lays his hull a little more open, the engine as much as a wing. */
+  override refineSpot(spot: WeakSpot): boolean {
+    spot.isKey = true;
+    return true;
   }
 
   works(part: RevenantPart): boolean {

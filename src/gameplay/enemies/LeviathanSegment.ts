@@ -5,6 +5,7 @@ import { Entity } from '../Entity';
 import type { Damage } from '../Entity';
 import { clamp } from '../mathUtils';
 import { PartModel } from '../PartModel';
+import type { WeakSpot } from '../weakSpots';
 import type { World } from '../World';
 import { capsule, sphere } from './shapes';
 
@@ -68,6 +69,12 @@ export class LeviathanSegment extends Entity {
 
   override onDamaged(damage: Damage, world: World): void {
     if (this.joint && damage.part === 'joint') this.onJointHit(this.joint, damage, world);
+  }
+
+  /** The panel of the boss knows this joint by its number. */
+  override refineSpot(spot: WeakSpot): boolean {
+    spot.zone = this.joint ?? spot.part;
+    return this.joint !== null;
   }
 
   step(_world: World, dt: number): void {

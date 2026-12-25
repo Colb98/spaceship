@@ -1,0 +1,252 @@
+/* What to shoot at: the name beside the gold brackets in space, the sign of a covered part, the
+   answer to each shot, and the same three states on the segments of the boss panel. */
+:root {
+  --weak: #ffc25c;
+  --shut: #a9b7c1;
+}
+
+.aim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.aim > * {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.aim-name {
+  padding: 0.1rem 0.5rem 0.14rem;
+  border-left: 0.16rem solid var(--weak);
+  background: linear-gradient(90deg, rgb(4 9 14 / 62%), rgb(4 9 14 / 0%));
+  color: var(--weak);
+  font-weight: 650;
+  line-height: 1.2;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.12s linear;
+}
+
+.aim-name.is-flipped {
+  border-left: none;
+  border-right: 0.16rem solid var(--weak);
+  background: linear-gradient(270deg, rgb(4 9 14 / 62%), rgb(4 9 14 / 0%));
+}
+
+.aim-name.is-visible {
+  opacity: 1;
+}
+
+.shut-shield {
+  overflow: visible;
+}
+
+.shut-shield path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.shut-shield .shut-shield-plate {
+  fill: rgb(6 12 18 / 62%);
+  stroke: var(--shut);
+  stroke-width: 1.7;
+}
+
+.shut-shield .shut-shield-lock {
+  stroke: #e3ebf0;
+  stroke-width: 1.5;
+}
+
+.aim-cover {
+  width: 0;
+  height: 0;
+  opacity: 0;
+}
+
+.aim-cover-sign {
+  position: absolute;
+  left: -1.05rem;
+  top: -1.05rem;
+  width: 2.1rem;
+  height: 2.1rem;
+}
+
+.aim-cover-text {
+  position: absolute;
+  left: 1.6rem;
+  top: 0;
+  width: max-content;
+  max-width: 17rem;
+  padding: 0.18rem 0.7rem 0.24rem 0.5rem;
+  transform: translateY(-50%);
+  display: grid;
+  background: linear-gradient(90deg, rgb(4 9 14 / 70%), rgb(4 9 14 / 45%) 70%, rgb(4 9 14 / 0%));
+  line-height: 1.25;
+}
+
+.aim-cover-name {
+  color: var(--shut);
+  font-weight: 600;
+}
+
+.aim-cover-reason:empty {
+  display: none;
+}
+
+.aim-cover-reason {
+  color: var(--weak);
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.aim-hit,
+.aim-wasted {
+  left: 50%;
+  top: 50%;
+  opacity: 0;
+}
+
+.aim-hit {
+  width: 2.7rem;
+  height: 2.7rem;
+  margin: -1.35rem;
+}
+
+.aim-hit path {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.aim-hit-shade {
+  stroke: rgb(2 8 14 / 55%);
+  stroke-width: 5.5;
+}
+
+.aim-hit-line {
+  stroke: var(--weak);
+  stroke-width: 2.6;
+}
+
+/* Beside the crosshair: on it, it would hide what the pilot is looking at. */
+.aim-wasted {
+  width: 1.9rem;
+  height: 1.9rem;
+  margin: 0.8rem;
+}
+
+.is-blind .aim,
+.is-looking-back .aim {
+  opacity: 0;
+}
+
+/* The lead point -------------------------------------------------------------------------- */
+
+.lead-point::before {
+  transition:
+    transform 0.09s ease-out,
+    border-color 0.06s linear;
+  transform: scale(1.25);
+}
+
+.lead-point.is-on-target::before {
+  transform: scale(0.88);
+  border-color: var(--weak);
+  background: rgb(255 194 92 / 34%);
+}
+
+.lead-point.is-on-target::after {
+  background: var(--weak);
+}
+
+/* Large enemies: their mark hovers above them ------------------------------------------------ */
+
+.marker.is-large .target-frame {
+  display: none;
+}
+
+.marker.is-large.is-targeted:not(.is-edge) .marker-text {
+  top: 0.2rem;
+  left: -9.4rem;
+  width: 8.6rem;
+  align-items: flex-end;
+}
+
+.marker.is-large .target-card {
+  left: 0.2rem;
+  top: 0.1rem;
+}
+
+.marker.is-large .target.is-flipped .target-card {
+  left: auto;
+  right: 0.2rem;
+}
+
+/* Segments of the boss and of the target ------------------------------------------------------ */
+
+/* Open segments shine in gold, and lose a third with each step, as the ring in space does. */
+:is(.boss-zones, .is-large .target-zones) .zone.is-exposed .zone-bar {
+  --left: 100%;
+
+  background: linear-gradient(90deg, var(--weak) var(--left), rgb(34 26 14 / 88%) 0);
+}
+
+:is(.boss-zones, .is-large .target-zones) .zone-state-1.is-exposed .zone-bar {
+  --left: 66%;
+}
+
+:is(.boss-zones, .is-large .target-zones) .zone-state-2.is-exposed .zone-bar {
+  --left: 33%;
+}
+
+.zone.is-shut .zone-bar {
+  background: color-mix(in srgb, var(--zone, var(--alien)) 30%, rgb(24 32 42 / 88%));
+}
+
+.zone.is-shut .zone-label {
+  color: var(--shut);
+  opacity: 0.72;
+}
+
+/* A tiny padlock on what cannot be hurt yet. */
+.boss-zones .zone.is-shut::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -0.74rem;
+  width: 0.62rem;
+  height: 0.72rem;
+  margin-left: -0.31rem;
+  background: var(--shut);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14'%3E%3Cpath d='M1 6h10v7H1z'/%3E%3Cpath d='M3.2 6V4a2.8 2.8 0 0 1 5.6 0v2' fill='none' stroke='%23000' stroke-width='1.7'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+/* The same brackets as around the part in space. */
+.zone.is-aimed::after {
+  content: '';
+  position: absolute;
+  inset: -0.28rem -0.2rem auto;
+  height: 0.95rem;
+  border: 0.13rem solid var(--weak);
+  border-width: 0 0.13rem;
+  mask: linear-gradient(#000 0 0);
+  filter: drop-shadow(0 0 0.3rem rgb(255 194 92 / 80%));
+  animation: zone-aim 0.14s ease-out;
+}
+
+.zone.is-aimed .zone-label {
+  color: #fff3d8;
+}
+
+.target-zones .zone.is-aimed::after {
+  height: 0.8rem;
+}
+
+@keyframes zone-aim {
+  from {
+    transform: scale(1.18, 1.5);
+  }
+}

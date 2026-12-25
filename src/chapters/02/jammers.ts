@@ -21,14 +21,17 @@ const LAST = [
 function* silence(m: Mission, jammer: Jammer): Script {
   m.goal(
     t('Phá ba chảo phát', 'Destroy the three dishes'),
-    t('Mỗi chảo rơi, vùng nhiễu hẹp lại', 'Every dish that falls shrinks the blind zone'),
+    t(
+      'Chảo tròn viền vàng ở đầu ba cánh tay. Mỗi chảo rơi, vùng nhiễu hẹp lại',
+      'Round, marked in gold, at the ends of its arms. Each one less shrinks the blind zone',
+    ),
     () => jammer.parts.countBroken(DISHES) / DISHES.length,
   );
   yield () => jammer.isCoreOpen || !jammer.isAlive;
   if (!jammer.isAlive) return;
   m.goal(
     t('Bắn vào lõi', 'Hit the core'),
-    t('Lõi treo dưới chân cột', 'The core hangs below the mast'),
+    t('Quả cầu vàng treo dưới chân cột', 'The golden ball that hangs below the mast'),
     () => 1 - jammer.parts.conditionOf('core'),
   );
   yield () => !jammer.isAlive;
@@ -85,8 +88,8 @@ export const jammers: MissionDef = {
     m.say(
       'engineer',
       t(
-        'Ba chảo phát trên ba cánh tay. Bắn từng cái một.',
-        'Three dishes on three arms. Take them one by one.',
+        'Đừng bắn vào cột, toàn giáp dày. Nhắm vào ba chảo tròn viền vàng ở đầu cánh tay.',
+        'Leave the mast alone, it is solid armour. Go for the three round dishes marked in gold, at the ends of its arms.',
       ),
     );
     yield silence(m, first);

@@ -1,28 +1,40 @@
 import type { Camera } from '@babylonjs/core/Cameras/camera';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 
-import type { HudMarker, HudState, HudZone, RadarContact } from '@/contracts/hud';
+import type { HudAim, HudCover, HudMarker, HudState, HudZone, RadarContact } from '@/contracts/hud';
 import { PartState, SHIP_PARTS } from '@/contracts/parts';
 import type { ShipPartId } from '@/contracts/parts';
 import type { Language, Text } from '@/contracts/text';
 import { leadPointToRef } from '@/gameplay/ballistics';
 import { Boss } from '@/gameplay/enemies/Boss';
-import { Mirage } from '@/gameplay/enemies/PrismWarden';
+import { LeviathanSegment } from '@/gameplay/enemies/LeviathanSegment';
+import { Mirage, WardenMirror } from '@/gameplay/enemies/PrismWarden';
 import { TempestTwin } from '@/gameplay/enemies/TempestTwins';
 import type { Entity } from '@/gameplay/Entity';
 import { clamp, forwardToRef, rotationErrorToRef, unrotateToRef } from '@/gameplay/mathUtils';
 import type { Mission } from '@/gameplay/Mission';
 import { Station } from '@/gameplay/Station';
 import { isHidden } from '@/gameplay/Visibility';
+import { hasWeakSpots, OPEN_ARMOUR } from '@/gameplay/weakSpots';
+import type { SpotTracker, TrackedSpot } from '@/view/SpotTracker';
 
+import { coverOf } from './covers';
 import { statusesOf } from './statuses';
-import { ENTITY_NAMES, ZONE_NAMES } from './names';
+import { ENTITY_NAMES, nameOfZone } from './names';
 
 const RADAR_RANGE = 2600;
 const TWINS_NAME: Text = { vi: 'Tempest Twins', en: 'Tempest Twins' };
 /** Enemies further away than this get no marker of their own. */
 const MARKER_RANGE = 3200;
 const EDGE_MARGIN = 42;
+/** The mark of a large enemy hovers this far above its middle: share of its radius, of the view. */
+const ABOVE = { hull: 0.72, pixels: 30, view: 0.32 } as const;
+/** A covered part is named from this strength on, and until the sign has faded. */
+const COVER_FROM = 0.04;
+/** Seconds for which the reason is given, for each kind of part. After that the lock says it. */
+const REASON_SECONDS = 9;
+/** Seconds for which it is given again after a wasted shot. */
+const REMINDER_SECONDS = 2.5;
 /** On the radar, but too many of them to give each one a marker. */
 const UNMARKED: ReadonlySet<string> = new Set([
   'alien_mine',
@@ -43,11 +55,21 @@ export class HudStateBuilder {
   private readonly cameraForward = new Vector3();
   private width = 1;
   private height = 1;
+  /** Used again in every frame. */
+  private readonly leadPoint = { x: 0, y: 0, isOnTarget: false };
+  private readonly aim: HudAim = { x: 0, y: 0, radius: 0, label: '', isLeft: false };
+  private readonly cover: HudCover = { x: 0, y: 0, label: '', reason: '', strength: 0 };
+  /** Seconds for which each reason was on screen. */
+  private readonly told = new Map<string, number>();
+  private lastWasted = 0;
+  private wastedAt = -Infinity;
+  private lastTime = 0;
 
   constructor(
     private readonly mission: Mission,
     private readonly camera: Camera,
     public language: Language,
+    private readonly spots: SpotTracker | null = null,
   ) {
     this.state = createHudState(this.markers, this.radar);
   }
@@ -62,6 +84,7 @@ export class HudStateBuilder {
     this.updateMarkers();
     this.updateRadar();
     this.updateTarget();
+    this.updateAim();
     this.updateMission();
     return this.state;
   }
@@ -126,6 +149,7 @@ export class HudStateBuilder {
       marker.id = isPlace ? -1 - markers.length : target.id;
       marker.isTargeted = !isPlace && target.id === player.targetId;
       if (label) marker.label = this.text(label);
+      if (!isPlace) this.liftAbove(marker, target);
       markers.push(marker);
     }
     for (const entity of world.entities) {
@@ -138,6 +162,7 @@ export class HudStateBuilder {
       const marker = this.project(entity.position, entity.boundingRadius > 40 ? 'elite' : 'enemy');
       marker.id = entity.id;
       marker.isTargeted = isTargeted;
+      this.liftAbove(marker, entity);
       markers.push(marker);
     }
     for (const pickup of world.pickups.active.values()) {
@@ -154,6 +179,20 @@ export class HudStateBuilder {
       marker.id = -10_000 - id;
       markers.push(marker);
     }
+  }
+
+  /** What stood in the middle of a large hull would only look like the place to shoot at. */
+  private liftAbove(marker: HudMarker, entity: Entity): void {
+    if (entity.faction !== 'alien' || !isShownInParts(entity)) return;
+    marker.isLarge = true;
+    if (!marker.isOnScreen) return;
+    const lift = entity.boundingRadius * ABOVE.hull * this.pixelsPerMetre(marker.distance);
+    const most = this.height * ABOVE.view;
+    marker.y = Math.max(marker.y - Math.min(lift + ABOVE.pixels, most), EDGE_MARGIN);
+  }
+
+  private pixelsPerMetre(distance: number): number {
+    return this.height / (2 * Math.tan(this.camera.fov / 2) * Math.max(distance, 1));
   }
 
   private project(position: Vector3, kind: HudMarker['kind']): HudMarker {
@@ -225,10 +264,15 @@ export class HudStateBuilder {
   private updateTarget(): void {
     const { state, mission } = this;
     const { player, world } = mission;
+    const { focus } = player.assist;
     const target = world.entity(player.targetId);
     state.leadPoint = null;
     state.targetName = null;
     state.targetZones = NO_ZONES;
+    // What the crosshair is on counts more than what was selected. On a large hull it is the part
+    // that is marked, or nothing.
+    const isMarked = !focus || !isShownInParts(focus.entity) || this.spots?.focus;
+    if (focus && isMarked) this.leadTo(focus.lead, focus.isOnTarget);
     if (!target?.isAlive) return;
     const name = ENTITY_NAMES[target.kind];
     state.targetName = name ? this.text(name) : target.kind;
@@ -238,10 +282,63 @@ export class HudStateBuilder {
       player.loadout.primary.speed +
       Math.max(0, Vector3.Dot(player.velocity, forwardToRef(player.flight.heading, offset)));
     const distance = Vector3.Distance(target.position, player.position);
-    if (distance > speed * player.loadout.primary.life || target.boundingRadius > 40) return;
+    if (focus || hasWeakSpots(target) || target.boundingRadius > 40) return;
+    if (distance > speed * player.loadout.primary.life) return;
     if (!leadPointToRef(player.position, speed, target.position, target.velocity, lead)) return;
-    const marker = this.project(lead, 'enemy');
-    if (marker.isOnScreen) state.leadPoint = { x: marker.x, y: marker.y };
+    this.leadTo(lead, false);
+  }
+
+  private leadTo(place: Vector3, isOnTarget: boolean): void {
+    const { x, y, isOnScreen } = this.project(place, 'enemy');
+    if (isOnScreen) this.state.leadPoint = Object.assign(this.leadPoint, { x, y, isOnTarget });
+  }
+
+  /** Name of the part under the crosshair, or why it cannot be hurt yet. */
+  private updateAim(): void {
+    const { state, spots } = this;
+    state.aim = null;
+    state.cover = null;
+    if (!spots) return;
+    state.hits = spots.hits;
+    state.wasted = spots.wasted;
+    const { time } = this.mission.world;
+    const seconds = Math.min(time - this.lastTime, 0.1);
+    this.lastTime = time;
+    if (spots.wasted > this.lastWasted) this.wastedAt = time;
+    this.lastWasted = spots.wasted;
+    const { focus, covered } = spots;
+    if (focus) {
+      const { x, y, isOnScreen } = this.project(focus.position, 'enemy');
+      if (!isOnScreen) return;
+      const radius = focus.girth * this.pixelsPerMetre(focus.distance);
+      // Nobody writes across the lead point.
+      const isLeft = (state.leadPoint?.x ?? x) > x + radius * 0.5;
+      state.aim = Object.assign(this.aim, { x, y, radius, isLeft, label: this.nameOf(focus) });
+      return;
+    }
+    this.cover.strength = spots.coverage;
+    if (spots.coverage < COVER_FROM) return;
+    if (covered) {
+      const { x, y } = this.project(covered.position, 'enemy');
+      const reason = this.reasonFor(covered, time, seconds);
+      Object.assign(this.cover, { x, y, reason, label: this.nameOf(covered) });
+    }
+    state.cover = this.cover;
+  }
+
+  /** Said until it was read, and again to whoever goes on shooting at the armour. */
+  private reasonFor({ entity, part }: TrackedSpot, time: number, seconds: number): string {
+    const cover = coverOf(entity, part);
+    const told = this.told.get(cover.en) ?? 0;
+    this.told.set(cover.en, told + seconds);
+    const isDue = told < REASON_SECONDS || time - this.wastedAt < REMINDER_SECONDS;
+    return isDue ? this.text(cover) : '';
+  }
+
+  private nameOf({ entity, zone }: TrackedSpot): string {
+    // The plates around the Warden are one thing with a name of its own.
+    const name = entity instanceof WardenMirror ? ENTITY_NAMES[entity.kind] : undefined;
+    return this.text(name ?? nameOfZone(zone));
   }
 
   private zones(entity: Entity): HudZone[] {
@@ -250,16 +347,29 @@ export class HudStateBuilder {
       // The shell of a large ship cannot be broken: showing it would only confuse.
       if (id === 'hull' && (entity.boundingRadius > 40 || UNMARKED.has(entity.kind))) continue;
       if (id === 'door') continue;
-      const name = ZONE_NAMES[id.replace(/_\d+$/, '')];
-      const number = /_(\d+)$/.exec(id)?.[1];
+      const spot = this.spotOf(entity, id);
+      const state = entity.parts.stateOf(id);
+      const isSoft = !entity.isUntouchable && entity.parts.armourOf(id) <= OPEN_ARMOUR;
+      const isExposed = state !== PartState.Broken && (spot?.isOpen ?? isSoft);
       zones.push({
         id,
-        label: `${name ? this.text(name) : id}${number ? ` ${number}` : ''}`,
-        state: entity.parts.stateOf(id),
-        isExposed: entity.parts.armourOf(id) < 0.5,
+        label: this.text(nameOfZone(id)),
+        state,
+        isExposed,
+        isShut: state !== PartState.Broken && !isExposed,
+        isAimed: spot !== null && spot === this.spots?.focus,
       });
     }
     return zones;
+  }
+
+  /** The mark that belongs to a segment of the panel. The joints of the Leviathan are far away. */
+  private spotOf(entity: Entity, zone: string): TrackedSpot | null {
+    for (const spot of this.spots?.spots ?? NO_SPOTS) {
+      const isSame = spot.entity === entity || spot.entity instanceof LeviathanSegment;
+      if (isSame && spot.zone === zone) return spot;
+    }
+    return null;
   }
 
   /** Two ships, one panel: the hull of each, and which of them the shield leaves open. */
@@ -271,6 +381,8 @@ export class HudStateBuilder {
         label: name ? this.text(name) : twin.kind,
         state: twin.isDown ? PartState.Broken : twin.parts.stateOf('hull'),
         isExposed: !twin.isShielded && !twin.isDown,
+        isShut: twin.isShielded,
+        isAimed: this.spots?.focus?.entity === twin,
       };
     });
     const phase = Math.max(1, ...twins.map((twin) => twin.phase));
@@ -349,7 +461,9 @@ function createHudState(markers: HudMarker[], radar: RadarContact[]): HudState {
   };
 }
 
+const isShownInParts = (entity: Entity): boolean => entity.isSectioned || hasWeakSpots(entity);
 const NO_ZONES: readonly HudZone[] = [];
+const NO_SPOTS: readonly TrackedSpot[] = [];
 const error = new Vector3();
 const offset = new Vector3();
 const lead = new Vector3();

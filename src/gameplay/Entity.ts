@@ -4,6 +4,7 @@ import type { DamageKind, Faction, SurfaceKind } from '@/contracts/surfaces';
 
 import type { ColliderShape } from './collision';
 import type { PartModel } from './PartModel';
+import type { WeakSpot } from './weakSpots';
 import type { World } from './World';
 
 export interface Damage {
@@ -31,6 +32,8 @@ export abstract class Entity {
   /** Projectiles pass through: dodging, phasing, scripted entrances. */
   isUntouchable = false;
   surface: SurfaceKind = 'metal';
+  /** Marked part by part although it is small. Large enemies always are, see `weakSpots.ts`. */
+  readonly isSectioned: boolean = false;
 
   abstract readonly parts: PartModel;
   abstract readonly shapes: readonly ColliderShape[];
@@ -48,6 +51,14 @@ export abstract class Entity {
   /** Called after damage was applied and the events were sent. */
   onDamaged(_damage: Damage, _world: World): void {
     // Most entities only need the part model.
+  }
+
+  /**
+   * Corrects a weak spot that volumes and armour alone would describe wrongly. Returns false for
+   * one that is none.
+   */
+  refineSpot(_spot: WeakSpot): boolean {
+    return true;
   }
 
   /** Called once when a vital part breaks. */

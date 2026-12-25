@@ -68,6 +68,26 @@ describe('coach', () => {
     expect(all.length - new Set(all).size).toBeLessThanOrEqual(1);
   });
 
+  it('names the parts to shoot at to whoever fires at armour, once for each kind of enemy', () => {
+    const mission = start('1-4');
+    const { world, player } = mission;
+    const taught = new Set<string>(['telegraph', 'repairKit', 'aim', 'throttle']);
+    const coach = new Coach(mission, taught);
+    const idle = createPilotCommand();
+    const fireAtHull = (): string[] =>
+      run(mission, coach, 6, () => {
+        const frigate = world.entities.find(({ kind }) => kind === 'alien_frigate');
+        const [at, up] = [player.position.clone(), player.position.clone()];
+        if (frigate) world.damageEntity(frigate, 'hull', 1, 'kinetic', at, up, up, player.id);
+        return idle;
+      });
+    expect(fireAtHull().join()).toMatch(/gold brackets: Turret \d/);
+    expect(taught.has('armour-alien_frigate')).toBe(false);
+    fireAtHull();
+    expect(taught.has('armour-alien_frigate')).toBe(true);
+    expect(fireAtHull().join()).not.toContain('gold brackets');
+  });
+
   it('says nothing about controls the pilot uses already, and nothing at all when switched off', () => {
     const mission = start('1-1');
     const coach = new Coach(mission, new Set());

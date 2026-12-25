@@ -309,7 +309,8 @@ export class ModelLibrary {
       node.rotationQuaternion = Quaternion.Identity();
       node.position.copyFrom(part.center);
       node.parent = root;
-      const state = new Vector4(0, (this.seed + index * 0.37) % 1, 1, 1);
+      const seed = 0.02 + 0.96 * ((this.seed + index * 0.37) % 1);
+      const state = new Vector4(0, seed, 1, 1);
       const meshes: InstancedMesh[] = [];
       const place = (geometry: Mesh | null, finish: Material): void => {
         if (!geometry) return;
@@ -491,6 +492,8 @@ export class ModelPart {
   ) {}
 
   private engineGlow = 1;
+  /** See `setLure`. */
+  lure = 0;
 
   get damage(): number {
     return this.state.x;
@@ -511,6 +514,18 @@ export class ModelPart {
   /** Brightness of the neon strips, 1 is the designed level. */
   setStripGlow(level: number): void {
     this.state.z = level;
+  }
+
+  /**
+   * How much the part calls to be shot. 1: all of its light turns to gold and beats. -1: it is
+   * covered, and its light is banked. 0 is its own look.
+   */
+  setLure(lure: number): void {
+    // The shader reads it from the whole part of the random seed, which saves an attribute.
+    this.lure = Math.min(1, Math.max(-1, lure));
+    const steps = Math.round(Math.abs(this.lure) * LURE_STEPS);
+    const seed = this.state.y - Math.floor(this.state.y);
+    this.state.y = seed + (this.lure < 0 && steps > 0 ? LURE_STEPS + steps : steps);
   }
 
   /** Brightness of engine faces: 0 off, 1 cruise, about 1.8 boost. */
@@ -667,4 +682,6 @@ function readPoint(node: TransformNode): PointSource {
   };
 }
 
+/** Steps from neutral to either end of `ModelPart.setLure`, as in the hull shader. */
+const LURE_STEPS = 15;
 const scratch = new Vector3();

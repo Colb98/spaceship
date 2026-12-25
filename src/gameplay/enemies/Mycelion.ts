@@ -12,9 +12,11 @@ import { SporeField } from '../hazards/SporeField';
 import type { SporeCloud } from '../hazards/SporeField';
 import { PartModel } from '../PartModel';
 import type { Script } from '../Script';
+import type { WeakSpot } from '../weakSpots';
 import type { World } from '../World';
 import { announceBeam, announceBlast, predict, scatter } from './attacks';
 import { Boss } from './Boss';
+import type { Lane } from './Boss';
 import { spawnDrones } from './Drone';
 import type { Drone } from './Drone';
 import { sphere } from './shapes';
@@ -48,6 +50,8 @@ const ACID = { damage: 30, warning: 1.5, radius: 13 } as const;
 /** Seconds it lies open once every node is down, and seconds a ship can stay inside. */
 const GAPE_SECONDS = 20;
 const DIGEST_SECONDS = 21;
+/** Metres in front of the lips at which the way in is marked. */
+const APPROACH = 330;
 /** Metres behind the lips at which a ship counts as swallowed. */
 const SWALLOWED = 96;
 const MAX_CLOUDS = 7;
@@ -102,11 +106,16 @@ export class Mycelion extends Boss {
   private guests: Drone[] = [];
   private acid: SporeCloud | null = null;
   private pauseFrom = 0;
+  private readonly gullet: Lane;
 
   constructor(world: World, position: Vector3) {
     super('boss_mycelion');
     this.surface = 'flesh';
     this.position.copyFrom(position);
+    this.gullet = {
+      from: position.add(new Vector3(0, -30, -HEART_ALONG - APPROACH)),
+      to: position.clone(),
+    };
     this.stomach = new LivingBody(world, generateStomach('mycelion'), {
       position: position.clone(),
       rotation: AT_ORIGIN.rotation.clone(),
@@ -144,9 +153,19 @@ export class Mycelion extends Boss {
     return this.mood === 'gaping';
   }
 
+  override get wayIn(): Lane | null {
+    return this.isGaping && !this.stomach.isPlayerInside ? this.gullet : null;
+  }
+
   /** Middle of the open maw, a little way inside. */
   get throat(): Vector3 {
     return this.stomach.passage.pointToRef(120, new Vector3());
+  }
+
+  /** From outside a veil of slime stops every shot: the heart is reached by flying in. */
+  override refineSpot(spot: WeakSpot): boolean {
+    spot.isVeiled = spot.part === 'heart' && this.shapes === this.veiled;
+    return true;
   }
 
   isAwake(index: number): boolean {

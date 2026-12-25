@@ -367,6 +367,8 @@ export class World {
       direction: direction.clone(),
       severity: clamp(amount / FULL_SEVERITY_DAMAGE, 0, 1),
       isDeflected: result.wasDeflected,
+      part,
+      sourceId,
     });
     if (result.shieldCollapsed) {
       this.events.emit('shieldChanged', { entityId: entity.id, isUp: false, position: at });
