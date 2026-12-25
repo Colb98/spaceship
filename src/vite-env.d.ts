@@ -1,21 +1,12 @@
 /// <reference types="vite/client" />
 
-declare module '*.glb' {
-  const url: string;
-  export default url;
+/** Development only: lets tests and the browser console drive the running page. */
+interface DevHandle {
+  page: unknown;
+  engine: unknown;
+  frame: (seconds: number) => void;
 }
 
-declare module '*.gltf' {
-  const url: string;
-  export default url;
-}
-
-declare module '*.env' {
-  const url: string;
-  export default url;
-}
-
-declare module '*.ktx2' {
-  const url: string;
-  export default url;
+interface Window {
+  dev?: DevHandle;
 }

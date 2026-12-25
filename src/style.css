@@ -24,3 +24,10 @@ body {
   outline: none;
   touch-action: none;
 }
+
+#overlay {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}

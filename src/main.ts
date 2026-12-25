@@ -1,20 +1,34 @@
 import './style.css';
 
 import { createEngine } from '@/core/createEngine';
-import { createMainScene } from '@/scenes/createMainScene';
+import type { PageContext } from '@/scenes/Page';
+import { DEFAULT_PAGE, PAGES } from '@/scenes/pages';
 
-function bootstrap(): void {
+/** Longest frame passed on, so a hidden tab does not come back with a jump. */
+const MAX_FRAME_SECONDS = 0.1;
+
+async function bootstrap(): Promise<void> {
   const canvas = document.getElementById('game-canvas');
-  if (!(canvas instanceof HTMLCanvasElement)) {
-    throw new Error('Canvas element #game-canvas not found');
+  const overlay = document.getElementById('overlay');
+  if (!(canvas instanceof HTMLCanvasElement) || !overlay) {
+    throw new Error('Page is missing #game-canvas or #overlay');
   }
 
-  const engine = createEngine(canvas);
-  const scene = createMainScene(engine);
+  const options = new URLSearchParams(window.location.search);
+  const load = PAGES[options.get('page') ?? DEFAULT_PAGE] ?? PAGES[DEFAULT_PAGE];
+  if (!load) throw new Error('No default page');
+  const context: PageContext = { ...createEngine(canvas), canvas, overlay, options };
+  const page = await (await load())(context);
 
+  const { engine } = context;
+  const frame = (seconds: number): void => {
+    page.update(seconds);
+    page.scene.render();
+  };
   engine.runRenderLoop(() => {
-    scene.render();
+    frame(Math.min(engine.getDeltaTime() / 1000, MAX_FRAME_SECONDS));
   });
+  if (import.meta.env.DEV) window.dev = { page, engine, frame };
 }
 
-bootstrap();
+void bootstrap();
