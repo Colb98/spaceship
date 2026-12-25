@@ -2,6 +2,7 @@ import type { HudMarker, HudState, HudZone } from '@/contracts/hud';
 
 import { el, LiveClass, LiveNumber, LiveText, svg } from '../dom';
 import { onLanguageChange, t } from '../i18n';
+import type { KeyListBox } from './KeyList';
 import { ZoneRow } from './ZoneRow';
 
 type Kind = HudMarker['kind'];
@@ -23,6 +24,8 @@ const DANGER_ARROW = 'M2 -10 L12 0 L2 10';
 /** Parts of the screen, from the centre, on which the edge arrows sit. */
 const EDGE_X = 0.4;
 const EDGE_Y = 0.32;
+/** Part of the height below which the words of a mark stand above it, or they would be cut off. */
+const LOW = 0.93;
 /** Danger arrows stay close to the crosshair, where the pilot is looking. */
 const DANGER_RADIUS = 0.33;
 
@@ -31,21 +34,36 @@ const RADIO = { right: 29.5, top: 0.41, height: 8, soft: 3 } as const;
 /** Share of the way that arrows move aside per frame once somebody speaks. */
 const MAKE_WAY = 0.16;
 
-/** Pixels at the left that arrows keep clear of the text of a radio call. */
-interface RadioBox {
-  right: number;
+/** Rem between the middle of an arrow, with the distance below it, and the list of keys. */
+const KEYS_GAP = 2.6;
+
+/** Heights between which something stands at an edge, with a soft margin, in pixels. */
+interface Band {
   top: number;
   bottom: number;
   soft: number;
 }
 
+/** Pixels at the left that arrows keep clear of the text of a radio call. */
+interface RadioBox extends Band {
+  right: number;
+}
+
+/** Pixels at the right that belong to the list of keys. */
+interface KeysBox extends Band {
+  left: number;
+}
+
 /** Marks on things in space, and arrows at the edge for those out of view. */
 export class MarkerLayer {
   readonly root = el('div', 'markers');
+  /** Place of the list of keys at the right edge. */
+  keys: KeyListBox = { left: Infinity, top: 0, bottom: 0 };
   private readonly active = new Map<number, Marker>();
   private readonly free: Marker[] = [];
   private readonly target = new TargetCard();
   private readonly radio: RadioBox = { right: 0, top: 0, bottom: 0, soft: 1 };
+  private readonly aside: KeysBox = { left: Infinity, top: 0, bottom: 0, soft: 1 };
   private room = 0;
   private rem = 16;
   private lastHeight = 0;
@@ -67,7 +85,7 @@ export class MarkerLayer {
         this.root.append(marker.root);
       }
       marker.lastFrame = this.frame;
-      marker.update(data, width, height, this.radio);
+      marker.update(data, width, height, this.radio, this.aside);
       if (data.isTargeted && data.isOnScreen) {
         targeted = marker;
         this.target.update(state, data.x > width * 0.72);
@@ -94,11 +112,15 @@ export class MarkerLayer {
       this.rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     }
     this.room += ((isTalking ? 1 : 0) - this.room) * MAKE_WAY;
-    const { radio, rem } = this;
+    const { radio, aside, keys, rem } = this;
     radio.right = RADIO.right * rem * this.room;
     radio.top = RADIO.top * height;
     radio.bottom = radio.top + RADIO.height * rem;
     radio.soft = RADIO.soft * rem;
+    aside.left = keys.left - KEYS_GAP * rem;
+    aside.top = keys.top - rem;
+    aside.bottom = keys.bottom;
+    aside.soft = radio.soft;
   }
 }
 
@@ -117,6 +139,7 @@ class Marker {
   private readonly distance = new LiveText(this.distanceNode);
   private readonly isEdge = new LiveClass(this.root, 'is-edge');
   private readonly isTargeted = new LiveClass(this.root, 'is-targeted');
+  private readonly isLow = new LiveClass(this.root, 'is-low');
   private readonly setAngle = new LiveNumber((angle) => {
     this.arrow.style.transform = `rotate(${angle.toFixed(3)}rad)`;
   }, 0.005);
@@ -139,7 +162,7 @@ class Marker {
     );
   }
 
-  update(data: HudMarker, width: number, height: number, radio: RadioBox): void {
+  update(data: HudMarker, width: number, height: number, radio: RadioBox, keys: KeysBox): void {
     if (data.kind !== this.kind) {
       if (this.kind) this.root.classList.remove(`marker-${this.kind}`);
       this.kind = data.kind;
@@ -159,17 +182,24 @@ class Marker {
       const ry = isDanger ? height * DANGER_RADIUS : height * EDGE_Y;
       x = width / 2 + Math.cos(data.edgeAngle) * rx;
       y = height / 2 + Math.sin(data.edgeAngle) * ry;
-      // Smoothly around the corners of the box, so that no arrow jumps as it wanders past.
-      const outside = Math.max(radio.top - y, y - radio.bottom, 0) / radio.soft;
-      const aside = outside < 1 ? (1 - outside * outside) ** 2 : 0;
-      if (!isDanger) x += Math.max(radio.right - x, 0) * aside;
+      if (!isDanger) {
+        x += Math.max(radio.right - x, 0) * closeness(radio, y);
+        x -= Math.max(x - keys.left, 0) * closeness(keys, y);
+      }
       this.setAngle.set(data.edgeAngle);
     }
+    this.isLow.set(y > height * LOW);
     this.root.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`;
     const isNamed = data.kind === 'objective' || data.kind === 'station';
     this.label.set(isNamed && data.isOnScreen ? (data.label ?? '') : '');
     this.distance.set(isNamed || data.isTargeted ? formatDistance(data.distance) : '');
   }
+}
+
+/** 1 beside a box, 0 away from it. Smooth, so that no arrow jumps as it wanders past a corner. */
+function closeness({ top, bottom, soft }: Band, y: number): number {
+  const outside = Math.max(top - y, y - bottom, 0) / soft;
+  return outside < 1 ? (1 - outside * outside) ** 2 : 0;
 }
 
 /** Brackets, lock ring, name and part condition, carried by the marker of the target. */

@@ -58,6 +58,14 @@ export interface HudStatus {
   level: number | null;
 }
 
+/** The list of keys at the right edge: which lines apply now, and which are in use. */
+export interface HudKeys {
+  /** Ids of lines, from top to bottom, for example `boost`. */
+  lines: readonly string[];
+  /** Lines whose control was used since the last frame. */
+  used: ReadonlySet<string>;
+}
+
 /**
  * Everything the HUD shows, refreshed every frame by the game and only read by the HUD.
  * There is deliberately no health number: ship condition is `parts` and `shield` only.
@@ -117,6 +125,8 @@ export interface HudState {
   hint?: string | null;
   /** The view goes backwards: the crosshair means nothing now. */
   isLookingBack?: boolean;
+  /** Left out, the list of keys is hidden. */
+  keys?: HudKeys | null;
   scrap: number;
   cores: number;
 }

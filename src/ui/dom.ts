@@ -47,11 +47,11 @@ export class LiveText {
 
 /** A class that is switched every frame but only touches the page when it changes. */
 export class LiveClass {
-  private isOn = false;
-
+  /** `isOn` tells whether the element has the class already. */
   constructor(
     private readonly node: Element,
     private readonly name: string,
+    private isOn = false,
   ) {}
 
   set(isOn: boolean): void {

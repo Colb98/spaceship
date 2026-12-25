@@ -365,3 +365,89 @@
   width: 1.35rem;
   height: 1.35rem;
 }
+
+/* List of keys in flight: a word, then its key --------------------------------------- */
+
+.keys {
+  position: absolute;
+  right: 2rem;
+  bottom: 14.6rem;
+  display: grid;
+  justify-items: end;
+  gap: 0.16rem;
+  font-size: 0.95rem;
+  font-weight: 560;
+  line-height: 1.5;
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+
+.keys.is-visible {
+  opacity: 1;
+}
+
+.key-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 1.5rem;
+  color: rgb(234 246 250 / 82%);
+  transition: color 0.5s;
+}
+
+.key-row .hint {
+  gap: 0.2rem;
+}
+
+.key-row .keycap {
+  min-width: 1.6em;
+  height: 1.6em;
+  border-color: rgb(214 240 248 / 55%);
+  color: inherit;
+  text-shadow: none;
+  transition:
+    background 0.5s,
+    border-color 0.5s,
+    color 0.5s;
+}
+
+.key-row :is(.mouse-sign, .pad-sign) {
+  width: 1.6em;
+  height: 1.6em;
+  /* A drawing takes no text shadow. */
+  filter: drop-shadow(0 0 0.14rem rgb(2 6 10 / 90%));
+}
+
+/* Only there because it is of use right now: brighter than the ones that always stand there. */
+.key-row.is-momentary {
+  color: #fff;
+  font-weight: 680;
+}
+
+.key-row.is-momentary .keycap {
+  border-color: #fff;
+}
+
+.key-row.is-new {
+  animation: slide-in-right 0.35s var(--ease);
+}
+
+@keyframes slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(1rem);
+  }
+}
+
+/* Lights up at once and goes out slowly, so that a short tap is seen, too. */
+.key-row.is-lit {
+  color: var(--cyan);
+  transition-duration: 0s;
+}
+
+.key-row.is-lit .keycap {
+  border-color: var(--cyan);
+  background: var(--cyan);
+  color: #06101a;
+  transition-duration: 0s;
+}

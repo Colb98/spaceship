@@ -39,6 +39,7 @@ import { FLASH_COUNT } from '@/world/render/glsl/obstacle';
 import { SystemView } from '@/world/render/SystemView';
 
 import { HudStateBuilder } from './HudStateBuilder';
+import { KeyGuide } from './KeyGuide';
 import { lookOf, modelFor, modelsFor, PLAYER_PAINT } from './looks';
 import { createMissionWorld } from './missionWorld';
 import { paintShip } from './paintShip';
@@ -131,6 +132,7 @@ export class MissionScene {
     private readonly hazards: HazardViews,
     private readonly coach: Coach,
     private readonly rumble: Rumble,
+    private readonly keys: KeyGuide,
   ) {
     this.loop = new FixedLoop(() => {
       this.step();
@@ -287,6 +289,7 @@ export class MissionScene {
       hazards,
       new Coach(mission, setup.lessons, setup.onTaught),
       new Rumble(world, player, setup.input),
+      new KeyGuide(mission),
     );
     holder.current = mission3d;
     await mission3d.warmUp(onProgress);
@@ -299,6 +302,7 @@ export class MissionScene {
     rig.shakeScale = settings.shake;
     rig.distanceScale = settings.cameraDistance;
     this.coach.isEnabled = settings.hints;
+    this.keys.isEnabled = settings.keyList;
     this.rumble.strength = settings.rumble;
     this.pipeline.setQuality(settings.quality);
     this.hud.applySettings(settings);
@@ -414,6 +418,7 @@ export class MissionScene {
     this.player.assistScale = input.isPadInUse ? PAD_ASSIST : 1;
     const command = this.pilot ? this.pilot(STEP_SECONDS) : input.read();
     this.coach.watch(command, input.isLookingBack);
+    this.keys.watch(command, input.isLookingBack);
     world.step(command);
     mission.step(STEP_SECONDS);
   }
@@ -448,6 +453,7 @@ export class MissionScene {
     const state = this.hudBuilder.update(overlay.clientWidth, overlay.clientHeight, wallet);
     state.hint = this.coach.line?.[this.hudBuilder.language] ?? null;
     state.isLookingBack = this.setup.input.isLookingBack;
+    state.keys = this.keys.read();
     this.hudState = state;
     this.hud.setVisible(this.isHudVisible);
     this.hud.update(state, frameSeconds);

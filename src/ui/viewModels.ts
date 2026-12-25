@@ -233,6 +233,8 @@ export interface GameSettings {
   rumble: number;
   /** Explains a control in the moment it is first needed. */
   hints: boolean;
+  /** The list of keys at the right edge while flying. */
+  keyList: boolean;
   /** 0.7 to 1.4. */
   agility: number;
   /** 0.8 to 1.5. */
@@ -259,6 +261,7 @@ export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
   padDeadZone: 0.14,
   rumble: 0.8,
   hints: true,
+  keyList: true,
   agility: 1,
   cameraDistance: 1,
   aimAssist: 0.5,

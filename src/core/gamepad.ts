@@ -56,6 +56,7 @@ export const PAD_ACTIONS: Readonly<
   rollLeft: 'left',
   rollRight: 'right',
   pause: 'start',
+  keyList: 'back',
 };
 
 export interface PadSettings {

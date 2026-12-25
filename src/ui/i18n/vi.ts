@@ -49,7 +49,7 @@ export const vi = {
   'map.workshop': 'Xưởng',
   'map.missions': 'Các ải',
   'map.newRule': 'Điều mới',
-  'map.unlock': 'Phần thưởng mở khoá',
+  'map.unlock': 'Mở khoá',
   'map.lockedHint': 'Hạ trùm của {name} để mở đường tới đây.',
   'map.boss': 'Trùm',
   'map.finished': 'Đã giải phóng',
@@ -446,16 +446,6 @@ export const vi = {
   'systemRule.binaryRift': 'Cổng dịch chuyển, trọng lực đổi hướng',
   'systemRule.citadelLine': 'Hoả lực dày, bay trong rãnh hẹp',
   'systemRule.nullCrown': 'Trọng lực kéo, thời gian chậm lại gần tâm',
-  'systemUnlock.heliosReach': 'Gatling Rail, khiên bùng nổ',
-  'systemUnlock.cryoVeil': 'Rocket chùm, mồi nhử',
-  'systemUnlock.emberForge': 'Plasma Scatter, đạn nhiệt',
-  'systemUnlock.verdantMaw': 'Thân tàu Gunship, mìn hút',
-  'systemUnlock.prismExpanse': 'Beam Laser, đạn xuyên giáp',
-  'systemUnlock.ironGraveyard': 'Ngư lôi nặng, drone hộ tống',
-  'systemUnlock.tempestCrown': 'Thân tàu Vanguard, đạn điện chuyền',
-  'systemUnlock.binaryRift': 'Rift Lance, đạn ion',
-  'systemUnlock.citadelLine': 'Overdrive, nâng cấp bậc 5',
-  'systemUnlock.nullCrown': 'Chế độ vô tận, chơi lại nâng cao',
 
   // Mission types
   'mode.endless': 'Chế độ vô tận',
@@ -547,4 +537,56 @@ export const vi = {
   'mission.10-4': 'Phá ba neo trọng lực',
   'mission.10-5': 'Eclipse',
   'mission.endless': 'Chế độ vô tận',
+
+  // Regions on the star map: what is waiting there, before anybody may go
+  'map.defeated': 'Đã hạ',
+  'map.routeBoss': 'Hạ {name} để mở đường tới đây.',
+  'map.bestTime': 'Kỷ lục thời gian',
+  'level.5': 'Nâng cấp bậc 5',
+  'systemTeaser.cryoVeil':
+    'Tàu thăm dò nào vào màn sương cũng mất hút. Dưới lớp băng, có thứ gì đang trở mình.',
+  'systemTeaser.emberForge':
+    'Mỗi cơn bão mặt trời thiêu sạch nơi này. Vậy mà vẫn có kẻ giữ cho lò cháy.',
+  'systemTeaser.verdantMaw': 'Tinh vân này biết thở. Đã lâu lắm rồi nó chưa được ăn.',
+  'systemTeaser.prismExpanse':
+    'Ở đây ánh sáng không tắt. Nó đi từ tinh thể này sang tinh thể khác, tìm bạn.',
+  'systemTeaser.ironGraveyard':
+    'Trăm năm trước, cả một hạm đội nằm lại nơi này. Một phi công của họ vẫn còn bay.',
+  'systemTeaser.tempestCrown': 'Sét ở đó luôn đánh theo cặp. Không phải ngẫu nhiên đâu.',
+  'systemTeaser.binaryRift':
+    'Bước qua một cánh cổng, bạn hiện ra sau lưng chính mình. Thứ sống ở đó cũng vậy.',
+  'systemTeaser.citadelLine':
+    'Chưa con tàu nào lọt qua được vành đai này. Xác tàu nằm phía trước đều là của ta.',
+  'systemTeaser.nullCrown':
+    'Mọi bầy đàn, mọi giọng nói lạ trên sóng đều từ đây mà ra. Đến ánh sáng cũng không thoát nổi.',
+
+  // List of keys at the right edge while flying: one or two words each
+  'keys.firePrimary': 'Bắn',
+  'keys.fireSecondary': 'Vũ khí phụ',
+  'keys.boost': 'Tăng tốc',
+  'keys.dodge': 'Né',
+  'keys.throttle': 'Ga',
+  'keys.strafe': 'Lướt ngang',
+  'keys.roll': 'Lăn tàu',
+  'keys.nextTarget': 'Đổi mục tiêu',
+  'keys.pulse': 'Xung radar',
+  'keys.lookBack': 'Nhìn sau',
+  'keys.dock': 'Cập trạm',
+  'keys.undock': 'Rời trạm',
+  'keys.repairKit': 'Bộ sửa',
+  'keys.hide': 'Ẩn phím',
+  'keys.show': 'Hiện phím',
+  'action.keyList': 'Ẩn / hiện danh sách phím',
+  'settings.keyList': 'Danh sách phím khi bay',
+  'settings.keyListHint': 'Luôn hiện các phím ở cạnh phải màn hình.',
+  'systemUnlock.heliosReach': 'Gatling Rail, khiên bùng nổ',
+  'systemUnlock.cryoVeil': 'Rocket chùm, mồi nhử',
+  'systemUnlock.emberForge': 'Plasma Scatter, đạn nhiệt',
+  'systemUnlock.verdantMaw': 'Thân tàu Gunship, mìn hút',
+  'systemUnlock.prismExpanse': 'Beam Laser, đạn xuyên giáp',
+  'systemUnlock.ironGraveyard': 'Ngư lôi nặng, drone hộ tống',
+  'systemUnlock.tempestCrown': 'Thân tàu Vanguard, đạn điện chuyền',
+  'systemUnlock.binaryRift': 'Rift Lance, đạn ion',
+  'systemUnlock.citadelLine': 'Overdrive, nâng cấp bậc 5',
+  'systemUnlock.nullCrown': 'Chế độ vô tận, chơi lại nâng cao',
 } as const satisfies Record<string, string>;

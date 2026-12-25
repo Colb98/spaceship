@@ -22,6 +22,7 @@ export const ACTION_IDS = [
   'repairKit',
   'lookBack',
   'pause',
+  'keyList',
 ] as const;
 export type ActionId = (typeof ACTION_IDS)[number];
 
@@ -46,6 +47,7 @@ export const DEFAULT_BINDINGS: Bindings = {
   repairKit: 'KeyX',
   lookBack: 'KeyC',
   pause: 'KeyP',
+  keyList: 'KeyH',
 };
 
 /** Left and right Shift, Alt and so on count as one key. */

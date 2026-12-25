@@ -26,11 +26,20 @@
     radial-gradient(ellipse 34rem 17rem at 0 0, rgb(4 9 14 / 74%), transparent),
     radial-gradient(ellipse 34rem 9rem at 50% 0, rgb(4 9 14 / var(--top-shade, 0%)), transparent),
     radial-gradient(ellipse 22rem 9rem at 100% 0, rgb(4 9 14 / 60%), transparent),
+    radial-gradient(
+      ellipse 15rem 26rem at 100% 50%,
+      rgb(4 9 14 / var(--keys-shade, 0%)),
+      transparent
+    ),
     radial-gradient(ellipse 30rem 24rem at 100% 100%, rgb(4 9 14 / 76%), transparent);
 }
 
 .hud:has(.boss.is-visible) {
   --top-shade: 70%;
+}
+
+.hud:has(.keys.is-visible) {
+  --keys-shade: 58%;
 }
 
 .hud.is-off {
@@ -465,6 +474,11 @@
   text-align: center;
 }
 
+.marker.is-low .marker-text {
+  top: auto;
+  bottom: 1.05rem;
+}
+
 .marker-distance {
   font-variant-numeric: tabular-nums;
   color: #dcecf2;
@@ -476,6 +490,11 @@
 
 .marker.is-targeted:not(.is-edge) .marker-text {
   top: 2.9rem;
+}
+
+.marker.is-targeted.is-low:not(.is-edge) .marker-text {
+  top: auto;
+  bottom: 2.9rem;
 }
 
 .target-frame {

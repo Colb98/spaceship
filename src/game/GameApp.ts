@@ -166,6 +166,9 @@ export class GameApp implements Page {
     input.onPause = () => {
       this.pause();
     };
+    input.onKeyList = () => {
+      this.toggleKeyList();
+    };
     input.onPadFound = () => {
       this.toast.show(t('toast.padFound'));
     };
@@ -713,6 +716,13 @@ export class GameApp implements Page {
         },
       ),
     );
+  }
+
+  /** The key for it works in flight only; the switch in the settings does the same. */
+  private toggleKeyList(): void {
+    this.settings = { ...this.settings, keyList: !this.settings.keyList };
+    storeSettings(this.settings);
+    this.mission?.applySettings(this.settings);
   }
 
   private setDifficulty(difficulty: GameSettings['difficulty']): void {

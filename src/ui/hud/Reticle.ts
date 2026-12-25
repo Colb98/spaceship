@@ -205,7 +205,8 @@ function fillArc(path: SVGPathElement): (value: number) => void {
   return (value) => {
     path.style.strokeDashoffset = (1 - value).toFixed(4);
     // A zero-length dash would still draw a dot at the start.
-    path.style.visibility = value < 0.004 ? 'hidden' : 'visible';
+    // Not `visible`: that would show the gauge while the whole HUD is hidden.
+    path.style.visibility = value < 0.004 ? 'hidden' : '';
   };
 }
 

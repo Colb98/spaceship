@@ -18,7 +18,7 @@ const PAGES: readonly Page[] = ['game', 'flight', 'keys', 'pad', 'picture', 'sou
 /** What the button for the default values puts back on each page. */
 const PAGE_SETTINGS: Readonly<Record<Page, readonly (keyof GameSettings)[]>> = {
   // The language is not a preference to lose: the button would become unreadable.
-  game: ['difficulty', 'aimAssist', 'hints'],
+  game: ['difficulty', 'aimAssist', 'hints', 'keyList'],
   flight: ['sensitivity', 'invertPitch', 'agility', 'cameraDistance'],
   keys: ['bindings'],
   pad: ['padSensitivity', 'padInvertPitch', 'padDeadZone', 'rumble'],
@@ -49,6 +49,7 @@ const KEY_LISTS: readonly (readonly ActionId[])[] = [
     'repairKit',
     'interact',
     'pause',
+    'keyList',
   ],
 ];
 
@@ -70,6 +71,7 @@ const PAD_LISTS: readonly (readonly [HintId, TextKey][])[] = [
     ['repairKit', 'action.repairKit'],
     ['interact', 'action.interact'],
     ['pause', 'action.pause'],
+    ['keyList', 'action.keyList'],
   ],
 ];
 
@@ -190,6 +192,7 @@ export class SettingsScreen extends Screen {
             percentText,
             t('settings.aimAssistHint'),
           ),
+          this.toggle('keyList', 'settings.keyList', t('settings.keyListHint')),
           this.toggle('hints', 'settings.hints', t('settings.hintsHint')),
           ...(this.actions.onRepeatHints ? [this.repeatHints(this.actions.onRepeatHints)] : []),
         ];

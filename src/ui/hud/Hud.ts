@@ -11,6 +11,7 @@ import type { GameSettings } from '../viewModels';
 import { BossPanel } from './BossPanel';
 import { ConditionPanel } from './ConditionPanel';
 import { Interference } from './Interference';
+import { KeyList } from './KeyList';
 import { MarkerLayer } from './MarkerLayer';
 import { MessagePanel } from './MessagePanel';
 import { ObjectivePanel } from './ObjectivePanel';
@@ -56,6 +57,7 @@ export class Hud {
   private readonly boss = new BossPanel();
   private readonly message = new MessagePanel();
   private readonly weapons = new WeaponPanel();
+  private readonly keys = new KeyList();
   private readonly condition = new ConditionPanel();
   private readonly interference = new Interference(this.frame);
 
@@ -98,11 +100,13 @@ export class Hud {
       this.message.root,
       this.condition.root,
       this.radar.root,
+      this.keys.root,
       this.weapons.root,
       this.prompt,
       this.lesson,
       this.status.root,
     );
+    this.markers.keys = this.keys.box;
     this.root.append(this.interference.alarm, this.interference.glass, this.frame);
     overlay.append(this.root);
     window.addEventListener(
@@ -145,6 +149,7 @@ export class Hud {
     this.boss.update(state);
     this.message.update(state);
     this.weapons.update(state);
+    this.keys.update(state, dt);
     this.status.update(state);
     this.condition.update(state, dt);
     this.interference.update(state, dt);
@@ -178,6 +183,7 @@ export class Hud {
     this.markers.dispose();
     this.message.dispose();
     this.weapons.dispose();
+    this.keys.dispose();
     this.root.remove();
   }
 
@@ -185,6 +191,7 @@ export class Hud {
     this.width = window.innerWidth;
     this.height = window.innerHeight;
     this.radar.measure();
+    this.keys.measure();
     const box = this.condition.window.getBoundingClientRect();
     this.hologramRect.x = box.left;
     this.hologramRect.y = box.top;

@@ -67,6 +67,8 @@ export class InputController {
   onPadLost: (() => void) | null = null;
   /** The pause key or button. Escape too, when the browser passes it on. */
   onPause: (() => void) | null = null;
+  /** The key or button that hides and shows the list of keys. */
+  onKeyList: (() => void) | null = null;
 
   private readonly held = new Set<string>();
   private readonly pressed = new Set<ActionId>();
@@ -336,6 +338,7 @@ export class InputController {
 
   private press(action: ActionId): void {
     if (action === 'pause') this.onPause?.();
+    else if (action === 'keyList') this.onKeyList?.();
     else this.pressed.add(action);
   }
 

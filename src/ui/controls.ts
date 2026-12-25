@@ -78,6 +78,21 @@ export function stars(earned: number, className = ''): HTMLElement {
   return node;
 }
 
+/** Small padlock drawn in place, in the text colour. */
+export function lockMark(): SVGSVGElement {
+  return svg(
+    'svg',
+    { class: 'lock-mark', viewBox: '0 0 16 16', 'aria-hidden': 'true' },
+    svg('path', {
+      d: 'M5 7V5a3 3 0 0 1 6 0v2',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': 1.6,
+    }),
+    svg('path', { d: 'M3 7h10v5.5l-1.5 1.5h-7L3 12.5z', fill: 'currentColor' }),
+  );
+}
+
 /** Property bars. The change against what the ship has now is marked on the bar and by a sign. */
 export function statBars(stats: readonly Stat[]): HTMLElement {
   const list = el('dl', 'stats');

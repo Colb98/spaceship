@@ -18,6 +18,27 @@ export type FlightStage = (typeof FLIGHT_STAGES)[number];
 
 const STAGE_SECONDS = 9;
 
+/** The longest list of keys that a flight can have. */
+const KEY_LINES = [
+  'dock',
+  'repairKit',
+  'firePrimary',
+  'fireSecondary',
+  'boost',
+  'dodge',
+  'throttle',
+  'strafe',
+  'roll',
+  'ability1',
+  'ability2',
+  'nextTarget',
+  'pulse',
+  'lookBack',
+  'keyList',
+];
+/** Moments with an undamaged ship. */
+const CALM_STAGES: readonly FlightStage[] = ['cruise'];
+
 /** Contacts of the fake battle, on circles around the ship. */
 const ORBITS = [
   { id: 1, kind: 'enemy', angle: 0.2, speed: 0.22, height: 0.1, range: 0.42 },
@@ -114,6 +135,23 @@ export class FakeFlight {
     }
     this.fly(width, height);
     this.play(this.stage);
+    this.useKeys(this.stage);
+  }
+
+  /** Taps one control after the other, so every line of the list is seen lit. */
+  private useKeys(stage: FlightStage): void {
+    const { state, time } = this;
+    const lines = KEY_LINES.filter(
+      (id) =>
+        (id !== 'dock' || stage === 'dock') && (id !== 'repairKit' || !CALM_STAGES.includes(stage)),
+    );
+    const isSame = lines.length === state.keys?.lines.length;
+    const isTapped = time % 0.8 < 0.05;
+    const id = lines[Math.floor(time / 0.8) % lines.length] ?? '';
+    state.keys = {
+      lines: isSame && state.keys ? state.keys.lines : lines,
+      used: new Set(isTapped ? [id] : []),
+    };
   }
 
   private fly(width: number, height: number): void {
