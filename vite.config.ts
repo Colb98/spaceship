@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
 // The production build is one self-contained dist/index.html: JS, CSS and every
@@ -13,7 +13,7 @@ export default defineConfig({
   server: {
     host: true, // reachable from phones on the same network
     port: 5173,
-    strictPort: true,
+    strictPort: false, // agents run several dev servers side by side
   },
   preview: {
     host: true,
@@ -27,4 +27,5 @@ export default defineConfig({
     chunkSizeWarningLimit: 8192,
   },
   plugins: [viteSingleFile()],
+  test: { include: ['src/**/*.test.ts'], environment: 'node' },
 });

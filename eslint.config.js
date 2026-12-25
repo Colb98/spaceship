@@ -41,6 +41,34 @@ export default tseslint.config(
     },
   },
   {
+    // The simulation runs in Node for tests and the autoplay bot.
+    files: ['src/gameplay/**/*.ts', 'src/world/gen/**/*.ts', 'src/contracts/**/*.ts'],
+    languageOptions: { globals: {} },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^@babylonjs/(?!core/Maths/)',
+              message: 'The simulation may only use Babylon.js maths.',
+            },
+            {
+              regex: '^@/(view|vfx|ui|audio|scenes|world/render)/',
+              message: 'The simulation must not depend on presentation code.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-globals': ['error', 'window', 'document', 'performance', 'localStorage'],
+      'no-restricted-properties': [
+        'error',
+        { object: 'Math', property: 'random', message: 'Use the seeded Rng.' },
+        { object: 'Date', property: 'now', message: 'Use the simulation clock.' },
+      ],
+    },
+  },
+  {
     files: ['scripts/**/*.mjs', 'eslint.config.js'],
     languageOptions: { globals: globals.node },
   },

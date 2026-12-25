@@ -39,8 +39,8 @@ exporting. A model is accepted on how it looks in the game, not on the script fi
 - Apply scale and rotation before export. No negative scale.
 - Clean topology: no loose vertices, no interior faces, consistent normals, bevelled or
   weighted-normal edges where a hard edge would look fake.
-- Triangle budget for a mobile game: about 500 to 3,000 for a prop, 5,000 to 15,000 for a
-  hero character. Spend triangles on the silhouette.
+- Triangle budget (desktop): player ship about 40,000, enemies 5,000 to 15,000, bosses up to
+  80,000, props 500 to 5,000. Spend triangles on the silhouette and on bevels.
 - One material per object where possible. PBR metallic-roughness (Principled BSDF) only:
   other shader nodes do not survive the glTF export.
 - Name objects, meshes and materials in `snake_case`. Animations are named actions

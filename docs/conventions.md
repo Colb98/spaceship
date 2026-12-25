@@ -86,8 +86,9 @@ activates it (`git config core.hooksPath .githooks`).
   `Vector3`, `Quaternion` and `Matrix` instances, and prefer the `...ToRef` and
   `...InPlace` methods.
 - Movement and timers use delta time (`engine.getDeltaTime()`), never a per-frame constant.
-- Target is mobile browsers: WebGL2, 60 FPS on a mid-range phone, touch input first,
-  both orientations handled, device pixel ratio capped (see `src/core/createEngine.ts`).
+- Target is desktop browsers: WebGL2, 60 FPS at 1080p on a mid-range laptop at the Medium
+  quality level, mouse and keyboard first, gamepad supported. Device pixel ratio is capped
+  (see `src/core/createEngine.ts`).
 
 ### Naming
 
@@ -108,7 +109,15 @@ activates it (`git config core.hooksPath .githooks`).
 ### Structure
 
 - `src/core/`: engine and platform code that knows nothing about this game.
-- `src/scenes/`: scene construction.
+- `src/contracts/`: types and events shared between areas. Change them only together with
+  every user of the type.
+- `src/gameplay/` and `src/world/gen/`: pure simulation. They import `@babylonjs/core/Maths/*`
+  and nothing else from Babylon.js, never the DOM, `Math.random` or `Date` (ESLint enforces
+  this). The whole game rules must run in Node, so tests and the autoplay bot can play a
+  mission without a browser.
+- `src/view/`, `src/world/render/`, `src/vfx/`, `src/ui/`, `src/audio/`: presentation. They
+  read simulation state and listen to events; they never change the simulation.
+- `src/scenes/`: scene construction, including the test pages opened with `?page=<name>`.
 - New areas get their own folder (`src/gameplay/`, `src/ui/`, `src/audio/`) when the first
   file for them is written. Do not create empty folders ahead of time.
 - Import across folders with the `@/` alias, and assets with `@assets/`.
@@ -128,6 +137,6 @@ activates it (`git config core.hooksPath .githooks`).
 This is a finished product, not a prototype.
 
 - No placeholder art, debug primitives, `TODO` shortcuts or `console.log` in `main`.
-- A feature is done when it works on a phone-sized touch screen as well as on desktop, has
+- A feature is done when it works with mouse and keyboard at 1280x720 and 1920x1080, has
   no console errors or warnings, and holds the frame rate.
 - Check the running game before committing, not only the type checker.

@@ -1,6 +1,6 @@
 # Plan: game bắn phi thuyền không gian (H5, chơi trên máy tính)
 
-Trạng thái: bản 2, ngày 25/12/2026. Đã chốt hướng, chưa có dòng code nào.
+Trạng thái: bản 2, ngày 25/12/2026. Đã duyệt, đang làm.
 
 ## 1. Đã chốt
 
@@ -222,15 +222,15 @@ Tính cả làm lại, mình đề nghị trần **600 credit**. Chạm trần t
 
 ## 12. Kỹ thuật
 
-| Việc           | Chọn                                                  | Lý do                                                                    |
-| -------------- | ----------------------------------------------------- | ------------------------------------------------------------------------ |
-| Engine         | Babylon.js 9.40, WebGL2                               | Có sẵn PBR, hậu kỳ, hạt GPU, instancing, đèn cụm; đúng template của team |
-| Không gian lớn | Floating origin có sẵn của Babylon                    | Tránh rung hình khi bay xa gốc toạ độ                                    |
-| Va chạm        | Tự viết: khối cầu, capsule, quét theo đường đạn       | Không cần Havok; bớt vài MB và không để đạn xuyên qua vật                |
-| Mô phỏng       | Bước cố định 60 Hz, nội suy khi vẽ                    | Cảm giác bay giống nhau trên mọi máy                                     |
-| Nội dung       | Địch, súng, ải, trùm khai báo bằng dữ liệu            | 50 ải và 10 trùm dùng chung hệ thống, không viết riêng từng cái          |
-| Test           | Vitest cho logic, bot tự chơi cho từng ải             | 50 ải không thể kiểm bằng tay sau mỗi lần sửa                            |
-| Đóng gói       | Bản web tải theo chapter, và một file HTML mở là chạy | Bản web nhẹ khi vào game; bản HTML theo quy trình report của team        |
+| Việc           | Chọn                                                             | Lý do                                                                         |
+| -------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Engine         | Babylon.js 9.40, WebGL2                                          | Có sẵn PBR, hậu kỳ, hạt GPU, instancing, đèn cụm; đúng template của team      |
+| Không gian lớn | Mỗi ải nằm trong bán kính 20 km quanh gốc toạ độ, ma trận 64 bit | Sai số dưới 2 mm nên không rung hình; shader tự viết không phải bù gốc toạ độ |
+| Va chạm        | Tự viết: khối cầu, capsule, quét theo đường đạn                  | Không cần Havok; bớt vài MB và không để đạn xuyên qua vật                     |
+| Mô phỏng       | Bước cố định 60 Hz, nội suy khi vẽ                               | Cảm giác bay giống nhau trên mọi máy                                          |
+| Nội dung       | Địch, súng, ải, trùm khai báo bằng dữ liệu                       | 50 ải và 10 trùm dùng chung hệ thống, không viết riêng từng cái               |
+| Test           | Vitest cho logic, bot tự chơi cho từng ải                        | 50 ải không thể kiểm bằng tay sau mỗi lần sửa                                 |
+| Đóng gói       | Bản web tải theo chapter, và một file HTML mở là chạy            | Bản web nhẹ khi vào game; bản HTML theo quy trình report của team             |
 
 ### Cấu trúc code
 

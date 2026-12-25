@@ -6,6 +6,7 @@ quality you can reach in code, visuals and feel.
 
 Read before working:
 
+- [docs/PLAN.md](docs/PLAN.md): game design, chapters, milestones and quality gates (Vietnamese)
 - [docs/conventions.md](docs/conventions.md): commit rules and code conventions
 - [docs/asset-pipeline.md](docs/asset-pipeline.md): modelling, export and loading of assets
 
@@ -14,7 +15,8 @@ Read before working:
 | Command          | Does                                                            |
 | ---------------- | --------------------------------------------------------------- |
 | `npm run dev`    | Dev server at http://localhost:5173 (also on the local network) |
-| `npm run check`  | Type check, ESLint and Prettier check                           |
+| `npm run check`  | Type check, ESLint, Prettier check and tests                    |
+| `npm run test`   | Vitest: rules, generation, autoplay bot                         |
 | `npm run build`  | Type check, then build `dist/index.html`                        |
 | `npm run report` | Build the dated standalone file `dist/spaceship_<date>.html`    |
 | `npm run format` | Format everything with Prettier                                 |
@@ -22,7 +24,15 @@ Read before working:
 ## Layout
 
 ```
-src/        game source (core/ engine and platform, scenes/ scene construction)
+src/        game source
+  core/       engine, loop, input, seeded RNG, events, save
+  contracts/  shared types and events between areas
+  gameplay/   pure simulation: flight, weapons, damage, AI, bosses, missions
+  chapters/   data of the ten chapters
+  world/      gen/ pure generation, render/ planets, stars, nebulae, asteroids
+  view/       ship views, camera rig, projectiles
+  vfx/        sparks, explosions, telegraphs, post processing
+  ui/ audio/  HUD and menus; sound
 assets/     runtime assets, imported by code: models/ textures/ audio/
 art/        asset sources: blender/ (.blend) and scripts/ (Blender Python)
 docs/       documentation
@@ -49,5 +59,10 @@ style test build ci asset revert`. One feature, one fix or one other change per 
 6. **Standalone build**: the game must keep working as one HTML file opened from disk.
    Every asset is imported from `@assets/…`; nothing is fetched from a path or a remote URL
    at run time.
-7. **End of day**: `npm run report` produces the standalone HTML to send as the daily
+7. **Simulation is pure**: `src/gameplay/` and `src/world/gen/` never touch the scene, the
+   DOM or `Math.random`. See docs/conventions.md, Structure.
+8. **Telegraphs**: every attack that can lower a ship part by a state must emit a red
+   telegraph at least 0.8 s before it lands, matching its hit volume. That red is used for
+   nothing else.
+9. **End of day**: `npm run report` produces the standalone HTML to send as the daily
    report.
