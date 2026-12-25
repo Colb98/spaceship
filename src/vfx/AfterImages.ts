@@ -13,6 +13,8 @@ import { EFFECT_GROUP, EFFECT_ORDER } from './VfxFrame';
 import type { VfxFrame } from './VfxFrame';
 
 const CAPACITY = 24;
+/** Share of the cruise that copies keep: they stay beside the ship and fall back a little. */
+const FOLLOW = 0.94;
 
 const vertexSource = `
 ${FRAME_GLSL}
@@ -50,13 +52,16 @@ void main() {
   float slice = hash1(floor(vLocal.z * 6.0) + 100.0);
   float left = vTint.a;
   float kept = smoothstep(0.0, 0.12, left * 1.3 - slice * 0.6);
-  gl_FragColor = vec4(vTint.rgb * (rim * 1.5 + 0.1) * left * kept, 1.0);
+  // A copy right in front of the camera would fill the screen with its rims.
+  float clear = smoothstep(7.0, 19.0, length(vToEye));
+  gl_FragColor = vec4(vTint.rgb * (rim * 0.75 + 0.035) * left * kept * clear, 1.0);
 }`;
 
 interface Ghost {
   birth: number;
   life: number;
   readonly matrix: Matrix;
+  readonly drift: Vector3;
   readonly color: { r: number; g: number; b: number };
 }
 
@@ -67,11 +72,13 @@ export class AfterImages {
     birth: -1,
     life: 1,
     matrix: new Matrix(),
+    drift: new Vector3(),
     color: { r: 1, g: 1, b: 1 },
   }));
   private cursor = 0;
   private until = -1;
   private nextAt = 0;
+  private readonly cruise = new Vector3();
   private readonly tint: Color3;
 
   constructor(
@@ -102,8 +109,12 @@ export class AfterImages {
     });
   }
 
-  /** Leaves copies behind for the next `seconds`. */
-  start(seconds: number): void {
+  /**
+   * Leaves copies behind for the next `seconds`. `cruise` is the velocity without the leap: the
+   * copies go on with it, or the camera would fly right through them.
+   */
+  start(seconds: number, cruise: Vector3): void {
+    cruise.scaleToRef(FOLLOW, this.cruise);
     this.until = this.frame.now + seconds;
     this.nextAt = this.frame.now;
   }
@@ -118,6 +129,7 @@ export class AfterImages {
         ghost.birth = now;
         ghost.life = 0.34;
         ghost.matrix.copyFrom(this.root.getWorldMatrix());
+        ghost.drift.copyFrom(this.cruise);
         ghost.color.r = this.tint.r;
         ghost.color.g = this.tint.g;
         ghost.color.b = this.tint.b;
@@ -139,6 +151,10 @@ export class AfterImages {
           data[i + row * 4 + column] = m[column * 4 + row] ?? 0;
         }
       }
+      const age = now - ghost.birth;
+      data[i + 3] = (m[12] ?? 0) + ghost.drift.x * age;
+      data[i + 7] = (m[13] ?? 0) + ghost.drift.y * age;
+      data[i + 11] = (m[14] ?? 0) + ghost.drift.z * age;
       data[i + 12] = ghost.color.r;
       data[i + 13] = ghost.color.g;
       data[i + 14] = ghost.color.b;

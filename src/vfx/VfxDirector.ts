@@ -645,9 +645,10 @@ export class VfxDirector {
   }
 
   private onDodge(entityId: number, direction: Vector3): void {
-    this.ghosts.get(entityId)?.start(0.24);
     const entity = this.world.entity(entityId);
     if (!entity) return;
+    direction.scaleToRef(-Vector3.Dot(entity.velocity, direction), scratch);
+    this.ghosts.get(entityId)?.start(0.24, scratch.addInPlace(entity.velocity));
     direction.scaleToRef(-1, scratch);
     // Side thrusters: a puff of cold gas and a few sparks away from the dodge.
     scratch.scaleToRef(entity.boundingRadius * 0.35, at).addInPlace(entity.position);
