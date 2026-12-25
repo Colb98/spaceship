@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { CHAPTERS } from '@/campaign/campaign';
 import { createSave } from '@/campaign/save';
 import { buyUpgrade } from '@/gameplay/progression';
 
@@ -31,9 +32,23 @@ describe('menu views', () => {
     const second = nextMission(save);
     if (!second) throw new Error('No second mission');
     expect(briefingView(save, second).threats).toEqual([
-      { name: 'Courier', isNew: true },
-      { name: 'Drone', isNew: false },
+      { name: { vi: 'Tàu đưa tin', en: 'Courier' }, isNew: true },
+      { name: { vi: 'Drone', en: 'Drone' }, isNew: false },
     ]);
+  });
+
+  it('writes every briefing in words, never with the id of something', () => {
+    const save = createSave();
+    for (const def of Object.values(CHAPTERS).flat()) {
+      const { threats, story, objective, bonus } = briefingView(save, def);
+      expect(threats.length, def.id).toBeGreaterThan(0);
+      const texts = [...threats.map(({ name }) => name), story, objective, bonus ?? ''];
+      for (const text of texts) {
+        for (const line of typeof text === 'string' ? [text] : [text.vi, text.en]) {
+          expect(line, def.id).not.toMatch(/_|undefined/);
+        }
+      }
+    }
   });
 
   it('keeps all workshop bars between 0 and 1 and shows gains of upgrades', () => {

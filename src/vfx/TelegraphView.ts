@@ -1,4 +1,6 @@
 import { Constants } from '@babylonjs/core/Engines/constants';
+import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 
 import type { Telegraph } from '@/contracts/telegraph';
@@ -17,6 +19,11 @@ const ShapeCode = { beam: 0, corridor: 1, sphere: 2, cone: 3 } as const;
 
 const volumeSource = `
 ${VOLUME_GLSL}
+#ifdef ABSORB
+uniform vec3 veil;
+#else
+uniform vec3 danger;
+#endif
 const float FAR = 1e9;
 /** Entry and exit of a line through a capsule along z. x > y means a miss. */
 vec2 meetSphere(vec3 o, vec3 w, float z, float r) {
@@ -194,16 +201,17 @@ void main() {
   float dim = 1.0 - (1.0 - min(outline, 1.0)) * (1.0 - fill * mix(0.62, 0.8, locked))
     * (1.0 - min(core, 1.0) * 0.5) * (1.0 - shell * 0.3) * (1.0 - min(wall, 1.0) * 0.55)
     * (1.0 - halo * 0.4);
-  gl_FragColor = vec4(mix(vec3(1.0), vec3(0.42, 0.012, 0.01), dim * open * close), 1.0);
+  gl_FragColor = vec4(mix(vec3(1.0), veil, dim * open * close), 1.0);
 #else
   float glow = outline * mix(1.5, 2.6, locked) + halo * mix(0.12, 0.3, locked)
     + core * mix(0.55, 1.0, locked) + fill * mix(0.14, 0.34, locked) + shell * 0.035
     + wall * mix(0.32, 0.6, locked);
-  gl_FragColor = vec4(DANGER * glow * alarm * open * close, 1.0);
+  gl_FragColor = vec4(danger * glow * alarm * open * close, 1.0);
 #endif
 }`;
 
-const danger = `vec3(${[DANGER_RED.r, DANGER_RED.g, DANGER_RED.b].map((c) => c.toFixed(3)).join(', ')})`;
+/** What the volume leaves of the light behind it, for a red warning. */
+const RED_VEIL = new Color3(0.42, 0.012, 0.01);
 
 interface Shown {
   telegraph: Telegraph;
@@ -220,6 +228,7 @@ interface Shown {
  */
 export class TelegraphView {
   private readonly boxes: VolumeBoxes;
+  private readonly glow: ShaderMaterial;
   private readonly shown: Shown[] = [];
 
   constructor(private readonly frame: VfxFrame) {
@@ -230,11 +239,24 @@ export class TelegraphView {
       `#define ABSORB\n${volumeSource}`,
       Constants.ALPHA_MULTIPLY,
       EFFECT_ORDER.telegraphs,
+      { uniforms: ['veil', 'danger'] },
     );
-    this.boxes.addSecondPass(
-      `#define DANGER ${danger}\n${volumeSource}`,
+    this.glow = this.boxes.addSecondPass(
+      volumeSource,
       Constants.ALPHA_ONEONE,
       EFFECT_ORDER.telegraphs + 1,
+    );
+    this.setColour(DANGER_RED);
+  }
+
+  /** Another colour for players who find the red hard to see. */
+  setColour(colour: Color3): void {
+    const isRed = colour === DANGER_RED;
+    this.glow.setColor3('danger', colour);
+    // A dark veil in the same hue keeps the warning readable in front of something bright.
+    this.boxes.material.setColor3(
+      'veil',
+      isRed ? RED_VEIL : colour.scale(0.3).addInPlaceFromFloats(0.05, 0.05, 0.05),
     );
   }
 

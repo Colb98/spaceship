@@ -2,12 +2,12 @@ import { PartState } from '@/contracts/parts';
 import type { HudAbility, HudState } from '@/contracts/hud';
 
 import { glyph } from '../art';
-import { keycap } from '../controls';
 import { el, LiveClass, LiveNumber, LiveText, restartAnimation, svg } from '../dom';
+import { hint } from '../hints';
+import type { HintId } from '../hints';
 import { onLanguageChange, tId } from '../i18n';
 
-const ABILITY_KEYS = ['R', 'F'] as const;
-const REPAIR_KEY = 'X';
+const ABILITY_KEYS = ['ability1', 'ability2'] as const;
 const LOW_AMMO = 3;
 
 /** Weapons, ammunition, abilities and repair kits, at the bottom right. */
@@ -27,7 +27,7 @@ export class WeaponPanel {
   });
 
   constructor() {
-    this.kit.append(keycap(REPAIR_KEY));
+    this.kit.append(hint('repairKit'));
     this.root.append(
       el('div', 'slots', this.kit, ...this.slots.map((slot) => slot.root)),
       this.secondary.root,
@@ -113,7 +113,7 @@ class AbilitySlot {
   private id: string | null = null;
   private wasReady = false;
 
-  constructor(key: string) {
+  constructor(key: HintId) {
     this.root.append(
       svg(
         'svg',
@@ -122,7 +122,7 @@ class AbilitySlot {
         this.ring,
       ),
       this.icon,
-      keycap(key),
+      hint(key),
     );
     this.isEmpty.set(true);
   }

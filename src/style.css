@@ -31,3 +31,46 @@ body {
   overflow: hidden;
   pointer-events: none;
 }
+
+/* Page of plain text while the game itself cannot speak, see src/core/Notice.ts. */
+.notice {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 1rem;
+  padding: 2rem;
+  background: rgb(4 9 14 / 96%);
+  color: #eaf6fa;
+  font:
+    450 1.05rem/1.6 'Saira',
+    system-ui,
+    sans-serif;
+  text-align: center;
+}
+
+.notice h1 {
+  margin: 0;
+  font-size: 1.7rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.notice p {
+  max-width: 34rem;
+  margin: 0;
+  color: #b9ccd5;
+}
+
+.notice button {
+  margin-top: 1rem;
+  padding: 0.7rem 2.2rem;
+  border: 0;
+  background: #ffb84d;
+  color: #1c1003;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}

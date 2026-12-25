@@ -7,6 +7,12 @@ import type { DamageKind, Faction, SurfaceKind } from '@/contracts/surfaces';
  * near this hue: fire cools down to dark orange, never to red.
  */
 export const DANGER_RED = new Color3(1, 0.035, 0.03);
+/** Warnings for players who find red hard to see, by the name of the setting. */
+export const DANGER_LIGHTS: Readonly<Record<'red' | 'yellow' | 'white', Color3>> = {
+  red: DANGER_RED,
+  yellow: new Color3(1, 0.72, 0.02),
+  white: new Color3(0.85, 0.85, 0.9),
+};
 /** The same red for HTML and canvas. */
 export const DANGER_RED_CSS = '#ff2d28';
 

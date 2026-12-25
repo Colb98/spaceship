@@ -1,11 +1,12 @@
 import type { HudState, HudStatus } from '@/contracts/hud';
 
-import { keycap } from '../controls';
 import { el } from '../dom';
+import { hint } from '../hints';
+import type { HintId } from '../hints';
 import { onLanguageChange, tId } from '../i18n';
 
 /** Keys that belong to a sign. */
-const KEYS: Readonly<Record<string, string>> = { pulse: 'T' };
+const KEYS: Readonly<Record<string, HintId>> = { pulse: 'nextTarget' };
 
 interface Chip {
   root: HTMLElement;
@@ -59,7 +60,7 @@ export class StatusRow {
     if (chip.id !== id) {
       chip.id = id;
       const key = KEYS[id];
-      chip.text.replaceChildren(...(key ? [keycap(key), ' '] : []), tId('status', id));
+      chip.text.replaceChildren(...(key ? [hint(key), ' '] : []), tId('status', id));
       chip.root.classList.add('is-visible');
     }
     if (chip.tone !== tone) {

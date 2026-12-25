@@ -64,12 +64,13 @@ export function createFlightPage(context: PageContext): Page {
   });
 
   const input = new InputController(canvas);
+  input.isFlying = true;
   const crosshair = document.createElement('div');
   crosshair.style.cssText =
     'position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px;border:1.5px solid #9fe8ff;border-radius:50%;opacity:.8';
   overlay.append(crosshair);
   const onClick = (): void => {
-    input.capture();
+    void input.capture();
   };
   canvas.addEventListener('click', onClick);
 

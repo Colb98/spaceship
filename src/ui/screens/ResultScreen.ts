@@ -88,7 +88,17 @@ export class ResultScreen extends Screen {
         'screen-foot result-foot',
         button(t('result.map'), { key: 'map', onClick: actions.onStarMap }),
         button(t('result.replay'), { key: 'replay', onClick: actions.onReplay }),
-        button(t('result.workshop'), { key: 'workshop', onClick: actions.onWorkshop }),
+        button(
+          [
+            el('span', 'button-text', t('result.workshop')),
+            view.canBuy ? el('span', 'button-note', t('shop.canBuy')) : el('span'),
+          ],
+          {
+            key: 'workshop',
+            className: `button${view.canBuy ? ' is-inviting' : ''}`,
+            onClick: actions.onWorkshop,
+          },
+        ),
         view.hasNext
           ? button(t('result.next'), {
               key: 'next',

@@ -191,20 +191,18 @@ export class VolumeBoxes {
   }
 
   /** Draws the same boxes once more with another material, sharing the uploaded data. */
-  addSecondPass(fragmentSource: string, alphaMode: number, order: number): void {
+  addSecondPass(fragmentSource: string, alphaMode: number, order: number): ShaderMaterial {
     const { mesh } = this.boxes;
     this.second = mesh.clone(`${mesh.name}Second`);
-    this.second.material = this.createVolumeMaterial(
-      `${mesh.name}Second`,
-      fragmentSource,
-      alphaMode,
-    );
+    const material = this.createVolumeMaterial(`${mesh.name}Second`, fragmentSource, alphaMode);
+    this.second.material = material;
     this.second.alphaIndex = order;
     this.second.alwaysSelectAsActiveMesh = true;
     this.second.doNotSyncBoundingInfo = true;
     this.second.isPickable = false;
     this.second.renderingGroupId = EFFECT_GROUP;
     this.second.setEnabled(false);
+    return material;
   }
 
   /** See `InstancedQuads.warmUp`. Ended by the next `end`. */

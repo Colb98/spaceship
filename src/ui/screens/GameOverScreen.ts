@@ -1,5 +1,6 @@
 import { partList, shipDiagram } from '../controls';
 import { el } from '../dom';
+import { richText } from '../hints';
 import { localize, t, tId } from '../i18n';
 import { Screen } from '../Screen';
 import type { GameOverActions, GameOverView } from '../viewModels';
@@ -32,9 +33,14 @@ export class GameOverScreen extends Screen {
         'over-main',
         el('div', 'over-mission', tId('mission', view.missionId)),
         el('h1', 'over-title', t('over.title')),
-        el('p', 'over-cause', t(`over.cause.${view.cause}`)),
+        el('p', 'over-cause', view.reason ? localize(view.reason) : t(`over.cause.${view.cause}`)),
         view.tip
-          ? el('p', 'over-tip', el('span', 'over-tip-label', t('over.tip')), localize(view.tip))
+          ? el(
+              'p',
+              'over-tip',
+              el('span', 'over-tip-label', t('over.tip')),
+              ...richText(localize(view.tip)),
+            )
           : null,
         el(
           'nav',
@@ -45,7 +51,19 @@ export class GameOverScreen extends Screen {
           menuItem('restart', t('over.restart'), actions.onRestart, {
             isFirst: !view.hasCheckpoint,
           }),
-          menuItem('workshop', t('over.workshop'), actions.onWorkshop),
+          view.easier && actions.onEasier
+            ? menuItem(
+                'easier',
+                t('over.easier', { difficulty: t(`settings.difficulty.${view.easier}`) }),
+                actions.onEasier,
+              )
+            : null,
+          menuItem(
+            'workshop',
+            t('over.workshop'),
+            actions.onWorkshop,
+            view.canBuy ? { detail: t('shop.canBuy') } : {},
+          ),
           menuItem('map', t('over.map'), actions.onStarMap),
         ),
       ),

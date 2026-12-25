@@ -41,6 +41,8 @@ export class CameraRig {
   distanceScale = 1;
   /** Metres per second at which something else carries the ship: wind, a cough, a current. */
   carried = 0;
+  /** Looks from ahead of the ship at what is behind it. */
+  isLookingBack = false;
 
   private readonly laggedVelocity = new Vector3();
   private readonly aim = new Quaternion();
@@ -85,6 +87,7 @@ export class CameraRig {
     const { camera } = this;
     Vector3.LerpToRef(player.previousPosition, player.position, blend, shipPosition);
     Quaternion.SlerpToRef(player.previousAim, player.flight.aim, blend, this.aim);
+    if (this.isLookingBack) turnLocal(this.aim, 'y', Math.PI);
 
     Vector3.LerpToRef(
       this.laggedVelocity,

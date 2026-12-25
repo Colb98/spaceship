@@ -113,6 +113,10 @@ export interface HudState {
   statuses?: readonly HudStatus[];
   /** Text key of a short action hint, for example `dock`. */
   prompt: string | null;
+  /** One line that explains a control in the moment it is needed. Signs are written `{dodge}`. */
+  hint?: string | null;
+  /** The view goes backwards: the crosshair means nothing now. */
+  isLookingBack?: boolean;
   scrap: number;
   cores: number;
 }

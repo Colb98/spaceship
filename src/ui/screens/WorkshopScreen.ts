@@ -1,6 +1,7 @@
 import { glyph, itemPicture } from '../art';
-import { backButton, button, keycap, priceTag, statBars, wallet } from '../controls';
+import { backButton, button, priceTag, statBars, wallet } from '../controls';
 import { el } from '../dom';
+import { hint, richText } from '../hints';
 import { formatNumber, t, tId } from '../i18n';
 import type { TextGroup, TextKey } from '../i18n';
 import { Screen } from '../Screen';
@@ -43,7 +44,8 @@ const ITEM_TABS: Readonly<Partial<Record<ShopTab, ItemTab>>> = {
   abilities: { items: 'abilities', kind: 'ability', names: 'ability', infos: 'abilityInfo' },
 };
 
-const SLOT_KEYS = ['R', 'F'] as const;
+/** Signs of the keys that use the two abilities. */
+const SLOT_SIGNS = ['{ability1}', '{ability2}'] as const;
 /** Buttons of the card on the right, for the right arrow key. */
 const DEAL_KEYS = 'deal slot-0 slot-1';
 
@@ -60,7 +62,7 @@ export class WorkshopScreen extends Screen {
   constructor(
     private view: WorkshopView,
     private readonly actions: WorkshopActions,
-    tab: ShopTab = 'primary',
+    tab: ShopTab = 'parts',
   ) {
     super('shop');
     this.tab = tab;
@@ -81,9 +83,7 @@ export class WorkshopScreen extends Screen {
     this.actions.onBack();
   }
 
-  override handleKey(event: KeyboardEvent): boolean {
-    if (event.code !== 'KeyQ' && event.code !== 'KeyE') return false;
-    const step = event.code === 'KeyE' ? 1 : -1;
+  override changeTab(step: -1 | 1): boolean {
     const index = TABS.findIndex((tab) => tab.id === this.tab);
     const next = TABS[(index + step + TABS.length) % TABS.length];
     if (next) this.openTab(next.id);
@@ -113,7 +113,7 @@ export class WorkshopScreen extends Screen {
   }
 
   private buildTabs(): HTMLElement {
-    const list = el('nav', 'tabs', keycap('Q'));
+    const list = el('nav', 'tabs', hint('tabPrevious'));
     for (const tab of TABS) {
       const node = button([glyph(tab.icon), el('span', 'tab-label', t(tab.label))], {
         key: `tab-${tab.id}`,
@@ -125,7 +125,7 @@ export class WorkshopScreen extends Screen {
       node.classList.toggle('is-current', tab.id === this.tab);
       list.append(node);
     }
-    list.append(keycap('E'));
+    list.append(hint('tabNext'));
     return list;
   }
 
@@ -209,9 +209,17 @@ export class WorkshopScreen extends Screen {
       const isHere = ownership.kind === 'equipped' && ownership.slot === slot;
       slots.append(
         button(
-          isHere
-            ? `${t('shop.equipped')} (${SLOT_KEYS[slot]})`
-            : t('shop.equipSlot', { key: SLOT_KEYS[slot] }),
+          [
+            el(
+              'span',
+              'button-text',
+              ...richText(
+                isHere
+                  ? `${t('shop.equipped')} ${SLOT_SIGNS[slot]}`
+                  : t('shop.equipSlot', { key: SLOT_SIGNS[slot] }),
+              ),
+            ),
+          ],
           {
             key: `slot-${String(slot)}`,
             className: 'button',
@@ -267,8 +275,9 @@ export class WorkshopScreen extends Screen {
       case 'owned':
         return el('span', 'shop-item-state', t('shop.owned'));
       case 'equipped': {
-        const slot = ownership.slot === undefined ? '' : ` (${SLOT_KEYS[ownership.slot]})`;
-        return el('span', 'shop-item-state is-equipped', `${t('shop.equipped')}${slot}`);
+        const slot = ownership.slot === undefined ? '' : ` ${SLOT_SIGNS[ownership.slot]}`;
+        const text = richText(`${t('shop.equipped')}${slot}`);
+        return el('span', 'shop-item-state is-equipped', ...text);
       }
     }
   }

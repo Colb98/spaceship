@@ -1,4 +1,6 @@
 import type { PartState, ShipPartId } from '@/contracts/parts';
+import { DEFAULT_BINDINGS } from '@/core/bindings';
+import type { Bindings } from '@/core/bindings';
 
 import type { Language, LocalText } from './i18n';
 
@@ -56,6 +58,8 @@ export interface StarMapView {
   systems: readonly SystemView[];
   /** Chapter shown first. */
   selectedChapter: number;
+  /** The workshop has something the player can pay for. */
+  canBuy?: boolean;
   /** Records of the endless mode, or null while it is closed. */
   endless?: { bestScore: number; bestWave: number } | null;
 }
@@ -82,7 +86,7 @@ export interface BriefingView {
   objective: LocalText;
   bonus: LocalText | null;
   /** Names of enemies to expect, and whether they are new to the player. */
-  threats: readonly { name: string; isNew: boolean }[];
+  threats: readonly { name: LocalText | string; isNew: boolean }[];
   stations: { fuel: boolean; repair: boolean };
   /** What each of the three stars asks for. */
   starGoals: readonly LocalText[];
@@ -218,6 +222,17 @@ export interface GameSettings {
   /** 0.2 to 3, 1 is the designed value. */
   sensitivity: number;
   invertPitch: boolean;
+  /** Keys and mouse buttons of the actions. */
+  bindings: Bindings;
+  /** Controller: 0.3 to 2, 1 is the designed value. */
+  padSensitivity: number;
+  padInvertPitch: boolean;
+  /** Share of the way of a stick that does nothing, 0.02 to 0.4. */
+  padDeadZone: number;
+  /** Strength of the vibration, 0 to 1. */
+  rumble: number;
+  /** Explains a control in the moment it is first needed. */
+  hints: boolean;
   /** 0.7 to 1.4. */
   agility: number;
   /** 0.8 to 1.5. */
@@ -238,6 +253,12 @@ export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
   quality: 'high',
   sensitivity: 1,
   invertPitch: false,
+  bindings: DEFAULT_BINDINGS,
+  padSensitivity: 1,
+  padInvertPitch: false,
+  padDeadZone: 0.14,
+  rumble: 0.8,
+  hints: true,
   agility: 1,
   cameraDistance: 1,
   aimAssist: 0.5,
@@ -263,10 +284,17 @@ export interface SettingsActions {
   onExportSave?: () => string;
   /** Returns false when the code is not a save. */
   onImportSave?: (code: string) => boolean;
+  /** Explains all controls once more, from the next flight on. */
+  onRepeatHints?: () => void;
   onBack: () => void;
 }
 
 // Other menus -------------------------------------------------------------------------------
+
+export interface DifficultyActions {
+  onChoose: (difficulty: Difficulty) => void;
+  onBack: () => void;
+}
 
 export interface TitleView {
   /** The mission that Continue goes to, or null before the first campaign. */
@@ -316,6 +344,8 @@ export interface ResultView {
   reward: Reward;
   unlocks: readonly { kind: 'weapon' | 'ammo' | 'ability' | 'hull' | 'mode'; id: string }[];
   hasNext: boolean;
+  /** The workshop has something the player can pay for. */
+  canBuy?: boolean;
 }
 
 export interface ResultActions {
@@ -330,7 +360,14 @@ export type DefeatCause = 'hull' | 'collision' | 'heavyAttack' | 'objective' | '
 export interface GameOverView {
   missionId: string;
   cause: DefeatCause;
+  /** What exactly went wrong, in place of the general words for the cause. */
+  reason?: LocalText | null;
+  /** Advice for the next attempt. May hold signs for keys, `{dodge}`. */
   tip: LocalText | null;
+  /** Offered after several defeats: the difficulty one step down. */
+  easier?: Difficulty | null;
+  /** The workshop has something the player can pay for. */
+  canBuy?: boolean;
   hasCheckpoint: boolean;
   parts: Readonly<Record<ShipPartId, PartState>>;
 }
@@ -338,6 +375,8 @@ export interface GameOverView {
 export interface GameOverActions {
   onRetry: () => void;
   onRestart: () => void;
+  /** Flies again with the difficulty that was on offer. */
+  onEasier?: () => void;
   onWorkshop: () => void;
   onStarMap: () => void;
 }

@@ -1,6 +1,8 @@
 import { glyph, itemPicture, PICTURES, portrait, systemPicture } from '../art';
-import { amount, backButton, button, keycap } from '../controls';
+import { amount, backButton, button } from '../controls';
 import { el } from '../dom';
+import { hint } from '../hints';
+import type { HintId } from '../hints';
 import { localize, t, tId } from '../i18n';
 import { Screen } from '../Screen';
 import type { BriefingActions, BriefingView, LoadoutView } from '../viewModels';
@@ -78,7 +80,7 @@ export class BriefingScreen extends Screen {
                 'li',
                 '',
                 el('span', 'threat-mark'),
-                threat.name,
+                localize(threat.name),
                 threat.isNew ? el('span', 'threat-new', t('briefing.newThreat')) : null,
               ),
             ),
@@ -139,17 +141,17 @@ export class BriefingScreen extends Screen {
 
 /** The weapons and abilities on the ship, as small pictures. */
 export function loadoutStrip(loadout: LoadoutView): HTMLElement {
-  const cell = (id: string | null, name: string, key?: string): HTMLElement => {
+  const cell = (id: string | null, name: string, key?: HintId): HTMLElement => {
     const node = el(
       'span',
       `loadout-cell${id ? '' : ' is-empty'}`,
       id ? itemPicture(id) : null,
-      key ? keycap(key) : null,
+      key ? hint(key) : null,
     );
     node.title = name;
     return node;
   };
-  const ability = (id: string | null, key: string): HTMLElement =>
+  const ability = (id: string | null, key: HintId): HTMLElement =>
     cell(id, id ? tId('ability', id) : t('common.none'), key);
   return el(
     'div',
@@ -157,8 +159,8 @@ export function loadoutStrip(loadout: LoadoutView): HTMLElement {
     cell(loadout.primary, tId('weapon', loadout.primary)),
     cell(loadout.ammo, tId('ammo', loadout.ammo)),
     cell(loadout.secondary, tId('weapon', loadout.secondary)),
-    ability(loadout.abilities[0], 'R'),
-    ability(loadout.abilities[1], 'F'),
+    ability(loadout.abilities[0], 'ability1'),
+    ability(loadout.abilities[1], 'ability2'),
   );
 }
 

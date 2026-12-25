@@ -1,6 +1,7 @@
 import type { HudState } from '@/contracts/hud';
 
 import { el, LiveClass, LiveNumber, LiveText, restartAnimation } from '../dom';
+import { LiveRichText } from '../hints';
 
 /** What to do now, with its progress, and the bonus objective below. */
 export class ObjectivePanel {
@@ -10,8 +11,8 @@ export class ObjectivePanel {
   private readonly bonusNode = el('div', 'objective-bonus');
   private readonly bonusText = el('span', 'bonus-text');
   private readonly bar = el('div', 'objective-fill');
-  private readonly title = new LiveText(this.titleNode);
-  private readonly detail = new LiveText(this.detailNode);
+  private readonly title = new LiveRichText(this.titleNode);
+  private readonly detail = new LiveRichText(this.detailNode);
   private readonly bonus = new LiveText(this.bonusText);
   private readonly isVisible = new LiveClass(this.root, 'is-visible');
   private readonly hasProgress = new LiveClass(this.root, 'has-progress');

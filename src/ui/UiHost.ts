@@ -1,6 +1,7 @@
 import { el } from './dom';
 import { getLanguage, onLanguageChange } from './i18n';
-import { directionOf, focusFirst, moveFocus } from './menuFocus';
+import { directionOf, focusFirst, moveFocus, moveSlider } from './menuFocus';
+import type { Direction } from './menuFocus';
 import type { Screen } from './Screen';
 
 const LEAVE_MS = 220;
@@ -57,6 +58,41 @@ export class UiHost {
     if (this.current) this.enter(this.current);
   }
 
+  // For game controllers -------------------------------------------------------------------
+
+  move(direction: Direction): void {
+    const screen = this.current;
+    if (!screen || moveSlider(direction)) return;
+    moveFocus(screen.root, direction);
+    document.activeElement?.scrollIntoView({ block: 'nearest' });
+  }
+
+  confirm(): void {
+    const screen = this.current;
+    const { activeElement: control } = document;
+    if (!screen) return;
+    if (control instanceof HTMLButtonElement && screen.root.contains(control)) control.click();
+    // A screen without controls, such as the credits, takes any key.
+    else if (!screen.handleKey(new KeyboardEvent('keydown', { code: 'Enter' }))) {
+      focusFirst(screen.root);
+    }
+  }
+
+  back(): void {
+    this.current?.back();
+  }
+
+  changeTab(step: -1 | 1): void {
+    this.current?.changeTab(step);
+  }
+
+  /** Scrolls the list in front by that many pixels. */
+  scroll(pixels: number): void {
+    for (const list of this.current?.root.querySelectorAll('[data-scroll]') ?? []) {
+      list.scrollTop += pixels;
+    }
+  }
+
   dispose(): void {
     this.cleanup.abort();
     this.stopListening();
@@ -106,6 +142,12 @@ export class UiHost {
       return;
     }
     if (screen.handleKey(event)) {
+      event.preventDefault();
+      return;
+    }
+    const isTyping = event.target instanceof HTMLTextAreaElement;
+    const tab = event.code === 'KeyQ' ? -1 : event.code === 'KeyE' ? 1 : 0;
+    if (tab !== 0 && !isTyping && screen.changeTab(tab)) {
       event.preventDefault();
       return;
     }

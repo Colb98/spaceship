@@ -12,7 +12,7 @@ import {
 import type { EndlessOutcome } from '@/campaign/endless';
 import type { SaveData } from '@/campaign/save';
 import { isEndlessOpen } from '@/campaign/endless';
-import { ABILITY_IDS, chapterOf, isForSale, priceOf } from '@/campaign/shop';
+import { ABILITY_IDS, chapterOf, hasAffordable, isForSale, priceOf } from '@/campaign/shop';
 import { ABILITIES } from '@/gameplay/abilities';
 import { BOONS } from '@/gameplay/endless/boons';
 import type { EndlessRun } from '@/gameplay/endless/EndlessRun';
@@ -22,6 +22,7 @@ import {
   buildLoadout,
   HULL_DEFS,
   HULLS,
+  LEVEL_OPENS_AFTER,
   MAX_LEVEL,
   PRIMARY_IDS,
   SECONDARY_IDS,
@@ -118,6 +119,7 @@ export function starMapView(save: SaveData, selectedChapter?: number): StarMapVi
     cores: save.hangar.cores,
     keyShards: Math.min(9, finished),
     systems,
+    canBuy: hasAffordable(save),
     selectedChapter: selectedChapter ?? Math.min(CHAPTER_COUNT, finished + 1),
     endless: isEndlessOpen(save) ? save.endless : null,
   };
@@ -186,10 +188,11 @@ export function briefingView(save: SaveData, def: MissionDef): BriefingView {
     story: def.briefing,
     objective: def.goal,
     bonus: def.bonus,
-    threats: def.threats.map((kind) => ({
-      name: ENTITY_NAMES[kind]?.en ?? kind,
-      isNew: !known.has(kind),
-    })),
+    // Walls are in the list for their models, but they are nothing to be warned of.
+    threats: def.threats.flatMap((kind) => {
+      const name = ENTITY_NAMES[kind];
+      return name ? [{ name, isNew: !known.has(kind) }] : [];
+    }),
     stations: {
       fuel: def.stations.some(({ service }) => service === 'fuel'),
       repair: def.stations.some(({ service }) => service === 'repair'),
@@ -226,7 +229,7 @@ function hullStats(id: HullId): Stat[] {
 function primaryStats(weapon: WeaponDef): Stat[] {
   return [
     // Square roots: the lance hits twenty times as hard as the rail, a plain bar would hide that.
-    { id: 'damage', value: Math.sqrt(share(weapon.damage * weapon.pellets, 52)) },
+    { id: 'damage', value: Math.sqrt(share(weapon.damage * weapon.pellets, 60)) },
     { id: 'rate', value: Math.sqrt(share(1 / weapon.interval, 30)) },
     { id: 'range', value: share(weapon.speed * weapon.life, 1950) },
     { id: 'cooling', value: 1 - share(weapon.heat / weapon.interval, 0.36) * 0.8 },
@@ -243,10 +246,10 @@ function secondaryStats(weapon: WeaponDef): Stat[] {
 
 const AMMO_POWER: Readonly<Record<string, number>> = {
   standard: 0.5,
-  thermal: 0.72,
+  thermal: 0.65,
   piercing: 0.66,
   arc: 0.7,
-  ion: 0.42,
+  ion: 0.45,
 };
 
 export function workshopView(save: SaveData): WorkshopView {
@@ -312,7 +315,7 @@ function upgradeView(save: SaveData, id: UpgradeId): UpgradeView {
     level >= MAX_LEVEL
       ? null
       : level >= cap
-        ? { lockedBySystemId: systemId(cap >= 4 ? 9 : cap >= 3 ? 5 : 1) }
+        ? { lockedBySystemId: systemId(LEVEL_OPENS_AFTER[cap + 1] ?? CHAPTER_COUNT) }
         : upgradePrice(level);
   const after = level >= MAX_LEVEL ? now : upgradeStats(hangar, id, level + 1);
   return {

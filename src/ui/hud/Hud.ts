@@ -2,8 +2,9 @@ import { PartState } from '@/contracts/parts';
 import type { HudState } from '@/contracts/hud';
 
 import { glyph } from '../art';
-import { keycap } from '../controls';
 import { el, LiveClass, LiveText } from '../dom';
+import { hint, LiveRichText } from '../hints';
+import type { HintId } from '../hints';
 import { formatNumber, onLanguageChange, tId } from '../i18n';
 import { DANGER_COLOURS } from '../viewModels';
 import type { GameSettings } from '../viewModels';
@@ -18,14 +19,14 @@ import { Reticle } from './Reticle';
 import { StatusRow } from './StatusRow';
 import { WeaponPanel } from './WeaponPanel';
 
-/** Key of each action hint, `HudState.prompt`. */
-const PROMPT_KEYS: Readonly<Record<string, string>> = {
-  dock: 'G',
-  undock: 'G',
-  interact: 'G',
-  salvage: 'G',
-  warp: 'G',
-  repairKit: 'X',
+/** Action behind each prompt, `HudState.prompt`. */
+const PROMPT_ACTIONS: Readonly<Record<string, HintId>> = {
+  dock: 'interact',
+  undock: 'interact',
+  interact: 'interact',
+  salvage: 'interact',
+  warp: 'interact',
+  repairKit: 'repairKit',
 };
 
 /** Where the ship hologram has to be drawn, in CSS pixels from the top left of the window. */
@@ -62,6 +63,11 @@ export class Hud {
   private readonly promptKey = el('span', 'prompt-key');
   private readonly prompt = el('div', 'prompt', this.promptKey, this.promptText);
   private readonly hasPrompt = new LiveClass(this.prompt, 'is-visible');
+  private readonly lessonNode = el('div', 'lesson-text');
+  private readonly lesson = el('div', 'lesson', this.lessonNode);
+  private readonly lessonText = new LiveRichText(this.lessonNode);
+  private readonly hasLesson = new LiveClass(this.lesson, 'is-visible');
+  private readonly isLookingBack = new LiveClass(this.root, 'is-looking-back');
   private readonly status = new StatusRow();
   private readonly scrapNode = el('span', 'amount-value');
   private readonly coresNode = el('span', 'amount-value');
@@ -94,6 +100,7 @@ export class Hud {
       this.radar.root,
       this.weapons.root,
       this.prompt,
+      this.lesson,
       this.status.root,
     );
     this.root.append(this.interference.alarm, this.interference.glass, this.frame);
@@ -150,11 +157,15 @@ export class Hud {
       this.lastCores = state.cores;
       this.cores.set(formatNumber(state.cores));
     }
+    // The words stay while the line fades out.
+    if (state.hint) this.lessonText.set(state.hint);
+    this.hasLesson.set(Boolean(state.hint));
+    this.isLookingBack.set(state.isLookingBack ?? false);
     this.hasPrompt.set(state.prompt !== null);
     if (state.prompt !== null && state.prompt !== this.lastPrompt) {
       this.promptText.textContent = tId('prompt', state.prompt);
-      const key = PROMPT_KEYS[state.prompt];
-      this.promptKey.replaceChildren(...(key ? [keycap(key)] : []));
+      const action = PROMPT_ACTIONS[state.prompt];
+      this.promptKey.replaceChildren(...(action ? [hint(action)] : []));
     }
     this.lastPrompt = state.prompt;
   }

@@ -1,7 +1,7 @@
 const FOCUSABLE =
   'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex="0"]';
 
-type Direction = 'up' | 'down' | 'left' | 'right';
+export type Direction = 'up' | 'down' | 'left' | 'right';
 
 const KEYS: Readonly<Record<string, Direction>> = {
   ArrowUp: 'up',
@@ -77,6 +77,17 @@ export function moveFocus(root: HTMLElement, direction: Direction): void {
     }
   }
   best?.focus();
+}
+
+/** Moves the slider that has the focus by one step. Returns false when there is none. */
+export function moveSlider(direction: Direction): boolean {
+  const slider = document.activeElement;
+  if (!(slider instanceof HTMLInputElement) || slider.type !== 'range') return false;
+  if (direction === 'left') slider.stepDown();
+  else if (direction === 'right') slider.stepUp();
+  else return false;
+  slider.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
 }
 
 /** Focus of a screen that just opened: the control marked `data-first`, or the first one. */

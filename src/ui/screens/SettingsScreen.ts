@@ -1,39 +1,75 @@
-import { backButton, button, keycap } from '../controls';
+import { codeOf, conflictsOf, isBindable } from '@/core/bindings';
+import type { ActionId } from '@/core/bindings';
+
+import { backButton, button } from '../controls';
 import { el } from '../dom';
+import { hint, keycap, keySign, padHint } from '../hints';
+import type { HintId } from '../hints';
 import { LANGUAGES, setLanguage, t } from '../i18n';
 import type { TextKey } from '../i18n';
 import { Screen } from '../Screen';
 import { DANGER_COLOURS, DEFAULT_SETTINGS } from '../viewModels';
 import type { GameSettings, SettingsActions } from '../viewModels';
 
-type Page = 'game' | 'flight' | 'picture' | 'sound' | 'keys' | 'save';
+type Page = 'game' | 'flight' | 'keys' | 'pad' | 'picture' | 'sound' | 'save';
 
-const PAGES: readonly Page[] = ['game', 'flight', 'picture', 'sound', 'keys', 'save'];
+const PAGES: readonly Page[] = ['game', 'flight', 'keys', 'pad', 'picture', 'sound', 'save'];
 
-interface KeyEntry {
-  keys: readonly (string | { text: TextKey })[];
-  action: TextKey;
-}
+/** What the button for the default values puts back on each page. */
+const PAGE_SETTINGS: Readonly<Record<Page, readonly (keyof GameSettings)[]>> = {
+  // The language is not a preference to lose: the button would become unreadable.
+  game: ['difficulty', 'aimAssist', 'hints'],
+  flight: ['sensitivity', 'invertPitch', 'agility', 'cameraDistance'],
+  keys: ['bindings'],
+  pad: ['padSensitivity', 'padInvertPitch', 'padDeadZone', 'rumble'],
+  picture: ['quality', 'shake', 'flashReduction', 'dangerColour'],
+  sound: ['volumeMaster', 'volumeMusic', 'volumeEffects'],
+  save: [],
+};
 
-/** Keys of the game and what they do: flying on the left, fighting and the rest on the right. */
-const KEY_LISTS: readonly (readonly KeyEntry[])[] = [
+/** Keys that can be changed: flying on the left, fighting and the rest on the right. */
+const KEY_LISTS: readonly (readonly ActionId[])[] = [
   [
-    { keys: [{ text: 'key.mouse' }], action: 'action.aim' },
-    { keys: ['W', 'S'], action: 'action.throttle' },
-    { keys: ['A', 'D'], action: 'action.strafe' },
-    { keys: ['Q', 'E'], action: 'action.roll' },
-    { keys: ['Shift'], action: 'action.boost' },
-    { keys: ['Space'], action: 'action.dodge' },
-    { keys: ['C'], action: 'action.lookBack' },
+    'throttleUp',
+    'throttleDown',
+    'strafeLeft',
+    'strafeRight',
+    'rollLeft',
+    'rollRight',
+    'boost',
+    'dodge',
+    'lookBack',
   ],
   [
-    { keys: [{ text: 'key.leftMouse' }], action: 'action.firePrimary' },
-    { keys: [{ text: 'key.rightMouse' }], action: 'action.fireSecondary' },
-    { keys: ['R', 'F'], action: 'action.abilities' },
-    { keys: ['T'], action: 'action.target' },
-    { keys: ['X'], action: 'action.repair' },
-    { keys: ['G'], action: 'action.interact' },
-    { keys: ['Esc'], action: 'action.pause' },
+    'firePrimary',
+    'fireSecondary',
+    'ability1',
+    'ability2',
+    'nextTarget',
+    'repairKit',
+    'interact',
+    'pause',
+  ],
+];
+
+const PAD_LISTS: readonly (readonly [HintId, TextKey][])[] = [
+  [
+    ['aim', 'action.aim'],
+    ['throttle', 'action.throttle'],
+    ['strafe', 'action.strafe'],
+    ['roll', 'action.roll'],
+    ['boost', 'action.boost'],
+    ['dodge', 'action.dodge'],
+    ['lookBack', 'action.lookBack'],
+  ],
+  [
+    ['firePrimary', 'action.firePrimary'],
+    ['fireSecondary', 'action.fireSecondary'],
+    ['abilities', 'action.abilities'],
+    ['nextTarget', 'action.nextTarget'],
+    ['repairKit', 'action.repairKit'],
+    ['interact', 'action.interact'],
+    ['pause', 'action.pause'],
   ],
 ];
 
@@ -50,6 +86,10 @@ export class SettingsScreen extends Screen {
   private page: Page = 'game';
   private saveCode = '';
   private saveNote: TextKey | null = null;
+  /** The action that waits for its new key. */
+  private listening: ActionId | null = null;
+  private keyNote: TextKey | null = null;
+  private stopListeningForKey: (() => void) | null = null;
 
   constructor(
     settings: Readonly<GameSettings>,
@@ -59,9 +99,22 @@ export class SettingsScreen extends Screen {
     this.settings = { ...settings };
   }
 
+  override onHidden(): void {
+    this.endListening();
+  }
+
+  override changeTab(step: -1 | 1): boolean {
+    const pages = this.pages();
+    const next = pages[(pages.indexOf(this.page) + step + pages.length) % pages.length];
+    if (next) this.openPage(next);
+    return true;
+  }
+
   openPage(page: Page): void {
+    this.endListening();
     this.page = page;
     this.saveNote = null;
+    this.keyNote = null;
     this.refresh();
     this.focusKey(`page-${page}`);
   }
@@ -70,10 +123,13 @@ export class SettingsScreen extends Screen {
     this.actions.onBack();
   }
 
+  private pages(): readonly Page[] {
+    return PAGES.filter((page) => page !== 'save' || this.hasSavePage());
+  }
+
   protected build(): (Node | null)[] {
-    const pages = PAGES.filter((page) => page !== 'save' || this.hasSavePage());
     const nav = el('nav', 'settings-pages');
-    for (const page of pages) {
+    for (const page of this.pages()) {
       const node = button(t(`settings.${page}`), {
         key: `page-${page}`,
         className: 'menu-item settings-page',
@@ -85,7 +141,7 @@ export class SettingsScreen extends Screen {
       node.classList.toggle('is-current', page === this.page);
       nav.append(node);
     }
-    const body = el('main', 'settings-body', ...this.buildPage());
+    const body = el('main', `settings-body is-${this.page}`, ...this.buildPage());
     body.dataset.scroll = this.page;
     return [
       el('header', 'screen-head', el('h1', 'head-title', t('settings.title'))),
@@ -95,14 +151,15 @@ export class SettingsScreen extends Screen {
         'footer',
         'screen-foot',
         backButton(this.actions.onBack),
-        button(t('settings.reset'), {
-          key: 'reset',
-          className: 'button button-quiet',
-          onClick: () => {
-            // The language is not a preference to lose: the button would become unreadable.
-            this.change({ ...DEFAULT_SETTINGS, language: this.settings.language });
-          },
-        }),
+        PAGE_SETTINGS[this.page].length > 0
+          ? button(t('settings.reset'), {
+              key: 'reset',
+              className: 'button button-quiet',
+              onClick: () => {
+                this.resetPage();
+              },
+            })
+          : null,
       ),
     ];
   }
@@ -126,6 +183,8 @@ export class SettingsScreen extends Screen {
             t('settings.difficultyHint'),
           ),
           this.slider('aimAssist', 'settings.aimAssist', 0, 1, percentText),
+          this.toggle('hints', 'settings.hints', t('settings.hintsHint')),
+          ...(this.actions.onRepeatHints ? [this.repeatHints(this.actions.onRepeatHints)] : []),
         ];
       case 'flight':
         return [
@@ -140,6 +199,38 @@ export class SettingsScreen extends Screen {
             t('settings.agilityHint'),
           ),
           this.slider('cameraDistance', 'settings.cameraDistance', 0.8, 1.5, factorText),
+        ];
+      case 'keys':
+        return this.buildKeys();
+      case 'pad':
+        return [
+          this.slider('padSensitivity', 'settings.padSensitivity', 0.3, 2, factorText),
+          this.toggle('padInvertPitch', 'settings.invertPitch'),
+          this.slider(
+            'padDeadZone',
+            'settings.padDeadZone',
+            0.02,
+            0.4,
+            percentText,
+            t('settings.padDeadZoneHint'),
+            0.02,
+          ),
+          this.slider('rumble', 'settings.rumble', 0, 1, percentText),
+          el('h2', 'side-title settings-subtitle', t('settings.padButtons')),
+          el(
+            'div',
+            'key-lists',
+            ...PAD_LISTS.map((entries) =>
+              el(
+                'dl',
+                'key-list',
+                ...entries.flatMap(([id, action]) => [
+                  el('dt', '', padHint(id)),
+                  el('dd', '', t(action)),
+                ]),
+              ),
+            ),
+          ),
         ];
       case 'picture':
         return [
@@ -174,28 +265,128 @@ export class SettingsScreen extends Screen {
           this.slider('volumeMusic', 'settings.volumeMusic', 0, 1, percentText),
           this.slider('volumeEffects', 'settings.volumeEffects', 0, 1, percentText),
         ];
-      case 'keys':
-        return [this.buildKeys()];
       case 'save':
         return this.buildSave();
     }
   }
 
-  private buildKeys(): HTMLElement {
-    return el(
-      'div',
-      'key-lists',
-      ...KEY_LISTS.map((entries) =>
-        el(
-          'dl',
-          'key-list',
-          ...entries.flatMap(({ keys, action }) => [
-            el('dt', '', ...keys.map((key) => keycap(typeof key === 'string' ? key : t(key.text)))),
-            el('dd', '', t(action)),
-          ]),
+  private buildKeys(): HTMLElement[] {
+    const conflicts = conflictsOf(this.settings.bindings);
+    const note = this.listening
+      ? t('settings.keysListening', { action: t(`action.${this.listening}`) })
+      : this.keyNote
+        ? t(this.keyNote)
+        : conflicts.size > 0
+          ? t('settings.keysConflict')
+          : t('settings.keysHint');
+    const isWarning = !this.listening && (this.keyNote !== null || conflicts.size > 0);
+    return [
+      el('p', `settings-text keys-note${isWarning ? ' is-warning' : ''}`, note),
+      el(
+        'div',
+        'key-lists',
+        ...KEY_LISTS.map((actions) =>
+          el(
+            'div',
+            'bind-list',
+            ...actions.map((action) => this.buildBinding(action, conflicts.get(action))),
+          ),
         ),
       ),
+      el(
+        'p',
+        'settings-text keys-fixed',
+        hint('aim'),
+        ` ${t('action.aim')}`,
+        keycap('Esc'),
+        ` ${t('action.pause')}`,
+      ),
+    ];
+  }
+
+  private buildBinding(action: ActionId, clashes?: readonly ActionId[]): HTMLElement {
+    const isListening = this.listening === action;
+    const node = button(
+      [
+        el('span', 'bind-action', t(`action.${action}`)),
+        clashes
+          ? el('span', 'bind-clash', clashes.map((other) => t(`action.${other}`)).join(', '))
+          : el('span'),
+        el(
+          'span',
+          'bind-key',
+          isListening
+            ? el('span', 'bind-wait', t('settings.keysPress'))
+            : keySign(this.settings.bindings[action]),
+        ),
+      ],
+      {
+        key: `bind-${action}`,
+        className: 'bind',
+        onClick: () => {
+          this.listenFor(action);
+        },
+      },
     );
+    node.classList.toggle('is-listening', isListening);
+    node.classList.toggle('is-clash', clashes !== undefined);
+    return node;
+  }
+
+  /** The next key or mouse button, wherever it is pressed, belongs to the action. */
+  private listenFor(action: ActionId): void {
+    this.endListening();
+    this.listening = action;
+    this.keyNote = null;
+    const abort = new AbortController();
+    const options = { capture: true, signal: abort.signal };
+    const take = (code: string): void => {
+      this.endListening();
+      if (code !== 'Escape') {
+        if (isBindable(code)) {
+          this.change({ bindings: { ...this.settings.bindings, [action]: code } });
+        } else this.keyNote = 'settings.keysReserved';
+      }
+      this.refresh();
+      this.focusKey(`bind-${action}`);
+    };
+    window.addEventListener(
+      'keydown',
+      (event) => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        take(codeOf(event));
+      },
+      options,
+    );
+    window.addEventListener(
+      'mousedown',
+      (event) => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        // What follows would press whatever lies below the cursor, or open the menu of the page.
+        const next = event.button === 0 ? 'click' : event.button === 2 ? 'contextmenu' : null;
+        if (next) {
+          window.addEventListener(next, swallow, { capture: true, once: true });
+          window.setTimeout(() => {
+            window.removeEventListener(next, swallow, true);
+          }, 400);
+        }
+        take(`Mouse${String(event.button)}`);
+      },
+      options,
+    );
+    this.stopListeningForKey = () => {
+      abort.abort();
+    };
+    this.refresh();
+    this.focusKey(`bind-${action}`);
+  }
+
+  private endListening(): void {
+    this.stopListeningForKey?.();
+    this.stopListeningForKey = null;
+    this.listening = null;
   }
 
   private buildSave(): HTMLElement[] {
@@ -260,13 +451,31 @@ export class SettingsScreen extends Screen {
     return this.actions.onExportSave !== undefined && this.actions.onImportSave !== undefined;
   }
 
+  private resetPage(): void {
+    this.keyNote = null;
+    this.change(
+      Object.fromEntries(PAGE_SETTINGS[this.page].map((key) => [key, DEFAULT_SETTINGS[key]])),
+    );
+  }
+
+  private repeatHints(onRepeat: () => void): HTMLElement {
+    const again = button(t('settings.repeatHintsButton'), {
+      key: 'repeatHints',
+      onClick: () => {
+        onRepeat();
+        again.replaceChildren(el('span', 'button-text', t('settings.repeatHintsDone')));
+      },
+    });
+    return row(t('settings.repeatHints'), again);
+  }
+
   // Rows -----------------------------------------------------------------------------------
 
   private choice<K extends 'language' | 'difficulty' | 'quality' | 'dangerColour'>(
     key: K,
     label: string,
     options: readonly { value: GameSettings[K]; label: string; colour?: string }[],
-    hint?: string,
+    note?: string,
   ): HTMLElement {
     const group = el('div', 'choice');
     for (const option of options) {
@@ -284,10 +493,10 @@ export class SettingsScreen extends Screen {
       node.setAttribute('aria-pressed', String(isCurrent));
       group.append(node);
     }
-    return row(label, group, hint);
+    return row(label, group, note);
   }
 
-  private toggle(key: SwitchSetting, label: TextKey, hint?: string): HTMLElement {
+  private toggle(key: SwitchSetting, label: TextKey, note?: string): HTMLElement {
     const isOn = this.settings[key];
     const node = button(
       [
@@ -305,7 +514,7 @@ export class SettingsScreen extends Screen {
     node.setAttribute('role', 'switch');
     node.setAttribute('aria-checked', String(isOn));
     node.setAttribute('aria-label', t(label));
-    return row(t(label), node, hint);
+    return row(t(label), node, note);
   }
 
   private slider(
@@ -314,14 +523,15 @@ export class SettingsScreen extends Screen {
     min: number,
     max: number,
     format: (value: number) => string,
-    hint?: string,
+    note?: string,
+    step = 0.05,
   ): HTMLElement {
     const input = el('input', 'slider');
     const output = el('output', 'slider-value');
     input.type = 'range';
     input.min = String(min);
     input.max = String(max);
-    input.step = '0.05';
+    input.step = String(step);
     input.value = String(this.settings[key]);
     input.dataset.key = key;
     input.setAttribute('aria-label', t(label));
@@ -336,7 +546,7 @@ export class SettingsScreen extends Screen {
       this.settings = { ...this.settings, [key]: Number(input.value) };
       this.actions.onChange(this.settings);
     });
-    return row(t(label), el('div', 'slider-row', input, output), hint);
+    return row(t(label), el('div', 'slider-row', input, output), note);
   }
 
   private change(patch: Partial<GameSettings>): void {
@@ -347,7 +557,12 @@ export class SettingsScreen extends Screen {
   }
 }
 
-function row(label: string, control: HTMLElement, hint?: string): HTMLElement {
+const swallow = (event: Event): void => {
+  event.preventDefault();
+  event.stopImmediatePropagation();
+};
+
+function row(label: string, control: HTMLElement, note?: string): HTMLElement {
   return el(
     'div',
     'setting',
@@ -355,7 +570,7 @@ function row(label: string, control: HTMLElement, hint?: string): HTMLElement {
       'div',
       'setting-label',
       el('span', 'setting-name', label),
-      hint ? el('span', 'setting-hint', hint) : null,
+      note ? el('span', 'setting-hint', note) : null,
     ),
     control,
   );

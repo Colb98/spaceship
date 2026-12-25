@@ -2,6 +2,7 @@ import type { HudState } from '@/contracts/hud';
 
 import { portraitUrl } from '../art';
 import { el, LiveClass, LiveText, restartAnimation } from '../dom';
+import { LiveRichText } from '../hints';
 import { onLanguageChange, tId } from '../i18n';
 
 /** Radio call: portrait, name and text, at the left. */
@@ -11,7 +12,7 @@ export class MessagePanel {
   private readonly nameNode = el('div', 'message-name');
   private readonly textNode = el('div', 'message-text');
   private readonly name = new LiveText(this.nameNode);
-  private readonly text = new LiveText(this.textNode);
+  private readonly text = new LiveRichText(this.textNode);
   private readonly isVisible = new LiveClass(this.root, 'is-visible');
   private readonly isAlien = new LiveClass(this.root, 'is-alien');
   private speaker = '';

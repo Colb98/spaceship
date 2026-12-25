@@ -1,6 +1,7 @@
 import { glyph } from '../art';
-import { button, keycap } from '../controls';
+import { button } from '../controls';
 import { el } from '../dom';
+import { keycap } from '../hints';
 import { localize, t } from '../i18n';
 import { Screen } from '../Screen';
 import type { BoonActions, BoonOption, BoonView } from '../viewModels';

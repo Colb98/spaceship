@@ -9,7 +9,7 @@ import type { MissionOutcome } from '@/campaign/campaign';
 import { isEndlessOpen, settleEndless } from '@/campaign/endless';
 import { createSave, exportSave, importSave, loadSave, storeSave } from '@/campaign/save';
 import type { SaveData } from '@/campaign/save';
-import { buyItem, equipItem } from '@/campaign/shop';
+import { buyItem, equipItem, hasAffordable } from '@/campaign/shop';
 import { SHIP_PARTS } from '@/contracts/parts';
 import type { PartState, ShipPartId } from '@/contracts/parts';
 import { InputController } from '@/core/InputController';
@@ -23,23 +23,30 @@ import {
   BoonScreen,
   BriefingScreen,
   CreditsScreen,
+  DifficultyScreen,
   EndlessOverScreen,
   EndlessScreen,
   GameOverScreen,
+  loadKeyboardLayout,
   LoadingScreen,
   PauseScreen,
   preloadPictures,
   ResultScreen,
+  setHintSource,
   setLanguage,
   SettingsScreen,
   StarMapScreen,
+  t,
   TitleScreen,
+  Toast,
   UiHost,
   WorkshopScreen,
 } from '@/ui';
-import type { DefeatCause, GameSettings, Screen, ShopTarget } from '@/ui';
+import type { GameSettings, Screen, ShopTarget } from '@/ui';
 
+import { causeOf, easierAfter, tipFor } from './defeat';
 import { FrameGovernor } from './FrameGovernor';
+import { loadLessons, storeLessons } from './lessons';
 import {
   briefingView,
   endlessOverView,
@@ -56,15 +63,27 @@ import { loadSettings, storeSettings } from './settings';
 import { WorkshopScene } from './WorkshopScene';
 
 const VERSION = '1.0';
+/** Pixels per second at which the right stick scrolls through a list. */
+const SCROLL_SPEED = 900;
 
 /** The game from the first screen to the last: menus, missions, saving and settings. */
 export class GameApp implements Page {
   private readonly ui: UiHost;
   private readonly menuSounds: MenuSounds;
+  private readonly toast: Toast;
   private readonly input: InputController;
   private readonly governor: FrameGovernor;
   private settings: GameSettings;
   private save: SaveData;
+  /** Controls that were explained already. */
+  private readonly lessons = loadLessons();
+  /** Defeats in a row, by mission. */
+  private readonly losses = new Map<string, number>();
+  private hasWarnedAboutStorage = false;
+  /** A campaign exists, even if nothing was won in it yet. */
+  private hasCampaign: boolean;
+  private isResuming = false;
+  private isGraphicsLost = false;
   private audio: AudioEngine | null = null;
   private music: Music | null = null;
   private mission: MissionScene | null = null;
@@ -80,13 +99,23 @@ export class GameApp implements Page {
   ) {
     this.ui = new UiHost(context.overlay);
     this.menuSounds = new MenuSounds(this.ui.root, () => this.audio);
+    this.toast = new Toast(context.overlay);
     this.input = new InputController(context.canvas);
     this.governor = new FrameGovernor((scale) => {
       context.setResolutionScale(scale);
     });
     this.settings = loadSettings();
     setLanguage(this.settings.language);
-    this.save = loadSave() ?? createSave(this.settings.difficulty);
+    void loadKeyboardLayout();
+    this.applyInput();
+    const saved = loadSave();
+    this.hasCampaign = saved !== null;
+    this.save = saved ?? createSave(this.settings.difficulty);
+    this.listen();
+  }
+
+  private listen(): void {
+    const { input, context } = this;
     const { signal } = this.cleanup;
     // Browsers only allow sound after a click or a key.
     for (const type of ['pointerdown', 'keydown'] as const) {
@@ -95,7 +124,7 @@ export class GameApp implements Page {
     document.addEventListener(
       'pointerlockchange',
       () => {
-        if (!this.input.isCaptured) this.pause();
+        if (!input.isInControl) this.pause();
       },
       { signal },
     );
@@ -106,13 +135,49 @@ export class GameApp implements Page {
       },
       { signal },
     );
-    context.canvas.addEventListener(
-      'click',
+    // Another window in front: a controller would go on flying a ship nobody looks at.
+    window.addEventListener(
+      'blur',
       () => {
-        if (this.mission && !this.mission.isPaused) this.input.capture();
+        this.pause();
       },
       { signal },
     );
+    window.addEventListener(
+      'beforeunload',
+      (event) => {
+        // Control and W are close together, and W is the throttle.
+        const isBusy = this.mission !== null && !this.isLoading && !this.isGraphicsLost;
+        if (import.meta.env.PROD && isBusy) event.preventDefault();
+      },
+      { signal },
+    );
+    context.canvas.addEventListener(
+      'click',
+      () => {
+        if (this.mission && !this.mission.isPaused) void input.capture();
+      },
+      { signal },
+    );
+    context.engine.onContextLostObservable.addOnce(() => {
+      this.isGraphicsLost = true;
+      this.pause();
+    });
+    input.onPause = () => {
+      this.pause();
+    };
+    input.onPadFound = () => {
+      this.toast.show(t('toast.padFound'));
+    };
+    input.onPadLost = () => {
+      this.toast.show(t('toast.padLost'));
+      this.pause();
+    };
+    input.onDeviceChanged = (device) => {
+      setHintSource({ device });
+      if (device !== 'mouse') void this.startAudio();
+      else if (this.mission && !this.mission.isPaused) void this.takeMouse();
+    };
   }
 
   static async create(context: PageContext): Promise<GameApp> {
@@ -145,6 +210,7 @@ export class GameApp implements Page {
   }
 
   update(frameSeconds: number): void {
+    this.steerMenus(frameSeconds);
     const { mission } = this;
     if (mission) {
       mission.update(frameSeconds);
@@ -159,6 +225,29 @@ export class GameApp implements Page {
     this.hangarScene.update(frameSeconds);
   }
 
+  /** Game controllers: in menus they move through the buttons, in flight they fly. */
+  private steerMenus(frameSeconds: number): void {
+    const { input, ui, mission } = this;
+    const isFlying = mission !== null && !mission.isPaused && !this.isLoading;
+    if (isFlying !== input.isFlying) {
+      input.isFlying = isFlying;
+      input.reset();
+    }
+    input.poll();
+    const isCursorHidden = isFlying && input.isPadInUse;
+    this.context.canvas.style.cursor = isCursorHidden ? 'none' : isFlying ? 'crosshair' : '';
+    if (!ui.current) return;
+    const intent = input.readMenu(frameSeconds);
+    if (!intent) return;
+    if (intent.direction) ui.move(intent.direction);
+    if (intent.tab !== 0) ui.changeTab(intent.tab);
+    if (intent.scroll !== 0) ui.scroll(intent.scroll * SCROLL_SPEED * frameSeconds);
+    if (intent.confirm) ui.confirm();
+    else if (intent.back) ui.back();
+    // The button that paused the game goes on with it, too.
+    else if (intent.start && ui.current instanceof PauseScreen) ui.back();
+  }
+
   afterRender(): void {
     this.mission?.renderOverlay();
   }
@@ -169,6 +258,7 @@ export class GameApp implements Page {
     this.hangarScene.dispose();
     this.menuSounds.dispose();
     this.ui.dispose();
+    this.toast.dispose();
     this.input.dispose();
     this.audio?.dispose();
   }
@@ -178,13 +268,14 @@ export class GameApp implements Page {
   private open(screen: Screen | null): void {
     const previous = this.ui.current;
     this.ui.show(screen);
+    this.input.forgetMenuPresses();
     previous?.dispose();
     if (previous === this.workshop) this.workshop = null;
   }
 
   private showTitle(): void {
     const next = nextMission(this.save);
-    const hasPlayed = Object.keys(this.save.stars).length > 0;
+    const hasPlayed = this.hasCampaign;
     this.open(
       new TitleScreen(
         {
@@ -205,9 +296,7 @@ export class GameApp implements Page {
             if (next) this.showBriefing(next);
           },
           onNewGame: () => {
-            this.save = createSave(this.settings.difficulty);
-            this.store();
-            this.showStarMap();
+            this.showDifficulty();
           },
           onStarMap: () => {
             this.showStarMap();
@@ -231,6 +320,26 @@ export class GameApp implements Page {
           },
         },
       ),
+    );
+  }
+
+  private showDifficulty(): void {
+    this.open(
+      new DifficultyScreen(this.settings.difficulty, {
+        onChoose: (difficulty) => {
+          this.settings = { ...this.settings, difficulty };
+          storeSettings(this.settings);
+          this.save = createSave(difficulty);
+          this.hasCampaign = true;
+          this.losses.clear();
+          this.store();
+          void this.hangarScene.show(this.save.hangar);
+          this.showStarMap();
+        },
+        onBack: () => {
+          this.showTitle();
+        },
+      }),
     );
   }
 
@@ -262,7 +371,7 @@ export class GameApp implements Page {
     this.open(
       new EndlessScreen(endlessView(this.save, run.plan.chapter), {
         onLaunch: () => {
-          this.input.capture();
+          void this.input.capture();
           void this.startRun(run.seed);
         },
         onWorkshop: () => {
@@ -281,7 +390,7 @@ export class GameApp implements Page {
       new BriefingScreen(briefingView(this.save, def), {
         onLaunch: () => {
           // The click allows capturing the mouse; after loading it would be too late.
-          this.input.capture();
+          void this.input.capture();
           void this.launch(def);
         },
         onWorkshop: () => {
@@ -309,6 +418,10 @@ export class GameApp implements Page {
           target.kind === 'upgrade'
             ? buyUpgrade(hangar, target.id, upgradeCap(this.save))
             : buyItem(this.save, target.id);
+        // Nobody buys a second ability to leave its slot empty.
+        if (isBought && target.kind === 'ability' && hangar.abilities.length < 2) {
+          equipItem(hangar, 'ability', target.id, 1);
+        }
         this.audio?.play(isBought ? 'uiConfirm' : 'uiDeny');
         refresh();
       },
@@ -341,13 +454,19 @@ export class GameApp implements Page {
         setLanguage(settings.language);
         this.save.difficulty = settings.difficulty;
         this.applyVolumes();
+        this.applyInput();
         this.mission?.applySettings(settings);
+      },
+      onRepeatHints: () => {
+        this.lessons.clear();
+        storeLessons(this.lessons);
       },
       onExportSave: () => exportSave(this.save),
       onImportSave: (code) => {
         const save = importSave(code);
         if (!save) return false;
         this.save = save;
+        this.hasCampaign = true;
         this.store();
         void this.hangarScene.show(save.hangar);
         return true;
@@ -383,6 +502,10 @@ export class GameApp implements Page {
         input: this.input,
         audio: this.audio,
         music: this.music,
+        lessons: this.lessons,
+        onTaught: () => {
+          storeLessons(this.lessons);
+        },
         onProgress: (share) => {
           loading.setProgress(share);
         },
@@ -396,7 +519,11 @@ export class GameApp implements Page {
     } finally {
       this.isLoading = false;
     }
-    if (!this.input.isCaptured && !this.context.options.has('mission')) this.pause();
+    await this.input.settled();
+    if (this.input.isSteeringByCursor) this.toast.show(t('toast.cursor'));
+    // The window was left while loading, or the mouse is needed for something else.
+    const isWatched = this.input.isInControl && !document.hidden;
+    if (!isWatched && !this.context.options.has('mission')) this.pause();
   }
 
   private async startRun(seed = newSeed()): Promise<void> {
@@ -418,7 +545,7 @@ export class GameApp implements Page {
     this.open(
       new EndlessOverScreen(endlessOverView(run, outcome, def.chapter), {
         onAgain: () => {
-          this.input.capture();
+          void this.input.capture();
           void this.startRun();
         },
         onWorkshop: () => {
@@ -448,10 +575,8 @@ export class GameApp implements Page {
         {
           onChoose: (id) => {
             this.audio?.play('uiConfirm');
-            this.input.capture();
             scene.mission.choose(id);
-            this.open(null);
-            scene.isPaused = false;
+            void this.resume(scene);
           },
         },
       ),
@@ -464,6 +589,8 @@ export class GameApp implements Page {
       return;
     }
     mission.isPaused = true;
+    // The menu needs the cursor back.
+    this.input.release();
     this.showPause(mission);
   }
 
@@ -480,12 +607,10 @@ export class GameApp implements Page {
         },
         {
           onResume: () => {
-            this.input.capture();
-            this.open(null);
-            scene.isPaused = false;
+            void this.resume(scene);
           },
           onRestart: () => {
-            this.input.capture();
+            void this.input.capture();
             if (isEndless(def.id)) void this.startRun();
             else void this.launch(def);
           },
@@ -508,6 +633,24 @@ export class GameApp implements Page {
     );
   }
 
+  /** Back into the fight, as soon as the mouse is caught: before that nobody could steer. */
+  private async resume(scene: MissionScene): Promise<void> {
+    if (this.isResuming) return;
+    this.isResuming = true;
+    await this.input.capture();
+    this.isResuming = false;
+    if (this.mission !== scene) return;
+    if (this.input.isSteeringByCursor) this.toast.show(t('toast.cursor'));
+    this.open(null);
+    scene.isPaused = false;
+  }
+
+  /** Somebody put the controller down and reached for the mouse in the middle of a flight. */
+  private async takeMouse(): Promise<void> {
+    await this.input.capture();
+    if (this.input.isSteeringByCursor) this.toast.show(t('toast.cursor'));
+  }
+
   private leaveMission(): void {
     this.mission?.dispose();
     this.mission = null;
@@ -524,51 +667,59 @@ export class GameApp implements Page {
     const parts = partStates(mission);
     const { stats } = scene;
     const seconds = mission.world.time;
-    const reason = mission.lossReason;
     this.leaveMission();
     const opensEndless = !wasEndlessOpen && isEndlessOpen(this.save);
-    if (isWon) this.showResult(def, mission, stats, seconds, outcome, opensEndless);
-    else {
-      const isShipLost = !mission.player.isAlive;
-      const cause: DefeatCause = isShipLost
-        ? stats.lastDamage === 'collision'
-          ? 'collision'
-          : stats.lastDamage === 'laser' || stats.lastDamage === 'explosive'
-            ? 'heavyAttack'
-            : 'hull'
-        : mission.deadline === null
-          ? 'objective'
-          : 'time';
-      this.open(
-        new GameOverScreen(
-          {
-            missionId: def.id,
-            cause,
-            tip: isShipLost ? null : reason,
-            hasCheckpoint: false,
-            parts,
-          },
-          {
-            onRetry: () => {
-              this.input.capture();
-              void this.launch(def);
-            },
-            onRestart: () => {
-              this.input.capture();
-              void this.launch(def);
-            },
-            onWorkshop: () => {
-              this.showWorkshop(() => {
-                this.showBriefing(def);
-              });
-            },
-            onStarMap: () => {
-              this.showStarMap(def.chapter);
-            },
-          },
-        ),
-      );
+    if (isWon) {
+      this.losses.delete(def.id);
+      this.showResult(def, mission, stats, seconds, outcome, opensEndless);
+      return;
     }
+    const losses = (this.losses.get(def.id) ?? 0) + 1;
+    this.losses.set(def.id, losses);
+    const cause = causeOf(mission, stats.lastDamage);
+    const easier = easierAfter(losses, this.settings.difficulty);
+    const canBuy = hasAffordable(this.save);
+    const flyAgain = (): void => {
+      void this.input.capture();
+      void this.launch(def);
+    };
+    this.open(
+      new GameOverScreen(
+        {
+          missionId: def.id,
+          cause,
+          reason: mission.player.isAlive ? mission.lossReason : null,
+          tip: tipFor(cause, losses, canBuy),
+          easier,
+          canBuy,
+          hasCheckpoint: false,
+          parts,
+        },
+        {
+          onRetry: flyAgain,
+          onRestart: flyAgain,
+          onEasier: () => {
+            if (easier) this.setDifficulty(easier);
+            flyAgain();
+          },
+          onWorkshop: () => {
+            this.showWorkshop(() => {
+              this.showBriefing(def);
+            });
+          },
+          onStarMap: () => {
+            this.showStarMap(def.chapter);
+          },
+        },
+      ),
+    );
+  }
+
+  private setDifficulty(difficulty: GameSettings['difficulty']): void {
+    this.settings = { ...this.settings, difficulty };
+    storeSettings(this.settings);
+    this.save.difficulty = difficulty;
+    this.store();
   }
 
   private showResult(
@@ -603,6 +754,7 @@ export class GameApp implements Page {
           ...(opensEndless ? [{ kind: 'mode', id: 'endless' } as const] : []),
         ],
         hasNext: next !== null,
+        canBuy: hasAffordable(this.save),
       },
       {
         onNext: () => {
@@ -617,7 +769,7 @@ export class GameApp implements Page {
           this.showStarMap(chapter);
         },
         onReplay: () => {
-          this.input.capture();
+          void this.input.capture();
           void this.launch(def);
         },
       },
@@ -652,7 +804,24 @@ export class GameApp implements Page {
   }
 
   private store(): void {
-    storeSave(this.save);
+    if (storeSave(this.save) || this.hasWarnedAboutStorage) return;
+    this.hasWarnedAboutStorage = true;
+    this.toast.show(t('toast.noStorage'));
+  }
+
+  private applyInput(): void {
+    const { settings, input } = this;
+    Object.assign(input.settings, {
+      sensitivity: settings.sensitivity,
+      invertPitch: settings.invertPitch,
+      bindings: settings.bindings,
+    });
+    Object.assign(input.settings.pad, {
+      deadZone: settings.padDeadZone,
+      sensitivity: settings.padSensitivity,
+      invertPitch: settings.padInvertPitch,
+    });
+    setHintSource({ bindings: settings.bindings });
   }
 }
 

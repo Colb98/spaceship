@@ -2,6 +2,7 @@ import { SHIP_PARTS } from '@/contracts/parts';
 
 import { confirmation, partList, shipDiagram } from '../controls';
 import { el } from '../dom';
+import { richText } from '../hints';
 import { localize, t, tId } from '../i18n';
 import { Screen } from '../Screen';
 import type { PauseActions, PauseView } from '../viewModels';
@@ -48,8 +49,8 @@ export class PauseScreen extends Screen {
         'aside',
         'pause-side',
         el('div', 'pause-mission', tId('mission', view.missionId)),
-        el('p', 'pause-objective', localize(view.objective)),
-        view.detail ? el('p', 'pause-detail', localize(view.detail)) : null,
+        el('p', 'pause-objective', ...richText(localize(view.objective))),
+        view.detail ? el('p', 'pause-detail', ...richText(localize(view.detail))) : null,
         el('h2', 'side-title', t('pause.shipState')),
         shipDiagram(view.parts),
         hasDamage

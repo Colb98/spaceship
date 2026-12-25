@@ -3,6 +3,7 @@ import { SHIP_PARTS } from '@/contracts/parts';
 
 import { glyph } from './art';
 import { el, svg } from './dom';
+import { hint } from './hints';
 import { formatNumber, t, tId } from './i18n';
 import type { Price, Stat } from './viewModels';
 
@@ -13,8 +14,6 @@ interface ButtonOptions {
   isDisabled?: boolean;
   /** Gets the focus when the screen opens. */
   isFirst?: boolean;
-  /** Keyboard key shown on the button. */
-  hotkey?: string;
 }
 
 /** Button of the menus. Its content can be a text or any elements. */
@@ -25,19 +24,13 @@ export function button(content: string | Node[], options: ButtonOptions): HTMLBu
   node.dataset.key = options.key;
   if (options.isFirst) node.dataset.first = '';
   if (options.isDisabled) node.disabled = true;
-  if (options.hotkey) node.append(keycap(options.hotkey));
   node.addEventListener('click', options.onClick);
   return node;
 }
 
-/** Drawing of a keyboard key. */
-export function keycap(label: string): HTMLElement {
-  return el('kbd', 'keycap', label);
-}
-
 /** The way back, always at the same place. */
 export function backButton(onBack: () => void): HTMLButtonElement {
-  return button([el('span', 'button-text', t('common.back')), keycap('Esc')], {
+  return button([el('span', 'button-text', t('common.back')), hint('back')], {
     key: 'back',
     className: 'button button-quiet back-button',
     onClick: onBack,

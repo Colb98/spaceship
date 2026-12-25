@@ -181,6 +181,7 @@ export class StarMapScreen extends Screen {
         'map-workshop button-row',
         button([glyph('engine'), el('span', 'button-text', t('map.workshop'))], {
           key: 'workshop',
+          className: `button${this.view.canBuy ? ' is-inviting' : ''}`,
           onClick: this.actions.onWorkshop,
         }),
         this.view.endless

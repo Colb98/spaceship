@@ -45,10 +45,14 @@ import { paintShip } from './paintShip';
 import { PlaceViews } from './PlaceViews';
 import { ShipEffects } from './ShipEffects';
 import { StormViews } from './StormViews';
+import { Coach } from './Coach';
+import { Rumble } from './Rumble';
 import { WellViews } from './WellViews';
 
 /** Aim assist cone at the middle of its slider. */
 const AIM_ASSIST = 0.022;
+/** Factor on the aim assist while a game controller steers. */
+const PAD_ASSIST = 1.7;
 const SKY_LIGHT = 2.1;
 /** From here on space may be folded. Seeing through it takes shaders that others need not load. */
 const RIFT_CHAPTER = 8;
@@ -67,6 +71,9 @@ export interface MissionSetup {
   input: InputController;
   audio: AudioEngine | null;
   music: Music | null;
+  /** Controls that were explained already; new ones are added. */
+  lessons: Set<string>;
+  onTaught: () => void;
   onProgress: (share: number) => void;
 }
 
@@ -124,6 +131,8 @@ export class MissionScene {
     private readonly sound: SoundDirector | null,
     private readonly rockDepth: RockDepth | null,
     private readonly hazards: HazardViews,
+    private readonly coach: Coach,
+    private readonly rumble: Rumble,
   ) {
     this.loop = new FixedLoop(() => {
       this.step();
@@ -278,6 +287,8 @@ export class MissionScene {
       sound,
       vfx.depth ? new RockDepth(scene, vfx.depth) : null,
       hazards,
+      new Coach(mission, setup.lessons, setup.onTaught),
+      new Rumble(world, player, setup.input),
     );
     holder.current = mission3d;
     await mission3d.warmUp(onProgress);
@@ -286,15 +297,16 @@ export class MissionScene {
   }
 
   applySettings(settings: Readonly<GameSettings>): void {
-    const { rig, setup } = this;
+    const { rig } = this;
     rig.shakeScale = settings.shake;
     rig.distanceScale = settings.cameraDistance;
-    setup.input.settings.sensitivity = settings.sensitivity;
-    setup.input.settings.invertPitch = settings.invertPitch;
+    this.coach.isEnabled = settings.hints;
+    this.rumble.strength = settings.rumble;
     this.pipeline.setQuality(settings.quality);
     this.hud.applySettings(settings);
     this.hologram.isFlickerAllowed = !settings.flashReduction;
     this.vfx.isCalm = settings.flashReduction;
+    this.vfx.setDangerColour(settings.dangerColour);
     this.hudBuilder.language = settings.language;
   }
 
@@ -304,6 +316,8 @@ export class MissionScene {
     const blend = isMoving ? this.advance(frameSeconds) : 1;
     // Everything that runs on the clock of the fight slows down and stops with it.
     const dt = isMoving ? frameSeconds * this.loop.timeScale : 0;
+    if (!this.pilot) this.coach.update(dt);
+    rig.isLookingBack = this.setup.input.isLookingBack;
     this.views.update(blend, dt);
     rig.update(world, player, blend, isMoving ? frameSeconds : 0);
     rig.camera.computeWorldMatrix();
@@ -397,7 +411,12 @@ export class MissionScene {
 
   private step(): void {
     const { setup, world, mission } = this;
-    world.step(this.pilot ? this.pilot(STEP_SECONDS) : setup.input.read());
+    const { input } = setup;
+    // Sticks are less exact than a mouse, so the guns help a little more.
+    this.player.assistScale = input.isPadInUse ? PAD_ASSIST : 1;
+    const command = this.pilot ? this.pilot(STEP_SECONDS) : input.read();
+    this.coach.watch(command, input.isLookingBack);
+    world.step(command);
     mission.step(STEP_SECONDS);
   }
 
@@ -429,6 +448,8 @@ export class MissionScene {
   private updateHud(frameSeconds: number): void {
     const { overlay, wallet } = this.setup;
     const state = this.hudBuilder.update(overlay.clientWidth, overlay.clientHeight, wallet);
+    state.hint = this.coach.line?.[this.hudBuilder.language] ?? null;
+    state.isLookingBack = this.setup.input.isLookingBack;
     this.hudState = state;
     this.hud.setVisible(this.isHudVisible);
     this.hud.update(state, frameSeconds);

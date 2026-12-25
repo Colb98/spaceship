@@ -27,7 +27,7 @@ import { chainSeconds, emitBreakup, emitExplosion, fireSeconds } from './explosi
 import type { Flipbooks } from './flipbooks';
 import { emitCrash, emitGraze, emitImpact, emitMuzzle, emitShieldImpact, hotPuff } from './impacts';
 import type { Contact, Impact } from './impacts';
-import { FACTION_COLORS, SHIELD_COLORS } from './palette';
+import { DANGER_LIGHTS, FACTION_COLORS, SHIELD_COLORS } from './palette';
 import { PartEmitters } from './PartEmitters';
 import type { PartEmitter, PartEmitterKind, PartEmitterOptions } from './PartEmitters';
 import { chunks, flash, sparkFan, surfaceColor, WARM } from './recipes';
@@ -305,6 +305,11 @@ export class VfxDirector {
     this.tasks.length = 0;
     this.landings.length = 0;
     this.missiles.clear();
+  }
+
+  /** Colour of the warnings of heavy attacks, from the settings. */
+  setDangerColour(name: keyof typeof DANGER_LIGHTS): void {
+    this.telegraphs.setColour(DANGER_LIGHTS[name]);
   }
 
   dispose(): void {

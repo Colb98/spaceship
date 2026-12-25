@@ -75,6 +75,8 @@ export class HudStateBuilder {
     const { player } = this.mission;
     const { flight, loadout, parts } = player;
     state.speed = player.velocity.length();
+    state.maxSpeed = flight.stats.maxSpeed;
+    state.boostSpeed = flight.stats.boostSpeed;
     state.throttle = flight.throttle;
     state.isBoosting = flight.isBoosting;
     state.fuel = flight.fuel / flight.stats.fuelCapacity;
@@ -89,6 +91,7 @@ export class HudStateBuilder {
     state.shipYaw = error.y;
     state.shipRoll = error.z;
     state.primaryWeapon = loadout.primary.id;
+    state.ammo = loadout.primary.ammo ?? 'standard';
     state.secondaryWeapon = loadout.secondary.id;
     state.secondaryAmmo = player.secondaryAmmo;
     state.lockProgress = player.targeting.lockProgress;

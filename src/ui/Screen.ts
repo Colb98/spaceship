@@ -29,6 +29,11 @@ export abstract class Screen {
     return false;
   }
 
+  /** Q and E, or the shoulder buttons of a controller. Returns true when there are tabs. */
+  changeTab(_step: -1 | 1): boolean {
+    return false;
+  }
+
   /** Called when the screen is on the page, for work that needs sizes or runs over time. */
   onShown(): void {
     // Most screens need nothing.

@@ -1,6 +1,7 @@
 import './style.css';
 
 import { createEngine } from '@/core/createEngine';
+import { hasWebGl2, isTouchOnly, showNotice } from '@/core/Notice';
 import type { PageContext } from '@/scenes/Page';
 import { DEFAULT_PAGE, PAGES } from '@/scenes/pages';
 
@@ -14,6 +15,12 @@ async function bootstrap(): Promise<void> {
     throw new Error('Page is missing #game-canvas or #overlay');
   }
 
+  if (!hasWebGl2()) {
+    await showNotice('noWebGl');
+    return;
+  }
+  if (isTouchOnly()) await showNotice('phone');
+
   const options = new URLSearchParams(window.location.search);
   const load = PAGES[options.get('page') ?? DEFAULT_PAGE] ?? PAGES[DEFAULT_PAGE];
   if (!load) throw new Error('No default page');
@@ -21,6 +28,12 @@ async function bootstrap(): Promise<void> {
   const page = await (await load())(context);
 
   const { engine } = context;
+  // Babylon.js gets its own textures back, but not the planets that were painted at the start.
+  engine.onContextLostObservable.addOnce(() => {
+    void showNotice('graphicsLost').then(() => {
+      window.location.reload();
+    });
+  });
   const frame = (seconds: number): void => {
     page.update(seconds);
     page.scene.render();
@@ -32,4 +45,9 @@ async function bootstrap(): Promise<void> {
   if (import.meta.env.DEV) window.dev = { page, engine, frame };
 }
 
-void bootstrap();
+bootstrap().catch((error: unknown) => {
+  console.error(error);
+  void showNotice('failed').then(() => {
+    window.location.reload();
+  });
+});
