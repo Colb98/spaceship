@@ -15,6 +15,7 @@ import { MessagePanel } from './MessagePanel';
 import { ObjectivePanel } from './ObjectivePanel';
 import { Radar } from './Radar';
 import { Reticle } from './Reticle';
+import { StatusRow } from './StatusRow';
 import { WeaponPanel } from './WeaponPanel';
 
 /** Key of each action hint, `HudState.prompt`. */
@@ -61,6 +62,7 @@ export class Hud {
   private readonly promptKey = el('span', 'prompt-key');
   private readonly prompt = el('div', 'prompt', this.promptKey, this.promptText);
   private readonly hasPrompt = new LiveClass(this.prompt, 'is-visible');
+  private readonly status = new StatusRow();
   private readonly scrapNode = el('span', 'amount-value');
   private readonly coresNode = el('span', 'amount-value');
   private readonly scrap = new LiveText(this.scrapNode);
@@ -92,6 +94,7 @@ export class Hud {
       this.radar.root,
       this.weapons.root,
       this.prompt,
+      this.status.root,
     );
     this.root.append(this.interference.alarm, this.interference.glass, this.frame);
     overlay.append(this.root);
@@ -135,6 +138,7 @@ export class Hud {
     this.boss.update(state);
     this.message.update(state);
     this.weapons.update(state);
+    this.status.update(state);
     this.condition.update(state, dt);
     this.interference.update(state, dt);
 
@@ -156,6 +160,7 @@ export class Hud {
   }
 
   dispose(): void {
+    this.status.dispose();
     this.cleanup.abort();
     this.stopListening();
     this.reticle.dispose();

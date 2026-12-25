@@ -48,6 +48,16 @@ export interface HudMessage {
   text: string;
 }
 
+/** Short sign about the situation of the ship, for example `shade`. */
+export interface HudStatus {
+  /** Text key, `status.<id>`. */
+  id: string;
+  /** Safe, needs attention, or a rule of the place that is simply good to know. */
+  tone: 'good' | 'alert' | 'info';
+  /** 0 to 1 when something runs out or fills up, otherwise null. */
+  level: number | null;
+}
+
 /**
  * Everything the HUD shows, refreshed every frame by the game and only read by the HUD.
  * There is deliberately no health number: ship condition is `parts` and `shield` only.
@@ -99,6 +109,8 @@ export interface HudState {
   countdown: number | null;
   boss: { name: string; phase: number; phases: number; zones: readonly HudZone[] } | null;
   message: HudMessage | null;
+  /** Signs under the crosshair, most important first. */
+  statuses?: readonly HudStatus[];
   /** Text key of a short action hint, for example `dock`. */
   prompt: string | null;
   scrap: number;

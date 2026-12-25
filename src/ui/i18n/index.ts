@@ -22,6 +22,7 @@ export type TextGroup =
   | 'prompt'
   | 'speaker'
   | 'stat'
+  | 'status'
   | 'system'
   | 'systemMood'
   | 'systemRule'

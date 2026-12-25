@@ -196,6 +196,17 @@ export const en: Readonly<Record<keyof typeof vi, string>> = {
   'hud.shieldDown': 'Shield down',
   'hud.incoming': 'Incoming call',
 
+  'status.shade': 'In the shade',
+  'status.exposed': 'Exposed to the storm',
+  'status.stormSoon': 'Solar storm ahead',
+  'status.burning': 'Solar storm',
+  'status.fireBehind': 'Fire wave closing in',
+  'status.hidden': 'Hidden',
+  'status.jammed': 'Radar jammed',
+  'status.pulse': 'Radar pulse',
+  'status.gunsFrozen': 'Guns frozen',
+  'status.noInstruments': 'Instruments down',
+
   'prompt.dock': 'Dock',
   'prompt.undock': 'Leave station',
   'prompt.interact': 'Interact',

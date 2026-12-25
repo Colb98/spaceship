@@ -1009,6 +1009,54 @@
   color: var(--amber);
 }
 
+/* Below the crosshair: signs about the place ---------------------------------------- */
+
+.status-row {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 9.4rem);
+  display: flex;
+  gap: 0.6rem;
+  transform: translateX(-50%);
+}
+
+.status {
+  position: relative;
+  display: none;
+  overflow: hidden;
+  padding: 0.25rem 0.9rem;
+  background: var(--plate-soft);
+  color: var(--cyan);
+  font-size: 1rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.status.is-visible {
+  display: block;
+}
+
+.status[data-tone='alert'] {
+  color: var(--amber);
+}
+
+.status[data-tone='info'] {
+  color: #d9e6ee;
+}
+
+.status-fill {
+  position: absolute;
+  inset: auto 0 0;
+  height: 0.16rem;
+  background: currentcolor;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.status-text {
+  position: relative;
+}
+
 /* Bottom right: weapons -------------------------------------------------------------- */
 
 .weapons {

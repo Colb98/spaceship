@@ -13,6 +13,7 @@ import type { Mission } from '@/gameplay/Mission';
 import { Station } from '@/gameplay/Station';
 import { isHidden } from '@/gameplay/Visibility';
 
+import { statusesOf } from './statuses';
 import { ENTITY_NAMES, ZONE_NAMES } from './names';
 
 const RADAR_RANGE = 2600;
@@ -265,6 +266,7 @@ export class HudStateBuilder {
     };
     state.countdown = mission.deadline === null ? null : Math.max(0, mission.deadline - world.time);
     state.message = message && { speaker: message.speaker, text: this.text(message.text) };
+    state.statuses = statusesOf(world);
     state.boss = null;
     for (const entity of world.entities) {
       if (!(entity instanceof Boss) || !entity.isAlive) continue;

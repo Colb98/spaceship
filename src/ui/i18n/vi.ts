@@ -207,6 +207,17 @@ export const vi = {
   'hud.incoming': 'Đang gọi',
 
   // Hints near the centre while flying
+  'status.shade': 'Trong bóng râm',
+  'status.exposed': 'Phơi trước bão',
+  'status.stormSoon': 'Bão mặt trời sắp tới',
+  'status.burning': 'Bão mặt trời',
+  'status.fireBehind': 'Sóng lửa đang tới gần',
+  'status.hidden': 'Đang ẩn',
+  'status.jammed': 'Radar bị nhiễu',
+  'status.pulse': 'Xung radar',
+  'status.gunsFrozen': 'Súng đóng băng',
+  'status.noInstruments': 'Mất thiết bị',
+
   'prompt.dock': 'Cập trạm',
   'prompt.undock': 'Rời trạm',
   'prompt.interact': 'Tương tác',
