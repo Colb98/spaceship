@@ -5,8 +5,22 @@ import { STEP_SECONDS } from '@/core/FixedLoop';
 import { Autopilot } from '@/gameplay/bot/Autopilot';
 import type { Difficulty } from '@/gameplay/CombatDirector';
 import type { MissionDef } from '@/gameplay/Mission';
-import { BASE_LOADOUT } from '@/gameplay/PlayerShip';
+import type { PlayerLoadout } from '@/gameplay/PlayerShip';
+import { buildLoadout, createHangar, UPGRADE_IDS } from '@/gameplay/progression';
+import type { Hangar } from '@/gameplay/progression';
 import { createMissionWorld } from '@/game/missionWorld';
+
+/** Level of the ship parts a player who buys something now and then has in each chapter. */
+const PART_LEVELS = [1, 2, 2, 3, 3, 3, 4, 4, 4, 5];
+
+/** The ship a normal player flies in a chapter: no early riches, no pointless poverty. */
+export function loadoutOfChapter(chapter: number): PlayerLoadout {
+  const hangar: Hangar = createHangar();
+  const level = PART_LEVELS[chapter - 1] ?? 1;
+  for (const id of UPGRADE_IDS) hangar.upgrades[id] = level;
+  if (chapter > 1) hangar.abilities = ['emp', 'shieldBurst'];
+  return buildLoadout(hangar, 0.022);
+}
 
 export interface Report {
   status: string;
@@ -28,7 +42,12 @@ export function play(
   difficulty: Difficulty,
   limitMinutes = 14,
 ): Report {
-  const { world, player, mission } = createMissionWorld(def, BASE_LOADOUT, difficulty, seed);
+  const { world, player, mission } = createMissionWorld(
+    def,
+    loadoutOfChapter(def.chapter),
+    difficulty,
+    seed,
+  );
   const pilot = new Autopilot(mission);
   let damageStates = 0;
   const sources: Record<string, number> = {};
