@@ -26,16 +26,34 @@ const EDGE_Y = 0.32;
 /** Danger arrows stay close to the crosshair, where the pilot is looking. */
 const DANGER_RADIUS = 0.33;
 
+/** Room that a radio call takes up at the left, see `.message`: in rem, top as a share. */
+const RADIO = { right: 29.5, top: 0.41, height: 8, soft: 3 } as const;
+/** Share of the way that arrows move aside per frame once somebody speaks. */
+const MAKE_WAY = 0.16;
+
+/** Pixels at the left that arrows keep clear of the text of a radio call. */
+interface RadioBox {
+  right: number;
+  top: number;
+  bottom: number;
+  soft: number;
+}
+
 /** Marks on things in space, and arrows at the edge for those out of view. */
 export class MarkerLayer {
   readonly root = el('div', 'markers');
   private readonly active = new Map<number, Marker>();
   private readonly free: Marker[] = [];
   private readonly target = new TargetCard();
+  private readonly radio: RadioBox = { right: 0, top: 0, bottom: 0, soft: 1 };
+  private room = 0;
+  private rem = 16;
+  private lastHeight = 0;
   private frame = 0;
 
   update(state: HudState, width: number, height: number): void {
     this.frame++;
+    this.makeRoom(state.message !== null, height);
     let targeted: Marker | null = null;
     for (const data of state.markers) {
       // A heavy attack in view has its own warning in space.
@@ -49,7 +67,7 @@ export class MarkerLayer {
         this.root.append(marker.root);
       }
       marker.lastFrame = this.frame;
-      marker.update(data, width, height);
+      marker.update(data, width, height, this.radio);
       if (data.isTargeted && data.isOnScreen) {
         targeted = marker;
         this.target.update(state, data.x > width * 0.72);
@@ -67,6 +85,20 @@ export class MarkerLayer {
   dispose(): void {
     this.target.dispose();
     this.root.remove();
+  }
+
+  /** Arrows slide aside while somebody speaks, or distances would stand in the words. */
+  private makeRoom(isTalking: boolean, height: number): void {
+    if (height !== this.lastHeight) {
+      this.lastHeight = height;
+      this.rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    }
+    this.room += ((isTalking ? 1 : 0) - this.room) * MAKE_WAY;
+    const { radio, rem } = this;
+    radio.right = RADIO.right * rem * this.room;
+    radio.top = RADIO.top * height;
+    radio.bottom = radio.top + RADIO.height * rem;
+    radio.soft = RADIO.soft * rem;
   }
 }
 
@@ -107,7 +139,7 @@ class Marker {
     );
   }
 
-  update(data: HudMarker, width: number, height: number): void {
+  update(data: HudMarker, width: number, height: number, radio: RadioBox): void {
     if (data.kind !== this.kind) {
       if (this.kind) this.root.classList.remove(`marker-${this.kind}`);
       this.kind = data.kind;
@@ -127,6 +159,10 @@ class Marker {
       const ry = isDanger ? height * DANGER_RADIUS : height * EDGE_Y;
       x = width / 2 + Math.cos(data.edgeAngle) * rx;
       y = height / 2 + Math.sin(data.edgeAngle) * ry;
+      // Smoothly around the corners of the box, so that no arrow jumps as it wanders past.
+      const outside = Math.max(radio.top - y, y - radio.bottom, 0) / radio.soft;
+      const aside = outside < 1 ? (1 - outside * outside) ** 2 : 0;
+      if (!isDanger) x += Math.max(radio.right - x, 0) * aside;
       this.setAngle.set(data.edgeAngle);
     }
     this.root.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`;
