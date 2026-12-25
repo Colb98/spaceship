@@ -30,6 +30,7 @@ import {
 } from './glsl/planet';
 import type { PlanetMaps } from './planetMaps';
 import { makeStatic } from './quad';
+import type { PlanetLook } from './SkyWindow';
 import type { ViewState } from './ViewState';
 
 /** Rings up to the horizon, rings beyond it, sectors. */
@@ -203,6 +204,22 @@ export class PlanetView {
       material.setTexture('ringMap', map);
       this.ring = { ...this.createRing(rings, star, radii, map), map };
     }
+  }
+
+  /** For windows that show the planet from another place. The axes keep turning. */
+  get look(): PlanetLook {
+    const { planet, center, localX, axisY, localZ } = this;
+    const { atmosphere, rings } = planet;
+    return {
+      center,
+      radius: planet.radius,
+      colorMap: this.maps.color.texture,
+      localX,
+      axisY,
+      localZ,
+      air: atmosphere,
+      rings,
+    };
   }
 
   update(view: ViewState): void {

@@ -183,6 +183,7 @@ export class ObstacleView {
   ) {
     const sorted = new Map<ObstacleMaterial, Obstacle[]>();
     for (const obstacle of obstacles) {
+      if (obstacle.variant < 0) continue;
       const material = SURFACE_MATERIAL[obstacle.surface] ?? 'rock';
       const list = sorted.get(material);
       if (list) list.push(obstacle);
@@ -203,6 +204,8 @@ export class ObstacleView {
 
   /** Starts drawing an obstacle. Its material must already occur in the system. */
   add(obstacle: Obstacle): void {
+    // Parts of a place, drawn by its own view.
+    if (obstacle.variant < 0) return;
     const group = this.groups.get(SURFACE_MATERIAL[obstacle.surface] ?? 'rock');
     if (!group || (group.count + 1) * STRIDE > group.source.length) return;
     const slot = group.count++;
@@ -260,6 +263,19 @@ export class ObstacleView {
     this.flashColorList[index * 3] = color.r;
     this.flashColorList[index * 3 + 1] = color.g;
     this.flashColorList[index * 3 + 2] = color.b;
+  }
+
+  /**
+   * Light of a wave of fire. `front` is measured along the direction from the world origin; a
+   * strength of 0 switches it off.
+   */
+  setWave(direction: Vector3, front: number, thickness: number, strength: number): void {
+    wave.set(front, thickness, strength, 0);
+    waveWay.set(direction.x, direction.y, direction.z, 0);
+    for (const { material } of this.groups.values()) {
+      material.setVector4('wave', wave);
+      material.setVector4('waveWay', waveWay);
+    }
   }
 
   /** Sorts what the camera sees into the batches of its size on screen. */
@@ -357,6 +373,8 @@ export class ObstacleView {
           'haze',
           'flashes',
           'flashColors',
+          'wave',
+          'waveWay',
         ],
         samplers: ['skyLight', 'detailMap'],
         defines,
@@ -375,10 +393,15 @@ export class ObstacleView {
     material.setColor3('baseColor', new Color3(...look.base));
     material.setColor3('tintColor', new Color3(...look.tint));
     material.setColor3('glowColor', new Color3(...look.glow));
+    material.setVector4('wave', new Vector4(0, 1, 0, 0));
+    material.setVector4('waveWay', new Vector4(0, 0, 1, 0));
     material.setVector4('haze', new Vector4(...haze.color, 1 / haze.distance));
     return material;
   }
 }
+
+const wave = new Vector4();
+const waveWay = new Vector4();
 
 function vectorOf({ direction: { x, y, z } }: StarDescription): Vector3 {
   return new Vector3(x, y, z);

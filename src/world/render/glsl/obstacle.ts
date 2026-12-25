@@ -62,6 +62,9 @@ uniform vec4 haze;
 uniform vec4 flashes[${String(FLASH_COUNT)}];
 uniform vec3 flashColors[${String(FLASH_COUNT)}];
 uniform float time;
+/** Front of a wave of fire along waveWay, thickness, strength. */
+uniform vec4 wave;
+uniform vec4 waveWay;
 varying vec3 vWorld;
 varying vec3 vLocal;
 varying vec3 vNormal;
@@ -243,6 +246,14 @@ void main() {
     float fall = max(1.0 - d2 / (reach * reach), 0.0);
     vec3 l = toLight / sqrt(max(d2, 1e-3));
     diffuse += flashColors[i] * fall * fall / (1.0 + d2 / (reach * reach * 0.02)) * max(dot(n, l), 0.0);
+  }
+
+  if (wave.z > 0.0) {
+    // The wall of fire lights the side it comes from: brighter as it nears, full when it is here.
+    float x = (wave.x - dot(vWorld, waveWay.xyz)) / wave.y;
+    float glare = x < 0.0 ? 0.55 * exp(x * 0.7) : exp(-max(x - 0.7, 0.0) * 1.1);
+    float face = max(dot(n, -waveWay.xyz), 0.0) * smoothstep(-0.2, 0.25, dot(smoothN, -waveWay.xyz));
+    diffuse += vec3(1.0, 0.4, 0.11) * glare * wave.z * (face * 9.0 + 0.12);
   }
 
   float facing = max(dot(n, v), 0.0);

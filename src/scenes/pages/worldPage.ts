@@ -3,18 +3,25 @@ import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 
 import { lookRotationToRef } from '@/gameplay/mathUtils';
+import { CAMERA_DISTANCE, CAMERA_HEIGHT } from '@/gameplay/PlayerShip';
 import { World } from '@/gameplay/World';
 import type { Page, PageContext } from '@/scenes/Page';
 import { RenderPipeline } from '@/vfx/RenderPipeline';
+import { ModelLibrary } from '@/view/ModelLibrary';
 import { generateSystem } from '@/world/gen/generateSystem';
+import type { SystemLayout } from '@/world/gen/generateSystem';
 import { populateWorld } from '@/world/gen/populateWorld';
 import { systemSpec } from '@/world/gen/systems';
 import type { SystemDescription, Vec3 } from '@/world/gen/types';
 import { length } from '@/world/gen/vec';
 import { SystemView } from '@/world/render/SystemView';
+
+import { PLACES } from './worldPlaces';
+import type { PlacePlan } from './worldPlaces';
 
 interface Shot {
   position: Vector3;
@@ -28,11 +35,13 @@ const toVector = ({ x, y, z }: Vec3): Vector3 => new Vector3(x, y, z);
  * Test page for star systems.
  *   system=1..10, seed=<text>
  *   view=overview | back | star | near | far | night | belt | ring | piece | backlit
+ *   around=<degrees>, away=<metres> turn the far view about the planet and set its distance
  *   piece=<0..11> which base shape the obstacle views show
  *   planet=<index> for the planet views, height=<metres> above its surface
  *   quality=low | medium | high
- *   probe=1 puts metal spheres in front of the camera
- *   fly=1 flies through the system at 300 m/s
+ *   probe=1 puts metal spheres in front of the camera, ship=1 the ship of the player
+ *   fly=1 flies through the system at 300 m/s, or along the path of the place
+ *   place=<name> shows a special place, see worldPlaces.ts; at=<0..1> picks a spot on its path
  * Keys W A S D, Q E and the mouse fly freely.
  */
 export async function createWorldPage(context: PageContext): Promise<Page> {
@@ -44,12 +53,18 @@ export async function createWorldPage(context: PageContext): Promise<Page> {
   const wantedQuality = options.get('quality');
   const quality = wantedQuality === 'low' || wantedQuality === 'medium' ? wantedQuality : 'high';
   const chapter = Number(options.get('system') ?? '1');
-  const description = generateSystem(systemSpec(chapter), options.get('seed') ?? 'campaign');
+  const plan = PLACES[options.get('place') ?? '']?.(options);
+  const seed = options.get('seed') ?? 'campaign';
+  const description = generateSystem(systemSpec(chapter), seed, plan && placeLayout(plan));
   const world = new World('world-page');
   populateWorld(world, description);
+  plan?.populate(world);
   const start = performance.now();
   const view = await SystemView.create(scene, description, world.obstacles.all.values(), quality);
   const loadMs = performance.now() - start;
+  const placeStart = performance.now();
+  const place = plan ? await plan.build(scene, view) : null;
+  const placeMs = performance.now() - placeStart;
   scene.environmentTexture = view.environment;
 
   const camera = new UniversalCamera('worldCamera', Vector3.Zero(), scene);
@@ -60,7 +75,10 @@ export async function createWorldPage(context: PageContext): Promise<Page> {
   camera.inputs.clear();
   const pipeline = new RenderPipeline(scene, camera, quality);
 
-  const shots = createShots(description, options);
+  const shots: Record<string, Shot> = {
+    ...createShots(description, options),
+    ...place?.shots,
+  };
   const show = (name: string): void => {
     const shot = shots[name];
     if (!shot) throw new Error(`Unknown view ${name}`);
@@ -69,6 +87,7 @@ export async function createWorldPage(context: PageContext): Promise<Page> {
   };
   show(options.get('view') ?? 'overview');
   if (options.has('probe')) addProbes(scene, camera);
+  const ship = options.has('ship') ? await addShip(scene, camera) : null;
 
   const keys = new Set<string>();
   const onKey = (event: KeyboardEvent): void => {
@@ -111,6 +130,9 @@ export async function createWorldPage(context: PageContext): Promise<Page> {
       const speed = keys.has('ShiftLeft') ? 1500 : 300;
       move.scaleInPlace(speed * dt).rotateByQuaternionToRef(rotation, move);
       camera.position.addInPlace(move);
+      if (isFlying && place) followPath(camera, place.path, flown * 150);
+      place?.view.update(dt, ship?.getAbsolutePosition() ?? camera.position);
+      if (place?.view.shelter) view.setShelter(place.view.shelter);
       view.update(dt);
       pipeline.update(dt);
     },
@@ -119,12 +141,45 @@ export async function createWorldPage(context: PageContext): Promise<Page> {
       window.removeEventListener('keyup', onKey);
       window.removeEventListener('mousemove', onMove);
       canvas.removeEventListener('click', onClick);
+      place?.view.dispose();
       view.dispose();
       scene.dispose();
     },
     /** For the browser console and the screenshot script. */
-    ...{ world, view, description, camera, show, loadMs },
+    ...{ world, view, description, camera, show, loadMs, place, placeMs },
   };
+}
+
+/** The start point keeps its default place; the rest of the system makes room for the place. */
+function placeLayout({ clearings }: PlacePlan): SystemLayout {
+  return {
+    start: { position: Vector3.Zero(), forward: Vector3.Forward() },
+    stations: [],
+    clearings,
+  };
+}
+
+/** Puts the camera `distance` metres along a line, looking ahead. */
+function followPath(camera: UniversalCamera, path: readonly Vector3[], distance: number): void {
+  let left = distance;
+  for (let i = 1; i < path.length; i++) {
+    const from = path[i - 1];
+    const to = path[i];
+    if (!from || !to) continue;
+    const step = Vector3.Distance(from, to);
+    if (left > step) {
+      left -= step;
+      continue;
+    }
+    Vector3.LerpToRef(from, to, left / step, camera.position);
+    const ahead = path[Math.min(path.length - 1, i + 4)] ?? to;
+    lookRotationToRef(
+      ahead.subtract(camera.position).normalize(),
+      Vector3.UpReadOnly,
+      rotationOf(camera),
+    );
+    return;
+  }
 }
 
 const turn = new Vector3();
@@ -161,7 +216,10 @@ function createShots(system: SystemDescription, options: URLSearchParams): Recor
     up: morning,
   };
   const half = side.scale(0.8).add(toSun.scale(0.6)).normalize();
-  shots.far = { position: above(half, 10_000), forward: half.negate() };
+  const around = (Number(options.get('around') ?? '0') * Math.PI) / 180;
+  half.rotateByQuaternionToRef(Quaternion.RotationAxis(toVector(planet.axis), around), half);
+  const away = Number(options.get('away') ?? '10000');
+  shots.far = { position: above(half, away), forward: half.negate() };
   const night = side.scale(0.35).subtract(toSun.scale(0.93)).normalize();
   shots.night = { position: above(night, planet.radius * 1.1), forward: night.negate() };
 
@@ -223,6 +281,16 @@ function densestPlace(system: SystemDescription): Vector3 {
     }
   }
   return best;
+}
+
+/** The ship of the player where it stands in the game, to judge the light of a place on it. */
+async function addShip(scene: Scene, camera: UniversalCamera): Promise<TransformNode> {
+  const library = new ModelLibrary(scene);
+  await library.load('player_interceptor');
+  const { root } = library.create('player_interceptor');
+  root.parent = camera;
+  root.position.set(0, -CAMERA_HEIGHT, CAMERA_DISTANCE);
+  return root;
 }
 
 /** Spheres of smooth, brushed and painted metal, to judge the light on ships. */

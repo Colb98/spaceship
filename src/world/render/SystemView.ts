@@ -21,9 +21,11 @@ import { ObstacleView } from './ObstacleView';
 import { PlanetBaker } from './planetMaps';
 import { isWet, PlanetGrids, PlanetView } from './PlanetView';
 import { bakeNebula, createNebulaProgram, Sky } from './Sky';
+import { SkyWindow } from './SkyWindow';
 import { StarView } from './StarView';
 import { SunGlare } from './SunGlare';
 import { sunShare } from './sunShare';
+import type { Shelter } from './places/PlaceView';
 import { ViewState } from './ViewState';
 
 /** Edge of the sky cube and share of the planet texture size at each quality level. */
@@ -34,6 +36,9 @@ const QUALITY: Readonly<Record<QualityLevel, { sky: number; planets: number; ban
 };
 const ENVIRONMENT_SIZE = 256;
 const DETAIL_SIZE = 1024;
+/** Cosines of the angle between view and star where stopping down begins and is complete. */
+const AGAINST_LIGHT = [0.2, 0.88] as const;
+const MAX_STOP_DOWN = 0.68;
 /** Scales the slopes of each detail texture into the range of its bytes. */
 const DETAIL_STEEPNESS: Readonly<Record<DetailKind, number>> = {
   rock: 0.1,
@@ -57,6 +62,8 @@ export class SystemView {
   private readonly grids: PlanetGrids;
   private readonly glare: SunGlare | null;
   private sunSeen = 1;
+  private readonly shelter: Shelter = { sun: 1, sky: 1, glow: new Color3(0, 0, 0) };
+  private readonly fillTone: Color3;
   /** Strength of the lens glare; 0 switches it off. */
   glareScale = 1;
   private readonly observer: Observer<Scene> | null;
@@ -84,6 +91,7 @@ export class SystemView {
       this.stars.push(new StarView(scene, star.companion, 'blue'));
     }
     this.fill = createFill(scene, description);
+    this.fillTone = this.fill.diffuse.clone();
     // Runs after the camera has moved, whatever the order of the updates in the page.
     this.observer = scene.onBeforeActiveMeshesEvaluationObservable.add(() => {
       this.prepareFrame();
@@ -217,6 +225,12 @@ export class SystemView {
     return this.environmentCube.texture;
   }
 
+  /** Lets other views show this system from another place or through a lens. */
+  createWindow(): SkyWindow {
+    const looks = this.planets.map(({ look }) => look);
+    return new SkyWindow(this.description, this.nebula.texture, looks);
+  }
+
   /** What the obstacles cost in the last frame, for tests and the frame governor. */
   get stats(): { obstacles: number; triangles: number } {
     return { obstacles: this.obstacles.visible, triangles: this.obstacles.triangles };
@@ -243,6 +257,21 @@ export class SystemView {
    */
   setFlash(index: number, position: Vector3, color: Color3, range: number): void {
     this.obstacles.setFlash(index, position, color, range);
+  }
+
+  /**
+   * Darkens ships that are inside a place: shares of sun and sky light that still reach the
+   * player. Pass the `shelter` of the place view each frame.
+   */
+  setShelter({ sun, sky, glow }: Readonly<Shelter>): void {
+    this.shelter.sun = sun;
+    this.shelter.sky = sky;
+    this.shelter.glow.copyFrom(glow);
+  }
+
+  /** Light of a wave of fire on the rocks, see `SolarStormView`. A strength of 0 ends it. */
+  setWave(direction: Vector3, front: number, thickness: number, strength: number): void {
+    this.obstacles.setWave(direction, front, thickness, strength);
   }
 
   /** Hides an obstacle at once. The effects draw its fragments. */
@@ -272,8 +301,24 @@ export class SystemView {
     light.intensity = star.light;
     light.diffuse = new Color3(...star.color);
     light.specular = light.diffuse;
+    // Materials rely on the star being their first light.
+    light.renderPriority = 100 - this.lights.length;
     this.lights.push(light);
     return light;
+  }
+
+  /**
+   * Share of a star's light on ships that is left when the camera looks towards it. Seen against
+   * the light, hulls mirror the star at a flat angle and would burn out to white; a camera would
+   * stop down. With the star at the side or behind nothing changes.
+   */
+  private stopDown(light: DirectionalLight): number {
+    const ahead = -Vector3.Dot(this.view.forward, light.direction);
+    const t = Math.min(
+      1,
+      Math.max(0, (ahead - AGAINST_LIGHT[0]) / (AGAINST_LIGHT[1] - AGAINST_LIGHT[0])),
+    );
+    return 1 - MAX_STOP_DOWN * t * t * (3 - 2 * t);
   }
 
   private prepareFrame(): void {
@@ -286,10 +331,25 @@ export class SystemView {
     this.obstacles.update(this.view);
     this.banks?.update(this.view);
     this.sunSeen = sunShare(this.description, this.view.eye);
-    this.sunLight.intensity = this.description.star.light * this.sunSeen;
+    const { star } = this.description;
+    this.sunLight.intensity =
+      star.light * this.sunSeen * this.stopDown(this.sunLight) * this.shelter.sun;
+    const { fill, fillTone, shelter } = this;
+    fillTone.scaleToRef(FILL * shelter.sky, fill.diffuse);
+    fill.diffuse.scaleToRef(0.25, fill.groundColor);
+    fill.diffuse.addToRef(shelter.glow, fill.diffuse);
+    shelter.glow.scaleToRef(0.55, glowBelow);
+    fill.groundColor.addToRef(glowBelow, fill.groundColor);
+    this.scene.environmentIntensity = this.shelter.sky;
+    const second = this.lights[1];
+    if (second && star.companion) {
+      second.intensity = star.companion.light * this.stopDown(second);
+    }
     this.glare?.update(this.view, this.sunSeen * (1 - this.obstacles.sunCover), this.glareScale);
   }
 }
+
+const glowBelow = new Color3();
 
 /** Strength of the fill light against the stars. */
 const FILL = 0.09;
@@ -308,9 +368,9 @@ function createFill(scene: Scene, { nebula, star }: SystemDescription): Hemisphe
     0.45 + (0.55 * g) / peak,
     0.45 + (0.55 * b) / peak,
   );
-  light.intensity = FILL;
+  // The strength is part of the colour, so places can add light of another colour.
+  light.intensity = 1;
   light.diffuse = tone;
   light.specular = Color3.Black();
-  light.groundColor = tone.scale(0.25);
   return light;
 }
