@@ -503,15 +503,17 @@ export class GameApp implements Page {
   // Sound and storage -----------------------------------------------------------------------
 
   private async startAudio(): Promise<void> {
+    // Without a click the browser lets nobody hear anything, and `resume` waits for one: the
+    // game must not wait with it.
     if (this.audio) {
-      await this.audio.resume();
+      void this.audio.resume();
       return;
     }
     const audio = new AudioEngine(this.volumes());
     this.audio = audio;
     this.music = new Music(audio);
     this.music.play(MENU_THEME);
-    await audio.resume();
+    void audio.resume();
     await audio.prepare();
   }
 
