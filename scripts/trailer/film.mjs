@@ -52,6 +52,17 @@ const SAVE = {
   endless: { bestScore: 0, bestWave: 0, runs: 0, lastScore: 0, lastWave: 0 },
 };
 
+/** Names of the parts of the ship, for the labels at the hologram. */
+const CALLOUTS = {
+  wingL: { label: 'LEFT WING' },
+  wingR: { label: 'RIGHT WING' },
+  engineL: { label: 'LEFT ENGINE' },
+  engineR: { label: 'RIGHT ENGINE' },
+  canopy: { label: 'CANOPY' },
+  weapons: { label: 'WEAPONS' },
+  hull: { label: 'HULL' },
+};
+
 const vite = await createServer({
   logLevel: 'error',
   server: { port: 5290, strictPort: false, host: 'localhost', hmr: false, watch: null },
@@ -80,8 +91,9 @@ const store = createHttpServer((request, response) => {
 await new Promise((resolve) => store.listen(0, '127.0.0.1', resolve));
 const storeUrl = `http://127.0.0.1:${store.address().port}`;
 
-async function film(name) {
+async function film(name, attempt = 1) {
   const started = performance.now();
+  let hasFailed = false;
   const shot = shotOf(name);
   const folder = join(out, name);
   rmSync(folder, { recursive: true, force: true });
@@ -139,16 +151,22 @@ async function film(name) {
         [first, Math.min(count, first + every * 4), every],
       );
     }
-    const events = await page.evaluate(() => window.stage.finish());
+    const { events, callouts } = await page.evaluate(() => window.stage.finish());
     await Promise.all(saving);
+    if (callouts) {
+      const data = JSON.stringify({ parts: CALLOUTS, frames: callouts });
+      writeFileSync(join(folder, 'callouts.json'), data);
+    }
     writeFileSync(join(folder, 'events.json'), JSON.stringify(events));
     console.log(`${name}: ${count} frames, ${((performance.now() - started) / 1000).toFixed(0)} s`);
   } catch (error) {
-    console.log(`${name} FAILED`, error.stack);
-    process.exitCode = 1;
+    console.log(`${name} FAILED in take ${attempt}`, error.stack);
+    if (attempt < 3) hasFailed = true;
+    else process.exitCode = 1;
   } finally {
     await browser.close();
   }
+  if (hasFailed) await film(name, attempt + 1);
 }
 
 const queue = [...names];

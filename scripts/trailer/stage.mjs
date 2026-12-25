@@ -90,6 +90,8 @@ class Film {
     gl.bindTexture(gl.TEXTURE_2D, this.light);
     gl.uniform1f(gl.getUniformLocation(this.develop, 'seed'), (seed * 0.6180339) % 1);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // A busy graphics card may drop the context, and everything after that would be black.
+    if (gl.isContextLost()) throw new Error('graphics context lost');
     return this.canvas.convertToBlob({ type: 'image/jpeg', quality: 0.97 });
   }
 }
@@ -161,6 +163,36 @@ export class Stage {
 
   get boss() {
     return this.world.entities.find(({ kind }) => kind.startsWith('boss_'));
+  }
+
+  /** Middle of a part of a model, wherever it is now. */
+  partPlace(entity, name) {
+    const node = this.scene.views.views.get(entity.id)?.model.parts.get(name)?.node;
+    if (!node) throw new Error(`${entity.kind} has no part ${name}`);
+    node.computeWorldMatrix(true);
+    const { min, max } = node.getHierarchyBoundingVectors(true);
+    return min.add(max).scale(0.5);
+  }
+
+  /** Tears a part off a machine right now, however tough it is. */
+  wreck(entity, part, way = Vector3.Up()) {
+    const { world } = this;
+    const at = this.partPlace(entity, part);
+    entity.parts.setArmour(part, 0);
+    entity.parts.shield = 0;
+    for (let i = 0; i < 400 && entity.parts.stateOf(part) < 3; i++) {
+      world.damageEntity(entity, part, 150, 'explosive', at, way, way.scale(-1), this.player.id);
+    }
+  }
+
+  /** An explosion with nothing to blow up, at once and of any size. */
+  boom(position, size, velocity = Vector3.Zero(), surface = 'metal') {
+    this.scene.vfx.burst(position.clone(), velocity.clone(), size, surface);
+    if (!this.isFilming) return;
+    this.events.push({
+      ...{ t: Number(this.time.toFixed(3)), kind: 'explosion', size, of: 'boom' },
+      ...this.seenFrom(position),
+    });
   }
 
   /** Counts down to the moment at which a large hull is torn apart, `at` seconds into the film. */
@@ -252,18 +284,63 @@ export class Stage {
     player.docking = null;
   }
 
-  /** Breaks a part of the ship right now. */
-  breakPart(part, way) {
+  /** Damages a part of the ship until it is in a state: 1 scratched, 2 critical, 3 broken. */
+  breakPart(part, way, state = 3) {
     const { player, world } = this;
     const { damageScale } = player.parts;
     player.parts.damageScale = 1;
     // Bit by bit, for what is left over of a blow goes on into the hull.
-    for (let i = 0; i < 100 && player.parts.stateOf(part) < 3; i++) {
+    for (let i = 0; i < 100 && player.parts.stateOf(part) < state; i++) {
       player.parts.shield = 0;
       const at = this.place(player);
       world.damageEntity(player, part, 12, 'explosive', at, way.scale(-1), way, 0);
     }
     player.parts.damageScale = damageScale;
+  }
+
+  /**
+   * Shows the hologram of the HUD in the picture. The rectangle is given in shares of the
+   * picture. Where its parts are is written down for the titles, see `callouts.json`.
+   */
+  showHologram({ x, y, width, height }) {
+    const { hologram, hud } = this.scene;
+    const page = this.dev.engine.getRenderingCanvas();
+    const [w, h] = [page.clientWidth, page.clientHeight];
+    hud.onLayout = null;
+    hologram.setRect({ x: x * w, y: y * h, width: width * w, height: height * h });
+    hologram.isFlickerAllowed = false;
+    const update = hologram.update.bind(hologram);
+    hologram.update = (state, dt) => {
+      hologram.focusLeft = 0;
+      const turn = { shipPitch: 0, shipYaw: 0, shipRoll: 0 };
+      update({ ...state, shield: 0, ...turn }, dt);
+    };
+    this.hologram = { x, y, width, height };
+    this.callouts = [];
+  }
+
+  /** Where the parts are in this frame: in the hologram and on the ship itself. */
+  noteCallouts() {
+    const { hologram } = this.scene;
+    const { x, y, width, height } = this.hologram;
+    const frame = {};
+    hologram.camera.computeWorldMatrix(true);
+    const flat = (place, camera) => {
+      const out = Vector3.TransformCoordinates(place, camera.getTransformationMatrix());
+      return [(out.x + 1) / 2, (1 - out.y) / 2];
+    };
+    for (const [part, { center }] of hologram.parts) {
+      const place = new Vector3();
+      center.rotateByQuaternionToRef(hologram.attitude, place);
+      const [u, w] = flat(place, hologram.camera);
+      const onShip = flat(this.near(this.player, center.x, center.y, center.z), this.lens);
+      frame[part] = {
+        holo: [x + u * width, y + w * height],
+        ship: onShip.every((share) => share > 0 && share < 1) ? onShip : null,
+        state: this.player.parts.stateOf(part),
+      };
+    }
+    this.callouts.push(frame);
   }
 
   drones(count, at) {
@@ -274,6 +351,8 @@ export class Stage {
   run(seconds, step = FRAME) {
     for (let left = seconds; left > 1e-6; left -= step) {
       this.scene.isPaused = false;
+      // The game slows down for the end of a boss by itself. Here the shot decides.
+      this.scene.slowMotion = 0;
       if (this.isSettling) this.time = -left;
       this.execute();
       this.dev.page.update(Math.min(step, left));
@@ -387,12 +466,15 @@ export class Stage {
         this.scene.slowMotion = 0;
         dev.page.update(FRAME * speed * share);
         dev.page.scene.render();
+        if (this.hologram) this.scene.renderOverlay();
         if (!isSeen) break;
         this.film3.add(i, count);
       }
       if (!isSeen) continue;
       if (open < 1) dev.page.update(FRAME * speed * (1 - open));
+      if (this.hologram) this.noteCallouts();
       const name = String(frame).padStart(5, '0');
+      if (dev.engine._gl.isContextLost()) throw new Error('graphics context lost');
       const picture = await this.film3.print(frame);
       const upload = fetch(`${plan.storeUrl}/${shot.name}/${name}.jpg`, {
         method: 'POST',
@@ -405,7 +487,7 @@ export class Stage {
 
   async finish() {
     await Promise.all(this.uploads);
-    return this.events;
+    return { events: this.events, callouts: this.callouts ?? null };
   }
 
   /** Notes what happens, for the sound. */
