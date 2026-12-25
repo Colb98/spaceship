@@ -230,7 +230,7 @@ export interface GameSettings {
 }
 
 export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
-  language: 'vi',
+  language: 'en',
   difficulty: 'normal',
   quality: 'high',
   sensitivity: 1,

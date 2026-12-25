@@ -39,7 +39,7 @@ export const LANGUAGES: readonly { id: Language; name: string }[] = [
 
 const TEXTS: Readonly<Record<Language, Readonly<Record<string, string>>>> = { vi, en };
 const listeners = new Set<() => void>();
-let language: Language = 'vi';
+let language: Language = 'en';
 
 /** Language in use now. */
 export function getLanguage(): Language {

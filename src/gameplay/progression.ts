@@ -66,8 +66,8 @@ export function createHangar(): Hangar {
     upgrades: { engine: 1, wings: 1, hull: 1, cockpit: 1, reactor: 1 },
     weaponLevels: {},
     unlocked: ['interceptor', 'pulseCannon', 'homingMissile', 'standard', 'emp'],
-    paint: 'arctic',
-    neon: 'cyan',
+    paint: 'ceramic',
+    neon: 'ice',
   };
 }
 

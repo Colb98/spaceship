@@ -56,7 +56,7 @@ import { RenderPipeline } from '@/vfx/RenderPipeline';
  */
 export function createUiPage(context: PageContext): Page {
   const { engine, overlay, options } = context;
-  setLanguage(options.get('lang') === 'en' ? 'en' : 'vi');
+  setLanguage(options.get('lang') === 'vi' ? 'vi' : 'en');
   const name = options.get('screen') ?? 'hud';
 
   const scene = new Scene(engine);

@@ -234,7 +234,7 @@ export const vi = {
   'weapon.beamLaser': 'Beam Laser',
   'weapon.riftLance': 'Rift Lance',
   'weapon.homingMissile': 'Tên lửa đuổi',
-  'weapon.clusterRocket': 'Rocket chùm',
+  'weapon.rocketSwarm': 'Rocket chùm',
   'weapon.gravityMine': 'Mìn hút',
   'weapon.heavyTorpedo': 'Ngư lôi nặng',
   'weaponInfo.pulseCannon': 'Hai luồng xung năng lượng đều tay, ít nóng. Hợp với mọi trận.',
@@ -243,7 +243,7 @@ export const vi = {
   'weaponInfo.beamLaser': 'Tia liên tục, trúng ngay lập tức. Giữ tia càng lâu càng mạnh.',
   'weaponInfo.riftLance': 'Một phát xuyên thẳng qua cả đội hình. Nạp chậm, rất nóng.',
   'weaponInfo.homingMissile': 'Khoá mục tiêu rồi phóng, tên lửa tự bám theo.',
-  'weaponInfo.clusterRocket': 'Phóng cả chùm rocket nhỏ phủ kín một vùng.',
+  'weaponInfo.rocketSwarm': 'Phóng cả chùm rocket nhỏ phủ kín một vùng.',
   'weaponInfo.gravityMine': 'Hút tàu địch vào giữa rồi phát nổ.',
   'weaponInfo.heavyTorpedo': 'Chậm và ít, nhưng đục thủng được tàu lớn.',
 
@@ -333,11 +333,11 @@ export const vi = {
   'resource.repairKit': 'Bộ sửa khẩn cấp',
 
   // People on the radio
-  'speaker.commander': 'Chỉ huy Lê An',
-  'speaker.engineer': 'Kỹ sư Kofi',
-  'speaker.scout': 'Trinh sát Mira',
-  'speaker.scientist': 'Tiến sĩ Halvorsen',
-  'speaker.trader': 'Lái buôn Demir',
+  'speaker.commander': 'Chỉ huy Hale',
+  'speaker.engineer': 'Kỹ sư Brooks',
+  'speaker.scout': 'Trinh sát Riley',
+  'speaker.scientist': 'Tiến sĩ Whitmore',
+  'speaker.trader': 'Lái buôn Mason',
   'speaker.alien': 'Giọng nói lạ',
 
   // Star systems

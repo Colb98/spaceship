@@ -259,7 +259,7 @@ export const fakeWorkshop: WorkshopView = {
       ],
     },
     {
-      id: 'clusterRocket',
+      id: 'rocketSwarm',
       ownership: { kind: 'forSale', price: { scrap: 1600, cores: 1 } },
       stats: [
         { id: 'damage', value: 0.48, current: 0.55 },

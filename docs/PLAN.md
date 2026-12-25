@@ -16,7 +16,7 @@ Các điểm mình tự chọn, bạn chỉ cần nói nếu muốn khác:
 
 - **Engine**: Babylon.js 9 + TypeScript + Vite, theo template H5 của team (giống `scrap_run`).
 - **Phong cách**: sci-fi hiện đại tả thực, kim loại PBR. Không cartoon, không low-poly.
-- **Ngôn ngữ**: tiếng Việt và tiếng Anh. Hội thoại bằng chữ, không lồng tiếng.
+- **Ngôn ngữ**: giao diện mặc định tiếng Anh, đổi sang tiếng Việt được trong cài đặt. Nhân vật có tên tiếng Anh. Hội thoại bằng chữ, không lồng tiếng.
 - **Âm thanh**: tự tổng hợp hiệu ứng và nhạc bằng code để không vướng bản quyền. Có gói âm thanh sẵn thì thay vào được.
 - **Độ khó**: Dễ, Thường, Khó. Hỗ trợ tay cầm.
 - **Model**: mình tự dựng trong Blender. ARIA chỉ dùng cho giao diện.
