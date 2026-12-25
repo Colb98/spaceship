@@ -552,6 +552,88 @@ export const PAINTS = {
     grime: 0.8,
   },
 
+  // Chapter 6, Iron Graveyard: bleached fleet paint over dark frames, rust red where it was once
+  // orange. Light only where something still has power.
+  /** The Revenant: bone white, rust red, tarnished gold, and the violet light that wears him. */
+  revenant: {
+    primary: new Color3(0.49, 0.475, 0.445),
+    secondary: new Color3(0.062, 0.066, 0.076),
+    accent: new Color3(0.3, 0.095, 0.03),
+    marking: new Color3(0.03, 0.03, 0.036),
+    paintMetallic: 0.15,
+    shell: new Color3(0.15, 0.095, 0.2),
+    veins: 0.7,
+    strip: new Color3(0.46, 0.2, 1),
+    stripIntensity: 7,
+    engine: new Color3(0.42, 0.24, 1),
+    engineIntensity: 7,
+    lamp: new Color3(0.75, 0.8, 1),
+    lampIntensity: 5,
+    signal: new Color3(1, 0.55, 0.12),
+    signalIntensity: 12,
+    detailScale: 1.6,
+    wear: 0.85,
+    grime: 0.95,
+  },
+  /** Scavengers: a dull black bird in pieces of fleet armour, with other people's gold inside. */
+  scavenger: {
+    primary: new Color3(0.4, 0.39, 0.365),
+    secondary: new Color3(0.062, 0.066, 0.076),
+    accent: new Color3(0.34, 0.11, 0.03),
+    shell: new Color3(0.085, 0.065, 0.115),
+    veins: 0.6,
+    strip: new Color3(0.8, 0.12, 1),
+    stripIntensity: 6.5,
+    engine: new Color3(0.52, 0.16, 1),
+    engineIntensity: 7,
+    lamp: new Color3(1, 0.7, 0.34),
+    lampIntensity: 6,
+    signal: new Color3(1, 0.55, 0.12),
+    signalIntensity: 10,
+    detailScale: 1.3,
+    wear: 0.85,
+    grime: 0.8,
+  },
+  /** Things of the old fleet that a man could carry with a crane: cyan gauges, amber lamps. */
+  fleetSmall: {
+    primary: new Color3(0.38, 0.37, 0.345),
+    secondary: new Color3(0.066, 0.07, 0.078),
+    accent: new Color3(0.5, 0.155, 0.022),
+    strip: new Color3(0.14, 0.8, 1),
+    stripIntensity: 7,
+    lamp: new Color3(1, 0.56, 0.16),
+    lampIntensity: 5,
+    signal: new Color3(1, 0.5, 0.09),
+    signalIntensity: 22,
+    detailScale: 0.8,
+    wear: 0.88,
+    grime: 1,
+  },
+  /** The reactors: the same, larger, with amber heat inside that burns out to white. */
+  fleetReactor: {
+    primary: new Color3(0.36, 0.35, 0.33),
+    secondary: new Color3(0.07, 0.072, 0.078),
+    accent: new Color3(0.42, 0.15, 0.03),
+    strip: new Color3(1, 0.42, 0.07),
+    stripIntensity: 6,
+    engine: new Color3(1, 0.5, 0.14),
+    engineIntensity: 7,
+    detailScale: 2.4,
+    wear: 0.85,
+    grime: 1,
+  },
+  /** Its large machines: all light is on the strips, so that they are dark without power. */
+  fleetMachine: {
+    primary: new Color3(0.36, 0.35, 0.33),
+    secondary: new Color3(0.07, 0.074, 0.08),
+    accent: new Color3(0.42, 0.15, 0.03),
+    strip: new Color3(0.2, 0.8, 1),
+    stripIntensity: 7,
+    detailScale: 3.4,
+    wear: 0.85,
+    grime: 1,
+  },
+
   // Chapter 7, Tempest Crown: blackened metal and copper, light only where a charge sits.
   /** Lightning rods: black iron with copper windings, light that is nearly white. */
   stormRod: {

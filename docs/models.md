@@ -56,6 +56,7 @@ Scripts in `art/scripts/` build every model from the shared kit, bake occlusion 
 | `prismkit.py`   | Cut crystal with baked refraction, black glass, natural and jeweller's cuts   |
 | `stormkit.py`   | Insulators, windings, thick curved plates, horns, fins with rays              |
 | `citadelkit.py` | Black slabs with bronze edges, loopholes of light, storeys of lamps, tanks    |
+| `wreckkit.py`   | Torn plates over open frames, patches, sinew, violet light, rings of machines |
 
 - Scripts work in **game space** (x right, y up, z forward); only `Model.finish` converts.
 - A body is a dark core (`skin`, `core`) under separate plates. Never leave the core out: holes
@@ -369,8 +370,8 @@ light that travels inside it, and next to no metal.
 
 Human things that have been dead for a hundred years: bleached fleet paint, rust at the edges,
 torn plates, dark windows. Only what still has power carries a light. The aliens here wear pieces
-of them. Until these models exist, `src/game/looks.ts` puts others in their place
-(`STAND_INS`, `STAND_IN_SCALES`), and `GraveyardViews` draws small lights on the props.
+of them. `GraveyardViews` draws a halo around the lamps of the smallest props, which are thinner
+than a pixel where the player starts to look for them.
 
 | File              | Size (length x span x height, m) | Zones besides `hull`                                                                                                                                                                                                      |
 | ----------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -406,6 +407,102 @@ of them. Until these models exist, `src/game/looks.ts` puts others in their plac
   with a cyan level gauge. `prop_reactor`: a ribbed ball with a cracked shield, amber inside; it
   burns white when `isBurning`.
 - The Kestrel uses `station_repair`. Its strips go up with `AbandonedStation.power` (0 to 3).
+
+## Chapter 6 as built
+
+Sizes are length x span x height in metres, with cables and aerials. Together 6.5 MiB.
+
+| File              | Size            | Triangles | KB    | Paint          | Script              |
+| ----------------- | --------------- | --------- | ----- | -------------- | ------------------- |
+| `boss_revenant`   | 36 x 32 x 13    | 45,140    | 1,494 | `revenant`     | `boss_revenant.py`  |
+| `revenant_decoy`  | 32 x 31 x 13    | 5,372     | 175   | `revenant`     | `boss_revenant.py`  |
+| `alien_husk`      | 18 x 15 x 5.1   | 13,885    | 501   | `revenant`     | `grave_wrecks.py`   |
+| `prop_scrap_heap` | 35 x 28 x 15    | 15,642    | 555   | `revenant`     | `grave_wrecks.py`   |
+| `alien_scavenger` | 21 x 11 x 5.9   | 13,247    | 425   | `scavenger`    | `grave_wrecks.py`   |
+| `prop_black_box`  | 7.4 x 7.8 x 11  | 5,445     | 173   | `fleetSmall`   | `grave_props.py`    |
+| `prop_clamp`      | 10 x 8.8 x 4.1  | 3,096     | 103   | `fleetSmall`   | `grave_props.py`    |
+| `prop_recorder`   | 3.6 x 6.7 x 7.5 | 2,200     | 81    | `fleetSmall`   | `grave_props.py`    |
+| `prop_fuel_cell`  | 14 x 6.9 x 7    | 6,663     | 219   | `fleetSmall`   | `grave_props.py`    |
+| `prop_reactor`    | 29 x 29 x 43    | 12,581    | 375   | `fleetReactor` | `grave_props.py`    |
+| `prop_jump_gate`  | 14 x 167 x 172  | 24,988    | 891   | `fleetMachine` | `grave_machines.py` |
+| `prop_turbine`    | 14 x 149 x 151  | 24,328    | 846   | `fleetMachine` | `grave_machines.py` |
+| `prop_collector`  | 14 x 48 x 90    | 15,971    | 596   | `fleetMachine` | `grave_machines.py` |
+| `prop_sentry`     | 25 x 18 x 42    | 7,951     | 270   | `fleetMachine` | `grave_machines.py` |
+
+- **How a wreck is made.** `wreckkit.armour` lays plates over a dark core, as everywhere. Where its
+  `pick` gives nothing, frames and stringers stand open; `tear` rips an edge of a plate, `curl` bends
+  it up. `bed` puts the violet light behind open frames.
+- The Revenant is asymmetric on purpose. His right half is his own: white, slim, gold line, number 01,
+  a scythe in front of the wing. The left wing comes from a rescue boat (rust red, 05, a cleaver sawn
+  from a bulkhead), the engine from a freighter, the claw from a salvage tug. Sinew holds them.
+- `alien_husk` and `prop_scrap_heap` are the same fighter (`FIGHTER` in `grave_wrecks.py`). In the
+  heap its pieces are thrown apart at 1.85 times the size, between three plates of a larger ship.
+- Violet strips are the light that wears the dead. Machines have all of their light on the strips and
+  no lamps, so that `setStripGlow(0)` leaves them completely dark.
+- `prop_clamp` is modelled for a `boundingRadius` of 7 and scaled by the game. +Z is what it bites.
+- Give plates between two ribs inner vertices (`da`): occlusion is baked per vertex, and without
+  them the whole plate takes the shade of its corners.
+
+| File              | Attachment points                                                                                          |
+| ----------------- | ---------------------------------------------------------------------------------------------------------- |
+| `boss_revenant`   | `muzzle_l/r`, `muzzle_nose`, `exhaust_tail`, `light_soul`, `smoke_wing_l/r`, `smoke_engine`, `smoke_claw`, |
+|                   | `smoke_hull`                                                                                               |
+| `revenant_decoy`  | `light_lens`                                                                                               |
+| `alien_husk`      | `muzzle_nose`, `exhaust_tail`, `smoke_hull`                                                                |
+| `prop_scrap_heap` | `light_soul`, `smoke_hull`                                                                                 |
+| `alien_scavenger` | `muzzle_nose`, `exhaust_tail`, `hook` (cable to the loot), `smoke_engine`, `smoke_hull`                    |
+| `prop_black_box`  | `eye` (cable), `beacon_lamp`, `smoke_hull`                                                                 |
+| `prop_clamp`      | `smoke_hull`                                                                                               |
+| `prop_recorder`   | `beacon_lamp`, `light_screen`, `smoke_hull`                                                                |
+| `prop_fuel_cell`  | `light_gauge`, `smoke_hull`                                                                                |
+| `prop_reactor`    | `light_core`, `smoke_core`, `smoke_hull`                                                                   |
+| `prop_jump_gate`  | `light_gate`, `beacon_top`, `smoke_hull`                                                                   |
+| `prop_turbine`    | `light_hub`, `smoke_hull`                                                                                  |
+| `prop_collector`  | `light_panel`, `beacon_top`, `smoke_hull`                                                                  |
+| `prop_sentry`     | `muzzle_gun`, `light_eye`, `smoke_hull`                                                                    |
+
+### Parts that code moves in chapter 6
+
+As in the tables below: radians, about the pivot of the part. "Glow" is `setStripGlow` unless it says
+engine. All of it is in `src/view/rigs/graveyard.ts`.
+
+| Model             | Part                            | Movement or light                                                                 | Driven by                             |
+| ----------------- | ------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------- |
+| `boss_revenant`   | `wing_l/r`, `engine`, `claw`    | Tear off when broken; torn spars and the light behind them stay                   | part state                            |
+|                   | `patch_*` of these four         | Scrap and lashings over a part that has been lost before. Hidden at first         | part state, remembered by the view    |
+|                   | `claw`, `patch_claw`            | Reach: pitch 0.34 with jerks while he mends                                       | `mood`                                |
+|                   | `claw_jaw`                      | Lower finger, hangs on `claw` (the code moves it along). Open: pitch 0.7          | `mood`                                |
+|                   | `wing_l/r`                      | Glow of the blades 1, rising to 5 while the corridor stands                       | `mood` is `slash`                     |
+|                   | `canopy`                        | Damage 0.42 from the start: cracked glass                                         | condition of the hull                 |
+|                   | `soul`                          | The pilot of light. The only glow left while he is dead                           | `mood`                                |
+|                   | all                             | Dead: glow 0, rolls, `setCloak` to 0.96 after 3.3 s. Back: cloak 0.9 to 0, glow 5 | `isGone`                              |
+| `revenant_decoy`  | `ghost`                         | His outline in lines of light: grows from the lens, flickers with `setCloak`      | age                                   |
+|                   | `lens`                          | Turns about y                                                                     | time                                  |
+| `alien_husk`      | `nose`, `tail`, `wing_r`,       | Float a few centimetres off their place, more with damage; gather from 9 m away   | age, condition of the hull            |
+|                   | `tip_l`                         | when it gets up                                                                   |                                       |
+|                   | `soul`                          | Light in the breaks                                                               | time                                  |
+| `prop_scrap_heap` | `soul`                          | Ember: glow 0.45. 1.6 when he is on his way, up to 5 while he takes parts         | `Revenant.goal`, `mood`               |
+| `alien_scavenger` | `claw_r`, `claw_l`              | Ready: yaw 0.62 (`claw_l` -0.62)                                                  | a free box within 170 m               |
+| `prop_black_box`  | root                            | +Y looks up the cable                                                             | `carrier`                             |
+| `prop_clamp`      | `jaw_r`, `jaw_l`                | Give way: yaw 0.75, `jaw_l` -0.53                                                 | condition of the hull                 |
+|                   | `tether`                        | Strut of 17 m to the black box. Hide it everywhere else                           | a held `BlackBox` nearby              |
+| `prop_fuel_cell`  | `gauge`                         | Glow 0.75 to 1.45                                                                 | time                                  |
+| `prop_reactor`    | `shell_1` to `shell_5`          | Petals. Open: 0.5 to 0.9 about the axis (z, 0, -x) of the position of their node  | `burnLeft`                            |
+|                   | `core`                          | Embers: glow 0.5, burning 4                                                       | `isBurning`                           |
+|                   | `flare`                         | White fire, engine glow 1.3 to 2.5, grows by a half. Hide it while cold           | `burnLeft`                            |
+| `prop_jump_gate`  | `vane_1` to `vane_8`            | Arms, folded in the file. Open: 1.75 about the axis (-y, x, 0) of their position  | distance, fuel and seconds, as in 6-3 |
+|                   | `arc_1` to `arc_6`              | Light around the inside: one runs round while it waits, all fill up in turn       | the same                              |
+| `prop_turbine`    | `wheel`                         | Roll by `Turbine.angle`; lamps at the tips of its blades: glow 0.1 to 1.25        | `angle`, `spin`                       |
+|                   | `stator`                        | Lamps of the housing: glow 0 to 1.1                                               | `spin`                                |
+| `prop_collector`  | `vane_l1` to `l4`, `r1` to `r4` | Leaves, open in the file. Folded: yaw 1.28 (`r` -1.28), 0.72 next to wreckage     | `openness`                            |
+|                   |                                 | Cells: glow 0 to 0.9, leaf after leaf                                             | `charge`                              |
+|                   | `charge`                        | Column of lamps on the mast: glow 0 to 1.2                                        | `charge`                              |
+| `prop_sentry`     | `barrels`                       | Spin about z: 1.2 rad/s when awake, 24 while firing                               | `isActive`, its shots                 |
+|                   | `lights`                        | Glow 0 or 1, stutters for the first second                                        | `isActive`                            |
+
+- The strips of the Revenant, the husks and the scavenger grow brighter with the distance to the
+  player (`carry`): up to 3.4 times at 480 m, where their lines are thinner than a pixel.
+- `SEVERED` in `EntityViews` takes `kind/part` for a part that only one kind of entity loses.
 
 ## Chapter 7, Tempest Crown
 

@@ -540,6 +540,9 @@ const BODY: readonly ColliderShape[] = [
   capsule('hull', [0, 0, -9], [0, 0, 12], 3.4),
   capsule('wing_l', [-4, 0, -2], [-15, 1.5, -7], 2.2),
   capsule('wing_r', [4, 0, -2], [15, 1.5, -7], 2.2),
+  // The blades in front of the wings: what is seen there can be hit there.
+  capsule('wing_l', [-8.3, 0, 1], [-8.1, 0, 10], 0.9),
+  capsule('wing_r', [8.9, 0.4, 1], [8.2, 0.3, 12], 0.9),
   capsule('engine', [0, 1, -14], [0, 1, -10], 3.4),
   capsule('claw', [0, -4.5, 2], [0, -5, 9], 2.6),
 ];

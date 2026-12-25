@@ -11,20 +11,6 @@ export const PLAYER_PAINT = 'player';
 const STAND_INS: Readonly<Record<string, ModelName>> = {
   escort_drone: 'player_interceptor',
   decoy: 'player_interceptor',
-  boss_revenant: 'alien_ace',
-  revenant_decoy: 'alien_ace',
-  alien_husk: 'player_interceptor',
-  alien_scavenger: 'alien_courier',
-  prop_scrap_heap: 'player_interceptor',
-};
-
-/** Sizes for as long as another model stands in. */
-const STAND_IN_SCALES: Readonly<Record<string, number>> = {
-  boss_revenant: 1.85,
-  revenant_decoy: 1.85,
-  alien_husk: 1.1,
-  alien_scavenger: 1.5,
-  prop_scrap_heap: 1.9,
 };
 
 /** Small enemies are drawn larger than life: they fight at 300 m, where 6 m is a few pixels. */
@@ -43,7 +29,7 @@ export function lookOf(entity: Entity, hull: HullId): EntityLook | null {
   const kind = entity.kind === 'player' ? `player_${hull}` : entity.kind;
   const model = modelFor(kind);
   if (!model) return null;
-  const scale = SCALES[entity.kind] ?? (model === kind ? undefined : STAND_IN_SCALES[kind]);
+  const scale = SCALES[entity.kind];
   if (scale !== undefined) return { model, scale };
   // The only freighter without a side is the Halcyon, long lost in the ice.
   if (entity.kind === 'ship_freighter' && entity.faction === 'neutral') {

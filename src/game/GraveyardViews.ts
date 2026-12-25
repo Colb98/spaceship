@@ -1,9 +1,9 @@
 import { Color3 } from '@babylonjs/core/Maths/math.color';
-import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
 
 import { BlackBox } from '@/gameplay/BlackBox';
-import { AbandonedStation, Collector, SentryGun, Turbine } from '@/gameplay/Derelict';
+import { AbandonedStation } from '@/gameplay/Derelict';
 import { Revenant } from '@/gameplay/enemies/Revenant';
 import type { Entity } from '@/gameplay/Entity';
 import { PulsarBeam } from '@/gameplay/hazards/PulsarBeam';
@@ -17,21 +17,22 @@ import { PulsarBeamView } from '@/world/render/places/PulsarBeamView';
 
 const CYAN = new Color3(0.3, 0.85, 1);
 const AMBER = new Color3(1, 0.55, 0.14);
-const WHITE = new Color3(0.8, 0.92, 1);
 const FIRE = new Color3(1, 0.42, 0.1);
 const RIFT = new Color3(0.5, 0.3, 1);
 
-/** Small things of a mission that carry a light, to be found among a thousand wrecks. */
+/**
+ * Halo around the lamps of small things that have to be found among a thousand wrecks: the lamps
+ * themselves belong to the models, but a kilometre away they are smaller than a pixel.
+ */
 const BEACONS: Readonly<Record<string, { color: Color3; radius: number; pace: number }>> = {
-  prop_recorder: { color: AMBER, radius: 9, pace: 2.4 },
-  prop_fuel_cell: { color: CYAN, radius: 16, pace: 1.6 },
-  prop_black_box: { color: AMBER, radius: 3.5, pace: 4 },
-  prop_scrap_heap: { color: RIFT, radius: 10, pace: 0.8 },
+  prop_recorder: { color: AMBER, radius: 4, pace: 2.4 },
+  prop_fuel_cell: { color: CYAN, radius: 9, pace: 1.6 },
+  prop_scrap_heap: { color: RIFT, radius: 7, pace: 0.8 },
 };
 /** Strips of a station without power, and with one, two and three of its systems running. */
 const STATION_LIGHT = [0, 0.22, 0.6, 1.15] as const;
 
-/** Views of chapter 6: the beam of the neutron star, the tow cable, and lights in the dark. */
+/** Views of chapter 6: the beam of the neutron star, the tow cable, and halos in the dark. */
 export class GraveyardViews {
   /** 0 to 1 while the beam is on the ship in the open. */
   flash = 0;
@@ -67,12 +68,10 @@ export class GraveyardViews {
       }
       if (entity instanceof BlackBox) isTowing = this.showCable(entity, blend);
       else if (entity instanceof ReactorWreck) this.showReactor(entity);
-      else if (entity instanceof Collector) this.showCollector(entity);
-      else if (entity instanceof Turbine) this.showTurbine(entity);
-      else if (entity instanceof SentryGun && entity.isActive) {
-        lights.add('ball', place, 8, CYAN, 0.8);
-      } else if (entity instanceof AbandonedStation) this.lightStation(entity, dt);
-      else if (entity instanceof Revenant) this.showRevenant(entity);
+      else if (entity instanceof AbandonedStation) this.lightStation(entity, dt);
+      else if (entity instanceof Revenant && entity.mood === 'mend') {
+        lights.add('ball', place, 15, RIFT, 0.5);
+      }
     }
     if (!isTowing) this.cable.hide();
     lights.end(world.time);
@@ -103,50 +102,25 @@ export class GraveyardViews {
     this.flash = hazard.isPlayerCovered ? 0 : hazard.glare;
   }
 
+  /** From the eye bolt of the box to the ship that tows it, or to the thief that stole it. */
   private showCable(box: BlackBox, blend: number): boolean {
-    const { player } = this.world;
-    if (!player || !box.isTowedBy(player)) return false;
-    Vector3.LerpToRef(player.previousPosition, player.position, blend, hook);
-    rotateToRef(offset.set(0, -0.6, -4.5), player.rotation, offset);
+    const { carrier } = box;
+    if (!carrier) return false;
+    Vector3.LerpToRef(carrier.previousPosition, carrier.position, blend, hook);
+    const isThief = carrier !== this.world.player;
+    rotateToRef(offset.copyFrom(isThief ? BELLY : TAIL), carrier.rotation, offset);
     hook.addInPlace(offset);
-    const slack = Math.max(0, 15 - Vector3.Distance(hook, place)) * 0.3;
-    this.cable.show(hook, place, slack, this.world.time);
+    const gap = Vector3.Distance(hook, place);
+    Vector3.LerpToRef(place, hook, Math.min(1, EYE_BOLT / Math.max(gap, 0.1)), eye);
+    this.cable.show(hook, eye, Math.max(0, 15 - gap) * 0.3, this.world.time);
     return true;
   }
 
+  /** The fire itself is part of the model; this is the glow of the gas around it. */
   private showReactor(reactor: ReactorWreck): void {
-    if (!reactor.isBurning) {
-      this.lights.add('ball', place, 9, AMBER, 0.25);
-      return;
-    }
+    if (!reactor.isBurning) return;
     const flicker = 0.85 + 0.15 * Math.sin(this.world.time * 31) * Math.sin(this.world.time * 17);
-    this.lights.add('ball', place, 95, FIRE, 0.9 * flicker);
-    this.lights.add('ball', place, 34, WHITE, 0.8 * flicker);
-  }
-
-  private showCollector({ charge, openness }: Collector): void {
-    this.lights.add('ball', place, 12 + 16 * charge, CYAN, 0.15 + 0.35 * openness + 0.7 * charge);
-  }
-
-  /** Lights on the rim of the wheel: the faster it turns, the more of them run around. */
-  private showTurbine(turbine: Turbine): void {
-    const wheel = this.views.views.get(turbine.id)?.model.parts.get('wheel')?.node;
-    if (wheel) {
-      wheel.rotationQuaternion ??= new Quaternion();
-      Quaternion.RotationAxisToRef(Vector3.Forward(), turbine.angle, wheel.rotationQuaternion);
-    }
-    for (let i = 0; i < 6; i++) {
-      const angle = turbine.angle + (i / 6) * 2 * Math.PI;
-      offset.set(Math.cos(angle), Math.sin(angle), 0).scaleInPlace(turbine.radius * 0.82);
-      rotateToRef(offset, turbine.rotation, offset).addInPlace(place);
-      this.lights.add('ball', offset, 9, CYAN, 0.12 + 0.9 * turbine.spin);
-    }
-  }
-
-  private showRevenant(ace: Revenant): void {
-    if (ace.isGone) return;
-    if (ace.mood === 'mend') this.lights.add('ball', place, 34, RIFT, 1);
-    else if (ace.mood === 'reel') this.lights.add('ball', place, 20, AMBER, 0.7);
+    this.lights.add('ball', place, 80, FIRE, 0.7 * flicker);
   }
 
   private lightStation(station: AbandonedStation, dt: number): void {
@@ -177,6 +151,13 @@ const GRAVEYARD_KINDS: ReadonlySet<string> = new Set([
   'boss_revenant',
 ]);
 
+/** Where the cable leaves a ship, and the belly of a scavenger. */
+const TAIL = new Vector3(0, -0.6, -4.5);
+const BELLY = new Vector3(0, -2.6, -2.4);
+/** Metres from the middle of the black box to its eye bolt. */
+const EYE_BOLT = 4.9;
+
 const place = new Vector3();
 const hook = new Vector3();
+const eye = new Vector3();
 const offset = new Vector3();

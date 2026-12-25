@@ -24,7 +24,10 @@ export interface EntityView {
   readonly model: ModelInstance;
 }
 
-/** Parts that fly off when they break. The engine of a fighter stays: the wing hangs on it. */
+/**
+ * Parts that fly off when they break. The engine of a fighter stays: the wing hangs on it.
+ * `kind/part` is for one kind of entity alone.
+ */
 const SEVERED = new Set([
   ...['wing_l', 'wing_r', 'lens', 'coil', 'sac', 'door', 'hammer', 'ladle'],
   ...['plate_1', 'plate_2', 'plate_3', 'plate_4', 'cargo_1', 'cargo_2', 'cargo_3'],
@@ -34,6 +37,8 @@ const SEVERED = new Set([
   ...['leg_1', 'leg_2', 'leg_3', 'leg_4', 'leg_5', 'leg_6'],
   ...['projector_1', 'projector_2', 'projector_3', 'projector_4', 'hangar'],
   ...['battery_1', 'battery_2', 'battery_3', 'battery_4', 'battery_5', 'battery_6'],
+  // Chapter 6. The Revenant loses his engine as well: it was never his.
+  ...['claw', 'boss_revenant/engine'],
 ]);
 /** Large ships: their engines sit on arms of their own and break off with them. */
 const LOSES_ENGINES = /^(ship_|alien_cruiser)/;
@@ -100,7 +105,8 @@ export class EntityViews {
         if (!view) return;
         const node = NODE_OF_PART[part] ?? part;
         const isEngine = node.startsWith('engine_') && LOSES_ENGINES.test(view.entity.kind);
-        if (!SEVERED.has(node) && !isEngine) return;
+        const isSevered = SEVERED.has(node) || SEVERED.has(`${view.entity.kind}/${node}`);
+        if (!isSevered && !isEngine) return;
         const modelPart = view.model.parts.get(node);
         if (!modelPart) return;
         if (state === PartState.Broken) {

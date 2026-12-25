@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 FLEET = ["alien_drone", "alien_interceptor", "alien_courier", "alien_phantom", "alien_bomber", "alien_minelayer", "alien_lancer", "alien_leech", "alien_stormcaller",
-         "alien_blinker", "alien_ace", "alien_watcher"]  # fmt: skip
+         "alien_blinker", "alien_ace", "alien_watcher", "alien_scavenger", "alien_husk", "boss_revenant"]  # fmt: skip
 # Large machines and crystals, drawn with --large at a smaller scale and seen at 5 km
 LARGE = ["alien_hauler", "alien_burning_glass", "alien_lightning_rod", "boss_prism_warden", "boss_tempest_gale", "boss_tempest_surge", "prism_mirror", "prism_echo", "prism_resonant"]
 # Things of chapter 9 that stand on the ground: python3 art/scripts/silhouettes.py --scale 2.2 machines

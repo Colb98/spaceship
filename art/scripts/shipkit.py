@@ -1082,6 +1082,10 @@ def _finish_mesh(geo, smooth):
     position = _blender(np.array(geo.v))
     cross = np.cross(position[tris[:, 1]] - position[tris[:, 0]], position[tris[:, 2]] - position[tris[:, 0]])
     area = np.linalg.norm(cross, axis=1)
+    # Slivers far from the origin have an area in single precision and none in double: they have
+    # no normal, and the unwrapping would never get past them.
+    solid = area > 1e-12
+    tris, code, tone, isle, own, calm, uvs, cross, area = (x[solid] for x in (tris, code, tone, isle, own, calm, uvs, cross, area))
     face_normal = cross / np.maximum(area[:, None], 1e-15)
     normals = _corner_normals(tris, face_normal, area, isle, smooth)
     game = np.array(geo.v)

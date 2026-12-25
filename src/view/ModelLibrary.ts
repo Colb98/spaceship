@@ -73,6 +73,21 @@ import prismEchoUrl from '@assets/models/prism_echo.glb?url';
 import prismResonantUrl from '@assets/models/prism_resonant.glb?url';
 import prismWallUrl from '@assets/models/prism_wall.glb?url';
 import propProbeUrl from '@assets/models/prop_probe.glb?url';
+// Chapter 6
+import bossRevenantUrl from '@assets/models/boss_revenant.glb?url';
+import revenantDecoyUrl from '@assets/models/revenant_decoy.glb?url';
+import alienHuskUrl from '@assets/models/alien_husk.glb?url';
+import propScrapHeapUrl from '@assets/models/prop_scrap_heap.glb?url';
+import alienScavengerUrl from '@assets/models/alien_scavenger.glb?url';
+import propBlackBoxUrl from '@assets/models/prop_black_box.glb?url';
+import propClampUrl from '@assets/models/prop_clamp.glb?url';
+import propRecorderUrl from '@assets/models/prop_recorder.glb?url';
+import propFuelCellUrl from '@assets/models/prop_fuel_cell.glb?url';
+import propReactorUrl from '@assets/models/prop_reactor.glb?url';
+import propJumpGateUrl from '@assets/models/prop_jump_gate.glb?url';
+import propTurbineUrl from '@assets/models/prop_turbine.glb?url';
+import propCollectorUrl from '@assets/models/prop_collector.glb?url';
+import propSentryUrl from '@assets/models/prop_sentry.glb?url';
 // Chapter 7
 import alienLightningRodUrl from '@assets/models/alien_lightning_rod.glb?url';
 import bossTempestGaleUrl from '@assets/models/boss_tempest_gale.glb?url';
@@ -168,6 +183,21 @@ const MODELS = {
   prism_resonant: { url: prismResonantUrl, paint: 'prismResonant' },
   prism_wall: { url: prismWallUrl, paint: 'prismWall' },
   prop_probe: { url: propProbeUrl, paint: 'probe' },
+  // Chapter 6, Iron Graveyard
+  boss_revenant: { url: bossRevenantUrl, paint: 'revenant' },
+  revenant_decoy: { url: revenantDecoyUrl, paint: 'revenant' },
+  alien_husk: { url: alienHuskUrl, paint: 'revenant' },
+  prop_scrap_heap: { url: propScrapHeapUrl, paint: 'revenant' },
+  alien_scavenger: { url: alienScavengerUrl, paint: 'scavenger' },
+  prop_black_box: { url: propBlackBoxUrl, paint: 'fleetSmall' },
+  prop_clamp: { url: propClampUrl, paint: 'fleetSmall' },
+  prop_recorder: { url: propRecorderUrl, paint: 'fleetSmall' },
+  prop_fuel_cell: { url: propFuelCellUrl, paint: 'fleetSmall' },
+  prop_reactor: { url: propReactorUrl, paint: 'fleetReactor' },
+  prop_jump_gate: { url: propJumpGateUrl, paint: 'fleetMachine' },
+  prop_turbine: { url: propTurbineUrl, paint: 'fleetMachine' },
+  prop_collector: { url: propCollectorUrl, paint: 'fleetMachine' },
+  prop_sentry: { url: propSentryUrl, paint: 'fleetMachine' },
   // Chapter 7, Tempest Crown
   alien_lightning_rod: { url: alienLightningRodUrl, paint: 'stormRod' },
   boss_tempest_gale: { url: bossTempestGaleUrl, paint: 'tempestGale' },
