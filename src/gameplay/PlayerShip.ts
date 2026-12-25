@@ -64,11 +64,16 @@ export const BASE_LOADOUT: Readonly<PlayerLoadout> = {
   aimAssist: 0.022,
 };
 
+const WING_HALF = new Vector3(2.3, 0.45, 2.1);
+
 /** Volumes that receive shots, in metres. They follow the 14 m by 13 m hull. */
 const SHAPES: readonly ColliderShape[] = [
   capsule('hull', 0, 0, -4.5, 0, 0, 3.6, 1.5),
   capsule('wingL', -2, -0.1, -1.2, -6.2, -0.3, -2.4, 0.7),
   capsule('wingR', 2, -0.1, -1.2, 6.2, -0.3, -2.4, 0.7),
+  // Wing plates: the capsules above only cover the spars.
+  { kind: 'box', part: 'wingL', center: new Vector3(-4.1, -0.2, -1.8), half: WING_HALF },
+  { kind: 'box', part: 'wingR', center: new Vector3(4.1, -0.2, -1.8), half: WING_HALF },
   capsule('engineL', -2.1, 0.1, -6, -2.1, 0.1, -2.6, 1),
   capsule('engineR', 2.1, 0.1, -6, 2.1, 0.1, -2.6, 1),
   { kind: 'sphere', part: 'canopy', center: new Vector3(0, 0.95, 2.4), radius: 1.05 },
