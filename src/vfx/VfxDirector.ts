@@ -796,14 +796,14 @@ export class VfxDirector {
       spec.to = 0.95;
       spec.drift.setAll(0);
       spec.drag = 2;
-      spec.life = rng.range(0.8, 1.25);
-      spec.startSize = 1.6;
-      spec.endSize = rng.range(2.2, 3.2);
+      spec.life = rng.range(0.45, 0.85);
+      spec.startSize = 1.1;
+      spec.endSize = rng.range(1.5, 2.3);
       spec.angle = rng.range(0, Math.PI * 2);
       spec.spin = rng.range(-0.8, 0.8);
       spec.isMirrored = rng.next() < 0.5;
       spec.tint.set(0.2, 0.2, 0.22);
-      spec.opacity = 0.3;
+      spec.opacity = 0.24;
       spec.heat = 0;
       spec.power = 0;
       spec.erosion = 1;
