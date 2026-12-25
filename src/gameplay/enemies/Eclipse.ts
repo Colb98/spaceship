@@ -49,7 +49,10 @@ const BODY: readonly ColliderShape[] = [
   box('hull', [0, 0, 70], [150, 62, 12]),
   box('hull', [0, 0, 70], [62, 150, 12]),
   box('hull', [0, 0, 70], [112, 112, 12]),
-  box('hull', [0, 0, -196], [78, 78, 34]),
+  // The keep behind the heart is round as well, 101 across from its axis.
+  box('hull', [0, 0, -196], [97, 42, 34]),
+  box('hull', [0, 0, -196], [42, 97, 34]),
+  box('hull', [0, 0, -196], [74, 74, 34]),
   capsule('hull', [0, 0, -230], [0, 0, -430], 36),
   capsule('hull', [-74, 0, -420], [-74, 0, -330], 18),
   capsule('hull', [74, 0, -420], [74, 0, -330], 18),
