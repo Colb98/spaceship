@@ -39,13 +39,10 @@ function has(shot, index) {
   return ranges?.some(([from, to]) => index >= from && index <= to) ?? false;
 }
 
-/** The picture behind a frame. Beyond the end of a clip the last existing one stands still. */
-async function fetchPicture(frame) {
-  const shot = state.compositor.cues.footageAt(frame);
-  if (!shot) return undefined;
-  const name = shot.clip.shot;
-  let { index } = shot;
-  if (shot.beyond) while (index > shot.clip.from && !has(name, index)) index--;
+/** A picture of a shot. Beyond the end of a clip the last existing one stands still. */
+async function fetchPicture({ clip, index, beyond }) {
+  const name = clip.shot;
+  if (beyond) while (index > clip.from && !has(name, index)) index--;
   if (!has(name, index)) return slate(name, index);
   const response = await fetch(`/footage/${name}/${index}`);
   if (!response.ok) {
@@ -58,6 +55,37 @@ async function fetchPicture(frame) {
   });
 }
 
+/** All footage of a frame, ready to be drawn. */
+const fetchLayers = (frame) =>
+  Promise.all(
+    state.compositor.cues
+      .layersAt(frame)
+      .map(async (layer) => ({ ...layer, picture: await fetchPicture(layer) })),
+  );
+
+/**
+ * When the GPU is busy Chrome may drop the graphics contexts of a page. Everything drawn after
+ * that is black, without an error, so ask before a picture is handed over. Canvas 2D may have
+ * restored itself by then, empty: the event is remembered.
+ */
+function watch(canvas) {
+  for (const name of ['webglcontextlost', 'contextlost'])
+    canvas.addEventListener(name, () => {
+      state.isLost = true;
+    });
+}
+
+function checkContexts(...more) {
+  const contexts = [state.compositor.gl, ...state.compositor.contexts2d(), ...more];
+  if (state.isLost || contexts.some((context) => context.isContextLost?.()))
+    throw new Error('CONTEXT_LOST');
+}
+
+const drawFrame = (frame, layers) => {
+  state.compositor.render(frame, layers);
+  for (const { picture } of layers) picture.close?.();
+};
+
 const toBlob = (canvas, type, quality) =>
   new Promise((resolve, reject) => {
     canvas.toBlob(
@@ -68,12 +96,19 @@ const toBlob = (canvas, type, quality) =>
   });
 
 window.finish = {
-  async open({ timeline, width, height, clean, footage }) {
+  async open({ timeline, width, height, clean, footage, callouts }) {
     await loadFont();
     state.footage = footage;
     state.canvas = document.createElement('canvas');
     document.body.append(state.canvas);
-    state.compositor = new Compositor(state.canvas, timeline, { width, height, clean });
+    state.compositor = new Compositor(state.canvas, timeline, {
+      width,
+      height,
+      clean,
+      callouts,
+    });
+    watch(state.canvas);
+    for (const { canvas } of state.compositor.contexts2d()) watch(canvas);
     return state.compositor.cues.length;
   },
 
@@ -82,16 +117,16 @@ window.finish = {
     const pictures = new Map();
     const ahead = (index) => {
       for (let i = index; i < Math.min(frames.length, index + 3); i++)
-        if (!pictures.has(frames[i])) pictures.set(frames[i], fetchPicture(frames[i]));
+        if (!pictures.has(frames[i])) pictures.set(frames[i], fetchLayers(frames[i]));
     };
     const sent = [];
     for (const [index, frame] of frames.entries()) {
       ahead(index);
-      const picture = await pictures.get(frame);
+      const layers = await pictures.get(frame);
       pictures.delete(frame);
-      state.compositor.render(frame, picture);
-      picture?.close?.();
+      drawFrame(frame, layers);
       const blob = await toBlob(state.canvas, type, quality);
+      checkContexts();
       sent.push(
         fetch(`/frame/${frame}`, { method: 'POST', body: blob }).then((response) => {
           if (!response.ok) throw new Error(`Frame ${frame} was not saved`);
@@ -114,14 +149,13 @@ window.finish = {
     canvas.width = columns * (cell + 8) + 8;
     canvas.height = Math.ceil(frames.length / columns) * row + 8;
     const c = canvas.getContext('2d');
+    watch(canvas);
     c.imageSmoothingQuality = 'high';
     c.fillStyle = '#15191c';
     c.fillRect(0, 0, canvas.width, canvas.height);
     c.font = '500 17px Saira';
     for (const [index, frame] of frames.entries()) {
-      const picture = await fetchPicture(frame);
-      state.compositor.render(frame, picture);
-      picture?.close?.();
+      drawFrame(frame, await fetchLayers(frame));
       const x = 8 + (index % columns) * (cell + 8);
       const y = 8 + Math.floor(index / columns) * row;
       c.drawImage(state.canvas, x, y, cell, tall);
@@ -132,6 +166,7 @@ window.finish = {
       c.fillText(cues.label(frame), x + 2, y + tall + 18);
     }
     const blob = await toBlob(canvas, 'image/jpeg', 0.92);
+    checkContexts(c);
     await fetch(`/sheet/${number}`, { method: 'POST', body: blob });
   },
 };

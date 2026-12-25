@@ -13,13 +13,21 @@
 //     --size 1920x1080, --step 2, --workers 3        size, every n-th frame, pages in parallel
 //     --range a-b, --beats a-b                       only these frames or beats, then no encoding
 //     --keep             leave frames alone that are already drawn (after an interruption)
-//     --crf 19,20        quality of the 4K and the 1080p file (x264 CRF, lower is better)
+//     --crf 21,22        quality of the 4K and the 1080p file (x264 CRF, lower is better)
+//     --film <name>      name of the finished files (default spaceship_trailer_v2)
 //     --no-encode, --encode-only                     frames only, or only the encoder
 //     --clean            footage through the pipeline without grade and grain (colour checks)
 //     --every 0.25       beats between the pictures of --sheet
 // Output: .trailer/frames/<draft|final>/, .trailer/out/, .trailer/sheets/, .trailer/stills/
 import { execFile, execFileSync } from 'node:child_process';
-import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import {
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+} from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
@@ -35,6 +43,10 @@ const FONT = 'node_modules/@fontsource-variable/saira/files/saira-latin-wdth-nor
 const BLENDER = process.env.BLENDER ?? '/Applications/Blender.app/Contents/MacOS/Blender';
 /** Frames given to a page at a time: long enough to read footage ahead. */
 const BATCH = 24;
+/** How often a batch is drawn again after the GPU has failed. */
+const RETRIES = 5;
+/** Batches after which a page is renewed: Chrome keeps the data of old pictures for too long. */
+const PAGE_LIFE = 8;
 
 const args = process.argv.slice(2);
 const has = (name) => args.includes(`--${name}`);
@@ -52,8 +64,10 @@ const timeline = JSON.parse(
   readFileSync(resolve(option('timeline', join(HERE, 'timeline.json'))), 'utf8'),
 );
 const cues = new Cues(timeline);
+/** Name of the finished files. */
+const film = option('film', 'spaceship_trailer_v2');
 /** Quality of the two files, lower is better: sparks and grain at 60 fps need a lot of data. */
-const [crf4k, crf1080] = option('crf', '19,20').split(',').map(Number);
+const [crf4k, crf1080] = option('crf', '21,22').split(',').map(Number);
 
 const pad = (number) => String(number).padStart(5, '0');
 const minutes = (start) => `${((performance.now() - start) / 1000).toFixed(1)} s`;
@@ -91,6 +105,16 @@ function checkFootage(footage) {
     missing.push(`${clip.shot} (needs ${first}-${last}, has ${have.slice(0, 40)})`);
   }
   if (missing.length > 0) console.log(`footage missing: ${missing.join(', ')}`);
+}
+
+/** Labels that a shot brings along, see finish/callouts.mjs. */
+function readCallouts() {
+  const found = {};
+  for (const { shot } of cues.clips) {
+    const file = join(footageDir, shot, 'callouts.json');
+    if (existsSync(file)) found[shot] = JSON.parse(readFileSync(file, 'utf8'));
+  }
+  return found;
 }
 
 /** Serves the page, the font and the footage, and takes the finished pictures. */
@@ -138,29 +162,54 @@ async function openPages(server, count, footage) {
       '--disable-renderer-backgrounding',
     ],
   });
-  const pages = await Promise.all(
-    Array.from({ length: count }, async () => {
-      const page = await browser.newPage();
-      page.on('console', (message) => {
-        // Footage that vanished since the start is counted by the page itself.
-        if (message.text().startsWith('Failed to load resource')) return;
-        if (['error', 'warning'].includes(message.type()))
-          console.log(`[${message.type()}] ${message.text()}`);
-      });
-      page.on('pageerror', (error) => console.log(`[pageerror] ${error.stack ?? error.message}`));
-      await page.goto(`http://127.0.0.1:${server.address().port}/page.html`);
-      await page.waitForFunction(() => window.finish !== undefined);
-      await page.evaluate((options) => window.finish.open(options), {
-        timeline,
-        width,
-        height,
-        clean: has('clean'),
-        footage,
-      });
-      return page;
-    }),
-  );
-  return { browser, pages };
+  const openPage = async () => {
+    const page = await browser.newPage();
+    page.on('console', (message) => {
+      // Footage that vanished since the start is counted by the page itself.
+      if (message.text().startsWith('Failed to load resource')) return;
+      if (['error', 'warning'].includes(message.type()))
+        console.log(`[${message.type()}] ${message.text()}`);
+    });
+    page.on('pageerror', (error) => console.log(`[pageerror] ${error.stack ?? error.message}`));
+    await page.goto(`http://127.0.0.1:${server.address().port}/page.html`);
+    await page.waitForFunction(() => window.finish !== undefined);
+    await page.evaluate((options) => window.finish.open(options), {
+      timeline,
+      width,
+      height,
+      clean: has('clean'),
+      footage,
+      callouts: readCallouts(),
+    });
+    return page;
+  };
+  /** Runs work in a page; starts over in a new one when Chrome lost its graphics contexts. */
+  const createWorker = async () => {
+    let page = await openPage();
+    let used = 0;
+    const renew = async () => {
+      await page.close().catch(() => undefined);
+      page = await openPage();
+      used = 0;
+    };
+    return async (work, data) => {
+      if (used++ >= PAGE_LIFE) await renew();
+      for (let attempt = 1; ; attempt++) {
+        try {
+          return await page.evaluate(work, data);
+        } catch (error) {
+          if (!/CONTEXT_LOST|Failed to fetch|crashed|closed/i.test(error.message)) throw error;
+          if (attempt === RETRIES) throw error;
+          const reason = error.message.split('\n')[0].slice(0, 80);
+          console.log(`drawing a batch again (attempt ${attempt + 1}): ${reason}`);
+          await new Promise((done) => setTimeout(done, 2000 * attempt));
+          await renew();
+        }
+      }
+    };
+  };
+  const run = await Promise.all(Array.from({ length: count }, createWorker));
+  return { browser, run };
 }
 
 /** Frames asked for on the command line; all of them without --only, --range or --beats. */
@@ -195,16 +244,16 @@ async function draw(frames, folder, format) {
     if (done % 200 === 0) console.log(`${done} of ${frames.length} frames, ${minutes(start)}`);
   });
   const count = Math.min(workers, Math.ceil(frames.length / 4));
-  const { browser, pages } = await openPages(server, count, footage);
+  const { browser, run } = await openPages(server, count, footage);
   try {
     let next = 0;
     const lost = new Set();
     await Promise.all(
-      pages.map(async (page) => {
+      run.map(async (evaluate) => {
         while (next < frames.length) {
           const batch = frames.slice(next, next + BATCH);
           next += BATCH;
-          const gone = await page.evaluate(
+          const gone = await evaluate(
             ([list, as]) => window.finish.render(list, as),
             [batch, format],
           );
@@ -240,9 +289,9 @@ async function drawSheets() {
   });
   const layout = { columns: Number(option('columns', 4)), cell: Number(option('cell', 480)) };
   const perSheet = layout.columns * Number(option('rows', 6));
-  const { browser, pages } = await openPages(server, 1, footage);
+  const { browser, run } = await openPages(server, 1, footage);
   for (let i = 0; i * perSheet < frames.length; i++)
-    await pages[0].evaluate(
+    await run[0](
       ([number, list, options]) => window.finish.sheet(number, list, options),
       [i, frames.slice(i * perSheet, (i + 1) * perSheet), layout],
     );
@@ -250,18 +299,34 @@ async function drawSheets() {
   server.close();
 }
 
-/** Encodes the frames with Blender; `outputs` are `{file, scale, crf, codec}`. */
+/** Frames that show footage but whose file is far too small to hold a picture. */
+function findEmptyFrames(folder) {
+  const least = (width * height) / 90;
+  const empty = [];
+  for (let frame = 0; frame < cues.length; frame += step) {
+    const light = Math.max(0, ...cues.layersAt(frame).map((layer) => layer.light));
+    const file = join(folder, `${pad(frame)}.jpg`);
+    // The logo fades by itself at the very end.
+    if (frame > cues.length - cues.fps / 2) break;
+    if (light > 0.3 && existsSync(file) && statSync(file).size < least) empty.push(frame);
+  }
+  return empty;
+}
+
+/** Encodes the frames with Blender; `outputs` are `{file, scale, crf | megabytes}`. */
 async function encode(folder, outputs) {
   const start = performance.now();
   for (let frame = 0; frame < cues.length; frame += step)
     if (!existsSync(join(folder, `${pad(frame)}.jpg`)))
       throw new Error(`Frame ${frame} is missing in ${folder}: draw it first`);
+  const empty = findEmptyFrames(folder);
+  if (empty.length > 0) console.log(`CHECK these frames, they look empty: ${empty.join(', ')}`);
   const out = join(WORK, 'out');
   mkdirSync(out, { recursive: true });
   const sound = existsSync(audio) ? audio : '';
   if (!sound) console.log(`no sound: ${audio} does not exist`);
   await Promise.all(
-    outputs.map(async ({ file, ...settings }) => {
+    outputs.map(async ({ file, megabytes, ...settings }) => {
       const path = join(out, file);
       const job = {
         folder,
@@ -272,6 +337,8 @@ async function encode(folder, outputs) {
         height,
         audio: sound,
         output: path,
+        // What the sound needs of it is taken off.
+        kilobits: megabytes && Math.round((megabytes * 8000 * cues.fps) / cues.length - 320),
         ...settings,
       };
       await new Promise((done, fail) => {
@@ -339,8 +406,10 @@ else {
       draft
         ? [{ file: 'draft.mp4', scale: 1, crf: 20 }]
         : [
-            { file: 'spaceship_trailer_4k.mp4', scale: 1, crf: crf4k },
-            { file: 'spaceship_trailer_1080p.mp4', scale: 1080 / height, crf: crf1080 },
+            { file: `${film}_4k.mp4`, scale: 1, crf: crf4k },
+            { file: `${film}_1080p.mp4`, scale: 1080 / height, crf: crf1080 },
+            // For chats: a fixed bit rate gives about the same size for every version.
+            { file: `${film}_1080p_small.mp4`, scale: 1080 / height, megabytes: 45 },
           ],
     );
 }

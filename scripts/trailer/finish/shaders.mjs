@@ -115,6 +115,33 @@ void main() {
   result = vec4(mix(blown, glow, turn) * (1.0 - smoothstep(0.82, 1.0, uProgress)), 1.0);
 }`;
 
+/** White-out that opens again: exposure comes down slowly, what is brightest stays white longest. */
+export const OPEN = /* glsl */ `${COMMON}
+in vec2 vUv;
+out vec4 result;
+uniform sampler2D uScene, uWide;
+uniform float uAspect, uFrames, uOpening;
+uniform vec2 uCentre;
+void main() {
+  vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
+  vec3 scene = texture(uScene, vUv).rgb;
+  vec3 wide = texture(uWide, vUv).rgb;
+  float away = length(p - uCentre);
+  float front = 0.14 + 0.24 * uFrames + 0.045 * uFrames * uFrames;
+  float all = smoothstep(1.0, 5.0, uFrames);
+  float over = max(exp(-pow(away / front, 1.7)) * smoothstep(-1.5, 1.5, uFrames), all);
+  vec3 blown = scene * (1.0 + 5.0 * smoothstep(0.0, 3.0, uFrames) + 26.0 * over) + wide * (2.0 * all + 16.0 * over)
+    + 9.0 * over * over + 0.25 * exp(-max(away - front, 0.0) * 4.0);
+  float left = 1.0 - uOpening;
+  // Quickly at first, so that shapes appear early; the last of the glare takes its time.
+  float exposure = exp2(6.6 * pow(left, 4.0));
+  float middle = exp(-away * away * 1.4);
+  vec3 tint = mix(vec3(1.0), vec3(1.0, 0.93, 0.82), smoothstep(0.0, 0.5, left) * smoothstep(1.0, 0.6, left));
+  vec3 veil = vec3(1.0, 0.97, 0.92) * (9.0 * pow(left, 14.0) + 0.42 * pow(left, 4.5) * (0.35 + 0.65 * middle));
+  vec3 light = scene * exposure * tint + wide * (exposure - 1.0) * 0.22 + veil;
+  result = vec4(mix(blown, light, smoothstep(4.0, 7.0, uFrames)), 1.0);
+}`;
+
 /** Darkens the picture softly behind titles. */
 export const SHADE = /* glsl */ `${COMMON}
 in vec2 vUv;
@@ -483,20 +510,22 @@ in vec2 vUv;
 out vec4 result;
 uniform sampler2D uScene;
 uniform float uAspect, uSmear, uSplit;
+uniform vec2 uKick;
 void main() {
   vec2 p = vUv - 0.5;
   float edge = dot(p * vec2(uAspect, 1.0), p * vec2(uAspect, 1.0));
   float split = uSplit * (0.35 + 1.9 * edge);
-  int count = uSmear > 0.0008 ? 24 : 1;
+  int count = uSmear + length(uKick) > 0.0008 ? 24 : 1;
   float start = count > 1 ? hash(uvec3(gl_FragCoord.xy, 3u)) : 0.5;
   vec3 sum = vec3(0.0);
   for (int i = 0; i < count; i++) {
     float t = (float(i) + start) / float(count);
     float zoom = 1.0 - uSmear * t;
+    vec2 centre = 0.5 + uKick * (t - 0.5);
     sum += vec3(
-      texture(uScene, p * zoom * (1.0 - split) + 0.5).r,
-      texture(uScene, p * zoom + 0.5).g,
-      texture(uScene, p * zoom * (1.0 + split) + 0.5).b);
+      texture(uScene, p * zoom * (1.0 - split) + centre).r,
+      texture(uScene, p * zoom + centre).g,
+      texture(uScene, p * zoom * (1.0 + split) + centre).b);
   }
   result = vec4(sum / float(count), 1.0);
 }`;
@@ -618,10 +647,24 @@ void main() {
   vec3 speck = vec3(grain(pixel, seed)) * 0.75 + 0.25 * vec3(
     grain(pixel + 11.0, seed + 4), grain(pixel + 23.0, seed + 4), grain(pixel + 37.0, seed + 4));
   float amount = uGrain * (0.16 + 1.14 * smoothstep(0.0, 0.2, l)) * (1.0 - 0.72 * smoothstep(0.45, 1.0, l));
-  color += speck * amount;
-  color += (hash(ivec2(pixel), seed + 6) + hash(ivec2(pixel), seed + 7) - 1.0) / 255.0 * step(0.0001, uGrain);
+  // Black film has no grain: silence has to be still.
+  float lit = smoothstep(0.0, 0.012, l);
+  color += speck * amount * lit;
+  color += (hash(ivec2(pixel), seed + 6) + hash(ivec2(pixel), seed + 7) - 1.0) / 255.0 * step(0.0001, uGrain) * lit;
 
   float edge = min(vUv.y, 1.0 - vUv.y) * uSize.y - uBar * uSize.y;
   color *= clamp(edge + 0.5, 0.0, 1.0);
   result = vec4(clamp(color, 0.0, 1.0), 1.0);
+}`;
+
+/** A layer drawn with canvas 2D: flat signs that shine a little. */
+export const OVERLAY = /* glsl */ `${COMMON}
+in vec2 vUv;
+out vec4 result;
+uniform sampler2D uLayer;
+uniform float uGain, uLight;
+void main() {
+  vec4 ink = texture(uLayer, vec2(vUv.x, 1.0 - vUv.y));
+  vec3 color = toLinear(ink.rgb / max(ink.a, 1e-4));
+  result = vec4(color * ink.a * uGain, ink.a) * uLight;
 }`;

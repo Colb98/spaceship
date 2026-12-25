@@ -1,6 +1,17 @@
 // Draws a finished film frame. The picture depends on the frame number and the footage only.
 //   footage (camera reaction, whip) -> white-out -> shade, light, titles -> lens -> glow -> final
-import { Cues, hash, mix, outCubic, outExpo, smooth, titleTimes } from './cues.mjs';
+import { Callouts } from './callouts.mjs';
+import {
+  Cues,
+  hash,
+  isSlowName,
+  mix,
+  outCubic,
+  outExpo,
+  smooth,
+  smoother,
+  titleTimes,
+} from './cues.mjs';
 import { Program, createContext, createTarget, createTexture, drawTo } from './gl.mjs';
 import { LOGO_BLADE, LOGO_HEIGHT, LOGO_PAD, LOGO_WIDTH, createLogo } from './logo.mjs';
 import * as shaders from './shaders.mjs';
@@ -14,12 +25,16 @@ const SUN = [1, 0.93, 0.82];
 const GLOW_LEVELS = 7;
 /** Seconds between the first part of a punch line and its last words. */
 const LANDING_DELAY = 0.34;
-/** Distance of the rows of a stacked line, in cap heights. */
-const LINE_STEP = 2.15;
+/** The same where a whole row lands: a breath, then the message. */
+const ROW_DELAY = 0.7;
+/** Space between the rows of a stacked line, in cap heights. */
+const LINE_GAP = 1.15;
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 
 const STYLES = {
-  line: { weight: 430, stretch: 112.5 },
+  line: { weight: 430, stretch: 112.5, stroke: 0.07 },
+  strong: { weight: 580, stretch: 112.5, stroke: 0.1 },
+  note: { weight: 420, stretch: 100, stroke: 0.06 },
   number: { weight: 900, stretch: 100 },
   word: { weight: 700, stretch: 125 },
   name: { weight: 800, stretch: 125 },
@@ -29,7 +44,7 @@ const STYLES = {
 };
 
 export class Compositor {
-  constructor(canvas, timeline, { width, height, clean = false }) {
+  constructor(canvas, timeline, { width, height, clean = false, callouts = {} }) {
     canvas.width = width;
     canvas.height = height;
     this.width = width;
@@ -43,6 +58,8 @@ export class Compositor {
       Object.entries({
         footage: shaders.FOOTAGE,
         burn: shaders.BURN,
+        open: shaders.OPEN,
+        overlay: shaders.OVERLAY,
         shade: shaders.SHADE,
         rays: shaders.RAYS,
         flare: shaders.FLARE,
@@ -67,9 +84,18 @@ export class Compositor {
     this.blur = levels();
     this.tight = createTarget(gl, width / 2, height / 2);
     this.streaks = [0, 1].map(() => createTarget(gl, width / 4, height / 4));
-    this.footage = createTexture(gl, { wrap: gl.MIRRORED_REPEAT });
+    this.footage = [0, 1].map(() => createTexture(gl, { wrap: gl.MIRRORED_REPEAT }));
+    this.layer = createTexture(gl);
+    this.callouts = new Map(
+      Object.entries(callouts).map(([shot, data]) => [shot, new Callouts(data, width, height)]),
+    );
     this.sheets = new Map();
     this.titles = this.cues.titles.map((title) => this.prepare(title));
+  }
+
+  /** The canvases beside the WebGL one that a frame depends on. */
+  contexts2d() {
+    return [...this.callouts.values()].map(({ context }) => context);
   }
 
   // --- Titles -------------------------------------------------------------------------------
@@ -94,22 +120,12 @@ export class Compositor {
   }
 
   /**
-   * The rows of a line title (`\n` in the text starts a new one), all in one size. Wide spacing is
-   * given up before letters get smaller. The last `land` words come later, see fineText.
+   * The rows of a line title (`\n` in the text starts a new one). Wide spacing is given up before
+   * letters get smaller. The last `land` words come later, see fineText; where that is a whole
+   * row, the row is the message: it is larger, and what stands before it is softer.
    */
   stack(title) {
-    const room = this.aspect * (title.width ?? 0.7);
-    const wide = title.tracking ?? 0.66;
-    const goal = title.size ?? 0.0525;
-    const row = (text, tracking) => this.fit(text, 'line', goal, tracking, Infinity, { pad: 0.6 });
     const texts = title.text.split('\n');
-    const needs = texts.map((text) => {
-      const { width, slots } = row(text, 0).place;
-      return { bare: width, gaps: slots - 1 };
-    });
-    const fitting = needs.map(({ bare, gaps }) => (room / goal - bare) / gaps);
-    const tracking = Math.max(Math.min(0.36, wide), Math.min(wide, ...fitting));
-    const size = Math.min(goal, ...needs.map(({ bare, gaps }) => room / (bare + gaps * tracking)));
     let open = title.land ?? 0;
     const lands = texts.toReversed().map((text) => {
       const count = Math.min(open, text.split(' ').length);
@@ -117,10 +133,56 @@ export class Compositor {
       return count;
     });
     lands.reverse();
-    return {
-      size,
-      rows: texts.map((text, index) => ({ ...row(text, tracking), size, land: lands[index] })),
-    };
+    const isMessage = texts.length > 1 && lands[0] === 0 && lands[1] === texts[1].split(' ').length;
+    const looks = texts.map((_, index) => {
+      if (!isMessage) return { style: 'line', goal: title.size ?? 0.0525, width: 0.7 };
+      if (lands[index] === 0) return { style: 'line', goal: 0.037, width: 0.6 };
+      return { style: 'strong', goal: title.size ?? 0.086, width: 0.72 };
+    });
+    const wide = title.tracking ?? (isMessage ? 0.4 : 0.66);
+    const least = Math.min(isMessage ? 0.2 : 0.36, wide);
+    const row = (text, look, tracking) =>
+      this.fit(text.replace(/\*$/, ''), look.style, look.goal, tracking, Infinity, { pad: 0.6 });
+    const needs = texts.map((text, index) => {
+      const { width, slots } = row(text, looks[index], 0).place;
+      const room = this.aspect * (title.width ?? looks[index].width);
+      return { bare: width, gaps: slots - 1, room };
+    });
+    const trackings = needs.map(({ bare, gaps, room }, index) =>
+      Math.max(least, Math.min(wide, (room / looks[index].goal - bare) / gaps)),
+    );
+    const shrink = needs.map(({ bare, gaps, room }, index) => {
+      const width = bare + gaps * trackings[index];
+      return Math.min(1, room / width / looks[index].goal);
+    });
+    // Rows that are equal stay equal.
+    if (!isMessage) {
+      trackings.fill(Math.min(...trackings));
+      shrink.fill(Math.min(...shrink));
+    }
+    const rows = texts.map((text, index) => ({
+      ...row(text, looks[index], trackings[index]),
+      size: looks[index].goal * shrink[index],
+      stroke: STYLES[looks[index].style].stroke,
+      land: lands[index],
+      delay: title.landDelay ?? (isMessage ? ROW_DELAY : LANDING_DELAY),
+      gain: isMessage ? (lands[index] ? 1.22 : 0.62) : lands[index] || !title.land ? 1 : 0.7,
+      star: text.endsWith('*')
+        ? this.fit('*', looks[index].style, looks[index].goal, 0, Infinity, { pad: 0.6 })
+        : undefined,
+    }));
+    // Heights of the rows' middles, around the middle of the whole.
+    let y = 0;
+    for (const [index, item] of rows.entries()) {
+      const before = rows[index - 1];
+      if (before) y -= ((before.size + item.size) / 2) * (1 + LINE_GAP);
+      item.y = y;
+    }
+    for (const item of rows) item.y -= y / 2;
+    const note = title.note
+      ? { ...this.fit(title.note, 'note', 0.0155, 0.13, this.aspect * 0.8, { pad: 0.6 }) }
+      : undefined;
+    return { rows, note, size: Math.max(...rows.map((item) => item.size)) };
   }
 
   prepare(title) {
@@ -147,13 +209,15 @@ export class Compositor {
       const grand = title.grand ?? Number(title.number) === Number(total);
       const before = this.cues.titles[title.index - 1];
       const chained = before?.kind === 'name' && Math.abs(before.end - title.start) <= 1;
+      const slow = isSlowName(title, (title.end - title.start) / this.cues.fps);
       return {
         grand,
+        slow,
         from: chained ? before.number : undefined,
         name: this.fit(
           text,
           'name',
-          title.size ?? (grand ? 0.088 : 0.058),
+          title.size ?? (slow ? 0.118 : grand ? 0.088 : 0.058),
           0.13,
           this.aspect * 0.6,
         ),
@@ -212,16 +276,23 @@ export class Compositor {
     );
   }
 
-  drawLine({ title, time, length }, { rows, size }) {
+  drawLine({ title, time, length }, { rows, note }) {
     const { enter, leave } = titleTimes(title, length);
-    for (const [index, row] of rows.entries()) {
-      const y = (title.y ?? 0) + ((rows.length - 1) / 2 - index) * size * LINE_STEP;
-      this.fineText(row, y, time, length, enter, leave, {
+    for (const row of rows)
+      this.fineText(row, (title.y ?? 0) + row.y, time, length, enter, leave, {
         centre: title.x ?? 0,
         land: row.land,
-        punch: Boolean(title.land),
+        gain: row.gain,
       });
-    }
+    // The footnote follows when the message has been read.
+    const wait = (rows.at(-1).land ? rows.at(-1).delay : 0) + 0.6;
+    if (note && time > wait)
+      this.fineText(note, title.noteY ?? -0.405, time - wait, length - wait, 0.8, leave, {
+        gain: 0.36,
+        sweep: false,
+        ground: 0,
+        still: true,
+      });
   }
 
   /** The refined text of quiet moments; also used for the line under the logo. */
@@ -232,12 +303,14 @@ export class Compositor {
     length,
     enter,
     leave,
-    { gain = 1, centre = 0, sweep = true, ground = 0.58, land = 0, punch = false } = {},
+    { gain = 1, centre = 0, sweep = true, ground = 0.58, land = 0, still = false } = {},
   ) {
     const { place, size } = line;
     const out = clamp((time - (length - leave)) / leave);
     // Letter spacing opens slowly for as long as the line stands, a little faster as it leaves.
-    const loose = 0.055 * outCubic(time / enter) + 0.05 * (time / length) + 0.1 * out * out;
+    const loose = still
+      ? 0
+      : 0.055 * outCubic(time / enter) + 0.05 * (time / length) + 0.1 * out * out;
     const middleSlot = (place.slots - 1) / 2;
     const width = place.width * size;
     const x = centre - width / 2;
@@ -245,7 +318,7 @@ export class Compositor {
     // The last words of a punch line may land a moment later, and brighter, than the rest.
     const words = [0, ...[...line.text].flatMap((char, slot) => (char === ' ' ? slot + 1 : []))];
     const landing = land > 0 ? words.at(-land) : Infinity;
-    const wait = land > 0 ? LANDING_DELAY : 0;
+    const wait = land > 0 ? line.delay : 0;
     const from = land > 0 ? (2 * landing) / place.slots - 1 : -1.1;
     const across = clamp((time - wait - enter * 0.1) / Math.max((length - wait) * 0.62, 0.6));
     const shine = sweep ? centre + (mix(from, 1.24, outCubic(across)) * (width + 0.3)) / 2 : 99;
@@ -258,28 +331,45 @@ export class Compositor {
       {
         uTint: ICE,
         uGain: gain,
-        uStroke: 0.07,
+        uStroke: line.stroke ?? 0.07,
         uGround: ground,
         uShine: shine,
         uShineWidth: Math.max(0.09, width * 0.11),
       },
       (letter) => {
         // The light that passes from left to right brings the letters with it.
-        const late = 0.26 * (letter.slot / place.slots) + 0.12 * hash(letter.slot, 5);
+        const late = still ? 0 : 0.26 * (letter.slot / place.slots) + 0.12 * hash(letter.slot, 5);
         const landed = letter.slot >= landing;
         const own = landed ? time - wait : time;
         const reveal = smooth(clamp((own / enter - late) / 0.62));
-        const gone = clamp((out * 1.35 - 0.35 * hash(letter.slot, 9)) / 1);
+        const gone = still ? out : clamp(out * 1.35 - 0.35 * hash(letter.slot, 9));
+        const isPartLanded = landing > 0 && landing < Infinity;
         return {
           shift: (letter.slot - middleSlot) * loose,
           uniforms: {
             uReveal: reveal,
             uLeave: gone,
-            uGain: gain * (punch ? (landed ? 1.3 : 0.7) : 1),
+            uGain: gain * (isPartLanded ? (landed ? 1.3 : 0.7) : 1),
           },
         };
       },
     );
+    if (line.star) {
+      // A small raised mark that hangs outside the line and does not push it off centre.
+      const small = size * 0.62;
+      const right = centre + width / 2 + middleSlot * loose * size + size * 0.12;
+      const reveal = smooth(clamp(((time - wait) / enter - 0.5) / 0.5));
+      this.letters('line', line.star, right, y + size * 1.06 - small, small, {
+        uTint: ICE,
+        uGain: gain * 0.62,
+        uStroke: 0.07,
+        uGround: 0,
+        uShine: 99,
+        uShineWidth: 1,
+        uReveal: reveal,
+        uLeave: out,
+      });
+    }
   }
 
   drawSlam({ title, frames, time, length }, parts) {
@@ -360,6 +450,10 @@ export class Compositor {
    * eye finds each name at once; a plate that stands alone is written by a scan line.
    */
   drawName({ title, frames, time, length }, parts, frame) {
+    if (parts.slow) {
+      this.drawSlowName({ title, time, length }, parts, frame);
+      return;
+    }
     const { name, digits, total, grand, from } = parts;
     const base = Math.max(0.105, this.cues.barAt(frame) + 0.05);
     const left = -this.aspect / 2 + this.aspect * 0.062;
@@ -432,6 +526,67 @@ export class Compositor {
       name.size,
       { ...shared, uRow: 11, uTint: grand ? [1.12, 0.96, 0.68] : WHITE },
       (letter) => ({ shift: letter.slot * drift }),
+    );
+  }
+
+  /** The last boss: its name gathers out of the dark, wide and heavy, in warm light. */
+  drawSlowName({ title, time, length }, parts, frame) {
+    const { name, digits, total } = parts;
+    const { enter, leave } = titleTimes(title, length);
+    const base = Math.max(0.105, this.cues.barAt(frame) + 0.05);
+    const left = -this.aspect / 2 + this.aspect * 0.062;
+    const bottom = -0.5 + base;
+    const out = clamp((time - (length - leave)) / leave);
+    const arrive = 1 - (1 - clamp(time / (enter * 1.25))) ** 4;
+    const track = 0.62 * (1 - arrive) + 0.035 * (time / length) + 0.12 * out * out;
+    const width = (name.place.width + track * name.place.slots) * name.size;
+    const top = bottom + name.size + 0.036;
+    const shared = {
+      uTint: [1, 0.8, 0.5],
+      uGround: 0.5,
+      uShine: left + mix(-0.25, width + 0.6, smoother((time - enter * 0.55) / 1.25)),
+      uShineWidth: 0.13,
+    };
+    this.rule(left, left + (width + 0.08) * smoother(time / (enter * 1.3)), top, 0.0018, GOLD, 2, {
+      fade: [0, 0.5],
+      alpha: 1 - out,
+      hot: mix(-0.1, 1.2, smoother(time / (enter * 1.6))),
+    });
+    const reveal = (late) => smooth(clamp((time / enter - late) / 0.7));
+    const size = 0.052;
+    const line = top + 0.022;
+    this.letters(
+      'line',
+      { sheet: digits, place: layOut(digits, String(title.number), 0.12) },
+      left,
+      line,
+      size,
+      {
+        ...shared,
+        uGain: 0.95,
+        uStroke: 0.1,
+        uReveal: reveal(0.3),
+        uLeave: out,
+      },
+    );
+    this.letters('line', total, left + 2.15 * size, line, total.size, {
+      ...shared,
+      uGain: 0.6,
+      uStroke: 0.06,
+      uReveal: reveal(0.42),
+      uLeave: out,
+    });
+    this.letters(
+      'line',
+      name,
+      left,
+      bottom,
+      name.size,
+      { ...shared, uGain: 1.15, uStroke: 0.15 },
+      (letter) => ({
+        shift: letter.slot * track,
+        uniforms: { uReveal: reveal(0.04 * letter.slot), uLeave: out },
+      }),
     );
   }
 
@@ -567,9 +722,9 @@ export class Compositor {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  uploadFootage(picture) {
+  uploadFootage(picture, texture) {
     const { gl } = this;
-    gl.bindTexture(gl.TEXTURE_2D, this.footage);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, picture);
     const shrinks = picture.width > this.width;
     if (shrinks) gl.generateMipmap(gl.TEXTURE_2D);
@@ -650,8 +805,8 @@ export class Compositor {
         ellipses.push([
           title.x ?? 0,
           title.y ?? 0,
-          Math.max(...parts.rows.map((row) => row.place.width)) * parts.size * 0.5 + 0.16,
-          parts.size * (3.2 + (parts.rows.length - 1) * LINE_STEP * 0.5),
+          Math.max(...parts.rows.map((row) => row.place.width * row.size)) * 0.5 + 0.16,
+          parts.size * (3.2 + (parts.rows.length - 1) * (1 + LINE_GAP) * 0.5),
           0.55 * on,
           on,
         ]);
@@ -667,9 +822,9 @@ export class Compositor {
           -this.aspect / 2 + width * 0.45,
           -0.5 + bar + 0.035,
           width * 0.75 + 0.18,
-          0.15,
-          0.6,
-          0.85,
+          parts.slow ? 0.2 : 0.15,
+          0.6 * (parts.slow ? on : 1),
+          0.85 * (parts.slow ? on : 1),
         ]);
       }
       if (title.kind === 'logo') ellipses.push([0, title.y ?? -0.055, 0.95, 0.26, 0.4]);
@@ -684,6 +839,11 @@ export class Compositor {
       uSoft: this.blur[2],
       uWider: this.blur[3],
     };
+  }
+
+  /** True for a white-out that ends in black; one that opens again leaves no embers. */
+  burnsOut(flash) {
+    return flash.strength > 1 && !this.cues.burnAt(flash.start).isOpening;
   }
 
   /** Embers rise out of a white-out and hang in the dark until the logo has come and gone. */
@@ -702,7 +862,7 @@ export class Compositor {
       gl.drawArrays(gl.TRIANGLES, 0, 6 * count);
     };
     const logo = cues.titles.find((title) => title.kind === 'logo');
-    for (const flash of cues.flashes.filter((item) => item.strength > 1)) {
+    for (const flash of cues.flashes.filter((item) => this.burnsOut(item))) {
       const until = logo && logo.start > flash.start ? logo.start : flash.end + cues.fps;
       if (frame < flash.start || frame >= until) continue;
       const t = (frame - flash.start) / cues.fps;
@@ -724,8 +884,8 @@ export class Compositor {
     }
   }
 
-  /** Draws frame `frame`; `picture` is its footage (image, canvas or bitmap) or undefined. */
-  render(frame, picture) {
+  /** Draws frame `frame`; `layers` is its footage as cues.layersAt gives it, with `picture`s. */
+  render(frame, layers) {
     const { gl, cues, clean } = this;
     gl.disable(gl.BLEND);
     const lens = cues.lensAt(frame);
@@ -733,34 +893,43 @@ export class Compositor {
     const active = cues.titlesAt(frame);
     const overLogo = active.some(({ title }) => title.kind === 'logo');
     const flash = cues.flashAt(frame);
-    if (picture) {
-      this.uploadFootage(picture);
+    drawTo(gl, this.scene);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    for (const [index, { picture, light, zoom }] of layers.entries()) {
+      this.uploadFootage(picture, this.footage[index]);
       const whip = cues.whipAt(frame);
       const reach = Math.hypot(lens.x, lens.y) * 1.6 + Math.abs(lens.roll) * 1.2;
+      // The two pictures of a dissolve add up as light, as on film.
+      if (index > 0) {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE);
+      }
       this.fullscreen('footage', this.scene, {
-        uFrame: this.footage,
+        uFrame: this.footage[index],
         uShift: [lens.x, lens.y],
-        uZoom: 1 + lens.zoom + reach,
+        uZoom: zoom + lens.zoom + reach,
         uRoll: lens.roll,
         uWhip: [whip.offset, whip.smear],
-        uLight: cues.dipAt(frame),
+        uLight: light,
       });
-    } else {
-      drawTo(gl, this.scene);
-      gl.clearColor(0, 0, 0, 1);
-      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.disable(gl.BLEND);
     }
     if (burn || flash > 0.002 || active.length > 0) this.blurScene();
     if (burn) {
-      this.fullscreen('burn', this.spare, {
+      // Five frames of growth, then `hold` seconds of white.
+      const white = 5 + (burn.flash.hold ?? 0.25) * cues.fps;
+      this.fullscreen(burn.isOpening ? 'open' : 'burn', this.spare, {
         uScene: this.scene,
         uWide: this.blur[3],
         uProgress: burn.progress,
         uFrames: burn.frames,
-        uCentre: this.placeOf(burn.flash.from ?? [0.435, 0.56]),
+        uOpening: clamp((burn.frames - white) / (burn.total - white)),
+        uCentre: this.placeOf(burn.flash.from ?? (burn.isOpening ? [0.5, 0.5] : [0.435, 0.56])),
       });
       this.swap();
     }
+    this.drawCallouts(frame, layers);
     if (active.length > 0 || burn) {
       const order = ['logo', 'slam', 'line', 'name'];
       active.sort((a, b) => order.indexOf(a.title.kind) - order.indexOf(b.title.kind));
@@ -792,11 +961,13 @@ export class Compositor {
       gl.disable(gl.BLEND);
       this.swap();
     }
-    if (!clean && (lens.smear > 0.0008 || lens.split > 0.00005)) {
+    const kick = Math.hypot(...lens.kick);
+    if (!clean && (lens.smear + kick > 0.0008 || lens.split > 0.00005)) {
       this.fullscreen('lens', this.spare, {
         uScene: this.scene,
         uSmear: lens.smear,
         uSplit: lens.split,
+        uKick: lens.kick,
       });
       this.swap();
     }
@@ -817,15 +988,34 @@ export class Compositor {
       uLook: clean ? 0 : 1,
       uGrain: clean ? 0 : 0.026,
       uGrainSize: this.height / 1080,
-      uStreakPower: clean ? 0 : 0.012 + 0.16 * Math.min(1, flash + 6 * lens.smear),
+      uStreakPower: clean ? 0 : 0.012 + 0.16 * Math.min(1, flash + 6 * (lens.smear + 0.5 * kick)),
       uSize: [this.width, this.height],
       uFrame: frame,
     });
   }
 
+  /** Labels over the hologram of a shot that has callouts, see callouts.mjs. */
+  drawCallouts(frame, layers) {
+    const { gl, cues } = this;
+    const layer = layers.find(
+      ({ clip }) => clip.callouts !== false && this.callouts.has(clip.shot),
+    );
+    if (!layer) return;
+    const { clip, index, light } = layer;
+    const canvas = this.callouts.get(clip.shot).paint(index, frame - clip.start, cues.fps);
+    gl.bindTexture(gl.TEXTURE_2D, this.layer);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.fullscreen('overlay', this.scene, { uLayer: this.layer, uGain: 2.1, uLight: light });
+    gl.disable(gl.BLEND);
+  }
+
   hasEmbers(frame) {
     const { cues } = this;
-    const flash = cues.flashes.find((item) => item.strength > 1);
+    const flash = cues.flashes.find((item) => this.burnsOut(item));
     const logo = cues.titles.find((title) => title.kind === 'logo');
     return Boolean(flash && logo && frame >= flash.start && frame < logo.start);
   }

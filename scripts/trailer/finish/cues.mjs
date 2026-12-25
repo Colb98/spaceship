@@ -23,6 +23,9 @@ export function wobble(x, seed) {
   return mix(hash(i, seed), hash(i + 1, seed), smooth(x - i)) * 2 - 1;
 }
 
+/** Impacts of quick cuts, in turn. */
+const QUICK_CUTS = ['kick', 'punch', 'cut', 'split', 'kick', 'cut', 'punch'];
+
 const FULL = 16 / 9;
 const barOf = (ratio) => (ratio > FULL ? (1 - FULL / ratio) / 2 : 0);
 
@@ -62,39 +65,56 @@ export class Cues {
       clip.index = index;
       clip.in ??= this.defaultIn(clip);
       clip.inFrames = clip.inBeats === undefined ? undefined : this.frame(clip.inBeats);
+      clip.outFrames = this.frame(clip.outBeats ?? 0);
     }
     this.impacts = this.collectImpacts();
   }
 
-  /** Hard cuts everywhere; the film opens from black, and the downbeats of the action hit. */
+  /**
+   * Hard cuts everywhere; the film opens from black, and the downbeats of the action hit. Where
+   * cuts follow each other within a beat, the kind of the impact changes from cut to cut.
+   */
   defaultIn(clip) {
     if (clip.index === 0 && clip.start === 0) return 'dip';
     if (this.flashes.some((flash) => flash.start === clip.start)) return 'cut';
     if (this.barAt(clip.start) > 0.01) return 'cut';
-    return Number.isInteger(clip.at / 4) || this.isNamed(clip.start) ? 'punch' : 'cut';
+    if (this.isNamed(clip.start)) return 'punch';
+    if (clip.end - clip.start > this.framesPerBeat * 1.1)
+      return Number.isInteger(clip.at / 4) ? 'punch' : 'cut';
+    return QUICK_CUTS[clip.index % QUICK_CUTS.length];
   }
 
   isNamed(frame) {
     return this.titles.some((title) => title.kind === 'name' && title.start === frame);
   }
 
-  /** Moments that shake the camera: flashes, punched cuts and slammed titles. */
+  /** Moments that shake the camera: flashes, cuts with an impact and slammed titles. */
   collectImpacts() {
     const hits = new Map();
-    const hit = (frame, power, shake) => {
-      const old = hits.get(frame) ?? { frame, power: 0, shake: 0 };
-      hits.set(frame, {
-        frame,
-        power: Math.max(old.power, power),
-        shake: Math.max(old.shake, shake),
-      });
+    const hit = (
+      frame,
+      power,
+      shake,
+      { zoom = 1, split = 1, kick = [0, 0], quick = false } = {},
+    ) => {
+      if ((hits.get(frame)?.power ?? 0) >= power) return;
+      hits.set(frame, { frame, power, shake, zoom, split, kick, quick });
     };
     for (const flash of this.flashes)
       hit(flash.start, 0.75 * Math.min(1, flash.strength), flash.strength > 1 ? 1.2 : 0.8);
     for (const clip of this.clips) {
-      if (clip.in !== 'punch') continue;
-      const strong = Number.isInteger(clip.at / 4) || !this.isNamed(clip.start);
-      hit(clip.start, strong ? 0.55 : 0.36, strong ? 0.35 : 0.2);
+      const named = this.isNamed(clip.start) && !Number.isInteger(clip.at / 4);
+      const quick = clip.end - clip.start < this.framesPerBeat * 1.1 && !named;
+      const onBeat = Number.isInteger(clip.at);
+      const power = clip.power ?? (named ? 0.36 : quick && !onBeat ? 0.4 : 0.55);
+      const shake = power * (quick ? 0.4 : 0.6);
+      const side = clip.index % 2 ? 1 : -1;
+      if (clip.in === 'punch') hit(clip.start, power, shake, { quick });
+      if (clip.in === 'kick') {
+        const kick = clip.index % 3 ? [side, 0] : [0, side];
+        hit(clip.start, power, shake, { zoom: 0, split: 0.5, kick, quick });
+      }
+      if (clip.in === 'split') hit(clip.start, power, shake, { zoom: 0.15, split: 1.7, quick });
     }
     for (const title of this.titles) if (title.kind === 'slam') hit(title.start, 1, 1);
     return [...hits.values()].sort((a, b) => a.frame - b.frame);
@@ -131,6 +151,35 @@ export class Cues {
     return last && { clip: last, index: last.from + frame - last.start, beyond: true };
   }
 
+  /** All footage that makes up a frame, each with its light: two during a dissolve. */
+  layersAt(frame) {
+    const top = this.footageAt(frame);
+    if (!top) return [];
+    const { clip } = top;
+    const layer = { ...top, light: this.lightOf(clip, frame), zoom: this.pushOf(clip, frame) };
+    const before = this.clips[clip.index - 1];
+    if (clip.in !== 'dissolve' || !before) return [layer];
+    const frames = clip.inFrames ?? this.frame(1.5);
+    const part = smoother((frame - clip.start + 0.5) / frames);
+    if (part >= 1) return [layer];
+    layer.light *= part;
+    return [
+      {
+        clip: before,
+        index: before.from + frame - before.start,
+        beyond: true,
+        light: this.lightOf(before, frame) * (1 - part),
+        zoom: this.pushOf(before, frame),
+      },
+      layer,
+    ];
+  }
+
+  /** Slow push of a clip: `push` is how much larger the picture is at its end. */
+  pushOf(clip, frame) {
+    return 1 + (clip.push ?? 0) * clamp((frame - clip.start) / (clip.end - clip.start), 0, 1.5);
+  }
+
   /** The white-out (a flash stronger than 1) that is under way. */
   burnAt(frame) {
     const flash = this.flashes.find(
@@ -141,6 +190,9 @@ export class Cues {
         flash,
         progress: (frame - flash.start) / (flash.end - flash.start),
         frames: frame - flash.start,
+        total: flash.end - flash.start,
+        // It opens onto the picture where that goes on, else it burns down to black.
+        isOpening: this.clipAt(flash.end) !== undefined,
       }
     );
   }
@@ -159,17 +211,25 @@ export class Cues {
     return sum;
   }
 
-  /** Brightness of the footage around cuts that go through black, 1 elsewhere. */
-  dipAt(frame) {
+  /**
+   * Exposure of a clip: cuts through black (`in: 'dip'`), and a fade to black over its last
+   * `outBeats`, in which the brightest places are the last to go.
+   */
+  lightOf(clip, frame) {
     let light = 1;
-    for (const clip of this.clips) {
-      if (clip.in !== 'dip') continue;
-      const rise = clip.inFrames ?? this.frame(clip.start === 0 ? 2 : 1);
-      const fall = clip.start === 0 ? 0 : Math.round(rise * 0.6);
-      if (frame >= clip.start && frame < clip.start + rise)
-        light *= smooth((frame - clip.start) / rise);
-      else if (frame < clip.start && frame >= clip.start - fall)
-        light *= smooth((clip.start - 1 - frame) / fall);
+    const isFirst = clip.start === 0;
+    if (clip.in === 'dip') {
+      const rise = clip.inFrames ?? this.frame(isFirst ? 2 : 1);
+      light *= smooth((frame - clip.start) / rise);
+    }
+    const next = this.clips[clip.index + 1];
+    if (next?.in === 'dip' && next.start === clip.end) {
+      const fall = Math.round((next.inFrames ?? this.frame(1)) * 0.6);
+      light *= smooth((clip.end - 1 - frame) / fall);
+    }
+    if (clip.outFrames > 0) {
+      const left = clamp((clip.end - 1 - frame) / clip.outFrames);
+      light *= smooth(left) * mix(left, 1, left);
     }
     return light;
   }
@@ -189,20 +249,25 @@ export class Cues {
     return { offset: 0, smear: 0 };
   }
 
-  /** Camera reaction to impacts: zoom, radial smear, colour split and shake (picture heights). */
+  /** Camera reaction to impacts: zoom, smear, colour split and shake (picture heights). */
   lensAt(frame) {
-    const lens = { zoom: 0, smear: 0, split: 0, x: 0, y: 0, roll: 0 };
-    for (const { frame: start, power, shake } of this.impacts) {
+    const lens = { zoom: 0, smear: 0, split: 0, x: 0, y: 0, roll: 0, kick: [0, 0] };
+    // A cut ends whatever shook the picture before it: a still picture is still.
+    const since = this.clipAt(frame)?.start ?? 0;
+    for (const { frame: start, power, shake, zoom, split, kick, quick } of this.impacts) {
       const n = frame - start;
-      if (n < 0 || n > this.fps) continue;
-      const t = n / this.fps;
+      if (n < 0 || n > this.fps || start < since) continue;
+      const t = n / this.fps / (quick ? 0.55 : 1);
       const snap = Math.exp(-t / 0.036);
-      lens.zoom += power * 0.075 * Math.exp(-t / 0.055);
-      lens.smear += power * 0.085 * snap;
-      lens.split += power * 0.0085 * Math.exp(-t / 0.06);
+      lens.zoom += power * zoom * 0.075 * Math.exp(-t / 0.055);
+      lens.smear += power * zoom * 0.085 * snap;
+      lens.split += power * split * 0.0085 * Math.exp(-t / 0.06);
       const size = shake * 0.0125 * Math.exp(-t / 0.13) * (1 - smooth((t - 0.55) / 0.4));
-      lens.x += size * wobble(t * 23, start * 3 + 1);
-      lens.y += size * wobble(t * 27, start * 3 + 2);
+      const push = power * 0.05 * Math.exp(-t / 0.04);
+      lens.x += size * wobble(t * 23, start * 3 + 1) + kick[0] * push;
+      lens.y += size * wobble(t * 27, start * 3 + 2) + kick[1] * push;
+      lens.kick[0] += kick[0] * power * 0.038 * snap;
+      lens.kick[1] += kick[1] * power * 0.038 * snap;
       lens.roll += size * 0.35 * wobble(t * 19, start * 3 + 3);
     }
     return lens;
@@ -244,17 +309,26 @@ export class Cues {
 /** How long a title takes to appear and to leave, in seconds, and how long it stands between. */
 export function titleTimes(title, length) {
   if (title.kind === 'slam') return { enter: 0.05, leave: 0, settled: length - 0.05 };
-  if (title.kind === 'name') return { enter: 0.05, leave: 0, settled: length - 0.05 };
+  if (title.kind === 'name') {
+    const isSlow = isSlowName(title, length);
+    const [enter, leave] = isSlow ? [Math.min(1.1, length * 0.45), length * 0.2] : [0.05, 0];
+    return { enter, leave, settled: length - enter * 0.6 - leave * 0.6 };
+  }
   if (title.kind === 'logo') {
     const enter = Math.min(0.9, length * 0.24);
-    const leave = Math.min(1.35, length * 0.28);
+    const leave = Math.min(2.2, length * 0.28);
     // The line under the logo is what has to be read; see drawSubline.
     return { enter, leave, settled: length - enter - leave * 0.6 };
   }
   // A line with many words for its time appears and leaves more quickly.
   const hurried = length * 0.7 < readingTime(title);
-  const enter = Math.min(0.55, length * (hurried ? 0.2 : 0.3));
-  const leave = Math.min(0.36, length * (hurried ? 0.14 : 0.2));
+  const enter = Math.min(0.85, length * (hurried ? 0.2 : 0.3));
+  const leave = Math.min(0.7, length * (hurried ? 0.14 : 0.2));
   // The word is legible well before the last letter has come to rest.
   return { enter, leave, settled: length - enter * 0.6 - leave * 0.6 };
+}
+
+/** The last boss of the count is announced slowly and large where there is time for it. */
+export function isSlowName(title, length) {
+  return title.slow ?? (Number(title.number) === (title.of ?? 10) && length > 1.4);
 }

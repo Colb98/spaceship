@@ -1,24 +1,35 @@
 {
   "fps": 60,
   "bpm": 125,
-  "beats": 68,
+  "beats": 183,
+  "tail": 2.5,
   "bars": [
     {
       "at": 0,
       "ratio": 2.39
     },
     {
-      "at": 12,
+      "at": 28,
       "ratio": 1.7778,
       "beats": 0.25
     },
     {
-      "at": 40,
+      "at": 56,
       "ratio": 2.39,
       "beats": 2
     },
     {
-      "at": 48,
+      "at": 108,
+      "ratio": 1.7778,
+      "beats": 0.25
+    },
+    {
+      "at": 136,
+      "ratio": 2.39,
+      "beats": 3
+    },
+    {
+      "at": 144,
       "ratio": 1.7778,
       "beats": 0.25
     }
@@ -27,300 +38,547 @@
     {
       "shot": "dawn",
       "at": 0,
-      "beats": 4
+      "beats": 8
     },
     {
       "shot": "abyss",
-      "at": 4,
+      "at": 8,
+      "beats": 8,
+      "in": "dip"
+    },
+    {
+      "shot": "hull",
+      "at": 16,
       "beats": 4,
       "in": "dip"
     },
     {
       "shot": "ignite",
-      "at": 8,
-      "beats": 3
+      "at": 20,
+      "beats": 4,
+      "in": "cut"
     },
     {
       "shot": "boost",
-      "at": 12,
+      "at": 28,
       "beats": 4,
       "from": 5
     },
     {
       "shot": "dogfight",
-      "at": 16,
+      "at": 32,
       "beats": 2,
       "from": 8
     },
     {
       "shot": "missiles",
-      "at": 18,
+      "at": 34,
       "beats": 2,
       "from": 6
     },
     {
       "shot": "crystals",
-      "at": 20,
+      "at": 36,
       "beats": 2,
       "from": 20
     },
     {
       "shot": "portal",
-      "at": 22,
+      "at": 38,
       "beats": 2,
       "from": 4
     },
     {
       "shot": "firestorm",
-      "at": 24,
+      "at": 40,
       "beats": 2,
       "from": 20
     },
     {
       "shot": "lightning",
-      "at": 26,
+      "at": 42,
       "beats": 2,
       "from": 4
     },
     {
       "shot": "broodmother",
-      "at": 28,
+      "at": 44,
       "beats": 2,
       "from": 6
     },
     {
       "shot": "leviathan",
-      "at": 30,
+      "at": 46,
       "beats": 2
     },
     {
       "shot": "titan",
-      "at": 32,
+      "at": 48,
       "beats": 2,
       "from": 12,
       "in": "cut"
     },
     {
       "shot": "mycelion",
-      "at": 34,
+      "at": 50,
       "beats": 1,
       "from": 40
     },
     {
       "shot": "prism",
-      "at": 35,
+      "at": 51,
       "beats": 1,
       "from": 44
     },
     {
       "shot": "revenant",
-      "at": 36,
+      "at": 52,
       "beats": 1,
       "from": 26
     },
     {
       "shot": "twins",
-      "at": 37,
+      "at": 53,
       "beats": 1,
       "from": 40
     },
     {
       "shot": "weaver",
-      "at": 38,
+      "at": 54,
       "beats": 1,
       "from": 20
     },
     {
       "shot": "bastion",
-      "at": 39,
+      "at": 55,
       "beats": 1,
       "from": 6
     },
     {
       "shot": "torn",
-      "at": 40,
-      "beats": 4,
+      "at": 56,
+      "beats": 6,
       "from": 2
     },
     {
+      "shot": "damage",
+      "at": 62,
+      "beats": 10,
+      "in": "cut"
+    },
+    {
       "shot": "drift",
-      "at": 44,
+      "at": 72,
+      "beats": 8,
+      "in": "dip",
+      "outBeats": 1
+    },
+    {
+      "shot": "relight",
+      "at": 84,
       "beats": 4,
-      "from": 8
+      "in": "dip"
+    },
+    {
+      "shot": "approach",
+      "at": 88,
+      "beats": 6,
+      "in": "cut"
+    },
+    {
+      "shot": "eye",
+      "at": 94,
+      "beats": 3,
+      "in": "cut"
+    },
+    {
+      "shot": "charge",
+      "at": 97,
+      "beats": 3,
+      "in": "cut"
+    },
+    {
+      "shot": "canopy",
+      "at": 100,
+      "beats": 1,
+      "in": "punch",
+      "power": 0.16
+    },
+    {
+      "shot": "petal",
+      "at": 101,
+      "beats": 1,
+      "in": "punch",
+      "power": 0.24
+    },
+    {
+      "shot": "exhaust",
+      "at": 102,
+      "beats": 0.5,
+      "in": "punch",
+      "power": 0.32
+    },
+    {
+      "shot": "teeth",
+      "at": 102.5,
+      "beats": 0.5,
+      "in": "punch",
+      "power": 0.42
+    },
+    {
+      "shot": "muzzle",
+      "at": 103.0,
+      "beats": 0.5,
+      "in": "punch",
+      "power": 0.52
+    },
+    {
+      "shot": "pupil",
+      "at": 103.5,
+      "beats": 0.5,
+      "in": "punch",
+      "power": 0.64
+    },
+    {
+      "shot": "hush",
+      "at": 104.0,
+      "beats": 4,
+      "in": "cut",
+      "push": 0.03
     },
     {
       "shot": "trench",
-      "at": 48,
-      "beats": 3,
+      "at": 108,
+      "beats": 2,
       "from": 6
     },
     {
+      "shot": "cannon",
+      "at": 110,
+      "beats": 1
+    },
+    {
+      "shot": "ram",
+      "at": 111,
+      "beats": 1,
+      "from": 6
+    },
+    {
+      "shot": "hammer",
+      "at": 112,
+      "beats": 1,
+      "from": 4
+    },
+    {
+      "shot": "bomber",
+      "at": 113,
+      "beats": 1,
+      "from": 6
+    },
+    {
+      "shot": "shatter",
+      "at": 114,
+      "beats": 1
+    },
+    {
+      "shot": "swarm",
+      "at": 115,
+      "beats": 1,
+      "from": 4
+    },
+    {
+      "shot": "leg",
+      "at": 116,
+      "beats": 1
+    },
+    {
+      "shot": "broadside",
+      "at": 117,
+      "beats": 1,
+      "from": 20
+    },
+    {
+      "shot": "dodge",
+      "at": 118,
+      "beats": 0.5
+    },
+    {
+      "shot": "bay",
+      "at": 118.5,
+      "beats": 0.5
+    },
+    {
+      "shot": "joint",
+      "at": 119.0,
+      "beats": 0.5
+    },
+    {
+      "shot": "claw",
+      "at": 119.5,
+      "beats": 0.5
+    },
+    {
+      "shot": "cruiser",
+      "at": 120.0,
+      "beats": 2,
+      "from": 8
+    },
+    {
+      "shot": "battery",
+      "at": 122.0,
+      "beats": 1
+    },
+    {
+      "shot": "dome",
+      "at": 123.0,
+      "beats": 1
+    },
+    {
+      "shot": "reactor",
+      "at": 124.0,
+      "beats": 1
+    },
+    {
+      "shot": "coil",
+      "at": 125.0,
+      "beats": 1
+    },
+    {
+      "shot": "lancer",
+      "at": 126.0,
+      "beats": 0.5
+    },
+    {
+      "shot": "sac",
+      "at": 126.5,
+      "beats": 0.5
+    },
+    {
+      "shot": "escort",
+      "at": 127.0,
+      "beats": 0.5
+    },
+    {
+      "shot": "mirror",
+      "at": 127.5,
+      "beats": 0.5
+    },
+    {
       "shot": "crown",
-      "at": 51,
+      "at": 128.0,
       "beats": 2,
       "from": 26
     },
     {
-      "shot": "finale",
-      "at": 53,
-      "beats": 4,
-      "from": 14
+      "shot": "generatorA",
+      "at": 130.0,
+      "beats": 1
+    },
+    {
+      "shot": "generatorB",
+      "at": 131.0,
+      "beats": 1
+    },
+    {
+      "shot": "generatorC",
+      "at": 132.0,
+      "beats": 0.5
+    },
+    {
+      "shot": "generatorD",
+      "at": 132.5,
+      "beats": 0.5
+    },
+    {
+      "shot": "heart",
+      "at": 133.0,
+      "beats": 1,
+      "from": 4
+    },
+    {
+      "shot": "lastrun",
+      "at": 134.0,
+      "beats": 2,
+      "from": 8
+    },
+    {
+      "shot": "collapse",
+      "at": 136,
+      "beats": 8,
+      "in": "cut"
+    },
+    {
+      "shot": "blast",
+      "at": 144,
+      "beats": 7,
+      "in": "cut"
+    },
+    {
+      "shot": "aftermath",
+      "at": 151,
+      "beats": 9,
+      "in": "dissolve",
+      "inBeats": 1.5,
+      "outBeats": 3
     },
     {
       "shot": "logo",
-      "at": 62,
-      "beats": 6
+      "at": 172,
+      "beats": 11
     }
   ],
   "titles": [
     {
       "kind": "line",
       "text": "TEN STARS.",
-      "at": 1,
-      "beats": 2.75
+      "at": 2.5,
+      "beats": 5
     },
     {
       "kind": "line",
       "text": "TEN\nMONSTERS.",
-      "at": 5,
-      "beats": 2.75,
+      "at": 10,
+      "beats": 5.5,
       "y": -0.015,
       "tracking": 0.3,
-      "width": 0.265
+      "width": 0.29
     },
     {
       "kind": "line",
       "text": "ONE SHIP.",
-      "at": 8.5,
-      "beats": 2.5,
+      "at": 18,
+      "beats": 5.5,
       "x": -0.16,
       "y": -0.27
     },
     {
       "kind": "slam",
       "text": "50 MISSIONS",
-      "at": 20,
+      "at": 36,
       "beats": 2
     },
     {
       "kind": "name",
       "text": "BROODMOTHER",
       "number": "01",
-      "at": 28,
+      "at": 44,
       "beats": 2
     },
     {
       "kind": "name",
       "text": "LEVIATHAN",
       "number": "02",
-      "at": 30,
+      "at": 46,
       "beats": 2
     },
     {
       "kind": "name",
       "text": "FORGE TITAN",
       "number": "03",
-      "at": 32,
+      "at": 48,
       "beats": 2
     },
     {
       "kind": "name",
       "text": "MYCELION",
       "number": "04",
-      "at": 34,
+      "at": 50,
       "beats": 1
     },
     {
       "kind": "name",
       "text": "PRISM WARDEN",
       "number": "05",
-      "at": 35,
+      "at": 51,
       "beats": 1
     },
     {
       "kind": "name",
       "text": "REVENANT",
       "number": "06",
-      "at": 36,
+      "at": 52,
       "beats": 1
     },
     {
       "kind": "name",
       "text": "TEMPEST TWINS",
       "number": "07",
-      "at": 37,
+      "at": 53,
       "beats": 1
     },
     {
       "kind": "name",
       "text": "RIFTWEAVER",
       "number": "08",
-      "at": 38,
+      "at": 54,
       "beats": 1
     },
     {
       "kind": "name",
       "text": "BASTION",
       "number": "09",
-      "at": 39,
+      "at": 55,
       "beats": 1
     },
     {
       "kind": "line",
       "text": "NO HEALTH BAR.",
-      "at": 40.5,
-      "beats": 3.25
+      "at": 58,
+      "beats": 3.75
     },
     {
       "kind": "line",
       "text": "JUST WHAT'S LEFT OF YOU.",
-      "at": 44,
-      "beats": 4,
+      "at": 68,
+      "beats": 3.9,
       "y": -0.285
     },
     {
       "kind": "name",
       "text": "ECLIPSE",
       "number": "10",
-      "at": 51,
-      "beats": 2
+      "at": 90,
+      "beats": 4
     },
     {
       "kind": "line",
-      "text": "ALL OF THIS RUNS IN\nA BROWSER TAB.",
-      "at": 56.75,
-      "beats": 5.15,
-      "land": 3
+      "text": "EVERYTHING YOU JUST SAW\n100% MADE BY AI.*",
+      "at": 162,
+      "beats": 9,
+      "land": 4,
+      "note": "* Music and sounds: public-domain recordings, found online and mixed by AI."
     },
     {
       "kind": "logo",
-      "text": "10 STAR SYSTEMS   50 MISSIONS   NO DOWNLOAD",
-      "at": 62,
-      "beats": 6
+      "text": "10 STAR SYSTEMS   50 MISSIONS   10 BOSSES",
+      "at": 172,
+      "beats": 11
     }
   ],
   "flashes": [
     {
-      "at": 12,
+      "at": 28,
       "strength": 1,
       "beats": 0.4
     },
     {
-      "at": 28,
+      "at": 44,
       "strength": 0.6
     },
     {
-      "at": 48,
-      "strength": 1
+      "at": 108,
+      "strength": 1,
+      "beats": 0.4
     },
     {
-      "at": 56,
+      "at": 144,
       "strength": 1.4,
-      "beats": 1,
-      "from": [0.435, 0.56]
+      "beats": 3.35,
+      "from": [0.5, 0.5],
+      "hold": 0.25
     },
     {
-      "at": 62,
+      "at": 172,
       "strength": 1
     }
   ]

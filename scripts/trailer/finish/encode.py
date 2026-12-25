@@ -1,6 +1,7 @@
 # Encodes drawn frames and the sound to MP4 with the FFmpeg inside Blender.
 #   blender --background --factory-startup --python encode.py -- '<job as JSON>'
-# job: folder, frames, step, fps, width, height, audio, output, scale, crf
+# job: folder, frames, step, fps, width, height, audio, output, scale, and
+#      crf (quality) or kilobits (kilobits per second)
 # finish.mjs calls it. Colours pass through unchanged: view transform Standard, no look.
 import json
 import math
@@ -59,8 +60,15 @@ settings.color_depth = "8"
 codec = render.ffmpeg
 codec.format = "MPEG4"
 codec.codec = job.get("codec", "H264")
-codec.constant_rate_factor = "CUSTOM"
-codec.custom_constant_rate_factor = job["crf"]
+if job.get("kilobits"):
+    codec.constant_rate_factor = "NONE"
+    codec.video_bitrate = job["kilobits"]
+    codec.minrate = 0
+    codec.maxrate = job["kilobits"] * 5
+    codec.buffersize = 2240 * 8
+else:
+    codec.constant_rate_factor = "CUSTOM"
+    codec.custom_constant_rate_factor = job["crf"]
 codec.ffmpeg_preset = job.get("preset", "GOOD")
 codec.gopsize = max(1, math.floor(job["fps"] / 2))
 codec.use_max_b_frames = True
