@@ -223,6 +223,7 @@ export class Fireballs {
   private readonly picture: InstancedQuads<'on'>;
   private readonly size = new Vector2(1, 1);
   private isAttached = false;
+  private isBroken = false;
 
   constructor(
     private readonly frame: VfxFrame,
@@ -240,7 +241,12 @@ export class Fireballs {
       EFFECT_ORDER.fireballs,
       { samplers: ['volumeNoise'] },
     );
-    this.boxes.material.setTexture('volumeNoise', noise);
+    const { material: volume } = this.boxes;
+    volume.setTexture('volumeNoise', noise);
+    // Some old driver may refuse a shader of this size. Then every fire stays a sprite.
+    volume.onError = () => {
+      this.isBroken = true;
+    };
     this.texture = new RenderTargetTexture('fireballs', { ratio: RESOLUTION }, scene, {
       generateMipMaps: false,
       generateDepthBuffer: false,
@@ -266,9 +272,9 @@ export class Fireballs {
     this.picture.mesh.alphaIndex = EFFECT_ORDER.fireballs;
   }
 
-  /** False while all places are taken. */
+  /** False while all places are taken, and for good where the shader does not compile. */
   get hasRoom(): boolean {
-    return this.balls.length < CAPACITY;
+    return !this.isBroken && this.balls.length < CAPACITY;
   }
 
   /** `size` is the radius of what explodes; the cloud grows to about 3 times of it. */
