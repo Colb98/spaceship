@@ -1,7 +1,9 @@
 import { CHAPTER_1 } from '@/chapters/01/missions';
 import { CHAPTER_2 } from '@/chapters/02/missions';
 import { CHAPTER_3 } from '@/chapters/03/missions';
+import { CHAPTER_4 } from '@/chapters/04/missions';
 import { CHAPTER_5 } from '@/chapters/05/missions';
+import { CHAPTER_6 } from '@/chapters/06/missions';
 import { CHAPTER_7 } from '@/chapters/07/missions';
 import { CHAPTER_8 } from '@/chapters/08/missions';
 import { CHAPTER_9 } from '@/chapters/09/missions';
@@ -15,7 +17,9 @@ export const CHAPTERS: Readonly<Record<number, readonly MissionDef[]>> = {
   1: CHAPTER_1,
   2: CHAPTER_2,
   3: CHAPTER_3,
+  4: CHAPTER_4,
   5: CHAPTER_5,
+  6: CHAPTER_6,
   7: CHAPTER_7,
   8: CHAPTER_8,
   9: CHAPTER_9,

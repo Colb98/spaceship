@@ -196,7 +196,12 @@ export abstract class EnemyShip extends Entity {
     this.position.addToRef(this.velocity.scaleToRef(LOOK_AHEAD_SECONDS, scratch), ahead);
     const clearance = this.boundingRadius * 1.4 + 4;
     const rock = world.obstacles.sweep(this.position, ahead, clearance, contact);
-    if (rock) this.pushAway(rock.position, rock.radius + clearance, 1.6 - contact.distance);
+    // Between walls the middle of an obstacle says nothing about the way out: its face does.
+    if (rock?.shapes && rock.shapes.length > 1) {
+      this.avoid.addInPlace(contact.normal.scaleToRef(2.4 - 1.4 * contact.distance, scratch));
+    } else if (rock) {
+      this.pushAway(rock.position, rock.radius + clearance, 1.6 - contact.distance);
+    }
     for (const body of world.bodies) {
       const margin = body.radius + clearance + speed * 1.2;
       if (Vector3.DistanceSquared(this.position, body.position) > margin * margin) continue;

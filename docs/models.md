@@ -287,6 +287,32 @@ metres. A shape given as `a -> b, r` is a capsule. The visible part has to sit w
 - **`prop_escape_pod`**: a fat white capsule with orange bands, a round window with light in it and
   a blinking beacon that can be seen from two kilometres away.
 
+## Chapter 4, Verdant Maw
+
+Nearly everything in this chapter grows, swims or strikes, and a rigid model cannot do that. It is
+drawn from curves by code (`src/game/LivingViews.ts` with `LimbView`, `OrganView` and
+`SporeCloudView`) in the skin of the living tunnel. **These kinds need no model.** The table gives
+the volumes of the simulation for whoever wants to add details to them. Two colours have a
+meaning: what glows amber is worth a shot, what glows green is harmless.
+
+| Kind (no file needed) | Size (length x span x height, m) | Zones                                                                                                          |
+| --------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `alien_spore_nest`    | 140 x 140 x 140, petals open     | `heart` ball r 19 at (0, 6, 0), open while `openness` rises; hull ball r 24 at (0, -16, 0), root down to y -62 |
+| `grazer`              | 330 x 216 x 90, young ones half  | none; body r 36 along z from -165 to 122, fins at x ±62                                                        |
+| `spore_blister`       | 7 to 28 across                   | none; stands on a hull along its own y, `radius` grows until it bursts                                         |
+| `nerve_knot`          | 17 across                        | none; stands on the wall along its own y, `bareness` 0 to 1                                                    |
+| `boss_mycelion`       | 460 x 340 x 340, arms to 640     | `heart` ball r 24 in the middle; `node_1` to `node_6` balls r 16 on the skin; `door`: the slime in the throat  |
+
+- `alien_spore_nest`: seven thick petals closed over an amber heart, like a lotus bud on a root,
+  inside a cloud of its own. When the cloud is blown away the petals fall back and show the heart.
+- `grazer`: a whale of the gas: long body, two broad fins that beat slowly, a fluke, whiskers at the
+  mouth and a crest of soft fins. Rows of small green lights along the flanks, a green eye on each
+  side. It has to look like somebody one does not want to hurt.
+- `boss_mycelion`: a hollow bulb with an open mouth towards -Z (`generateStomach`). Fourteen feelers
+  around the lips bend inwards while it breathes in. Beside each amber node grows a tentacle, limp
+  when the node is dead. The heart hangs from the roof of the stomach.
+- The spore mines are `alien_mine`. A variant with a stalk and a green shimmer would suit them.
+
 ## Chapter 5, Prism Expanse
 
 Zones are given as name, shape and place in game space (x right, y up, z forward, metres).
@@ -331,6 +357,48 @@ light that travels inside it, and next to no metal.
   echo crystal is round and shows small cube corners all over, like the reflector of a bicycle,
   white and bright. The resonant one is a jagged star, amber, that trembles.
 - `prism_wall`: slabs of crystal grown into each other, opaque, a dead end of light.
+
+## Chapter 6, Iron Graveyard
+
+Human things that have been dead for a hundred years: bleached fleet paint, rust at the edges,
+torn plates, dark windows. Only what still has power carries a light. The aliens here wear pieces
+of them. Until these models exist, `src/game/looks.ts` puts others in their place
+(`STAND_INS`, `STAND_IN_SCALES`), and `GraveyardViews` draws small lights on the props.
+
+| File              | Size (length x span x height, m) | Zones besides `hull`                                                                                                                                                                                                      |
+| ----------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `boss_revenant`   | 30 x 34 x 13                     | `wing_l`, `wing_r` (±4, 0, -2) -> (±15, 1.5, -7), r 2.2; `engine` (0, 1, -14) -> (0, 1, -10), r 3.4; `claw` (0, -4.5, 2) -> (0, -5, 9), r 2.6; hull (0, 0, -9) -> (0, 0, 12), r 3.4                                       |
+| `alien_husk`      | 15 x 15 x 5                      | none; hull (0, 0, -5) -> (0, 0, 6), r 2.4, wings (-6, 0, -2) -> (6, 0, -2), r 1.4                                                                                                                                         |
+| `revenant_decoy`  | 8 across                         | none                                                                                                                                                                                                                      |
+| `alien_scavenger` | 20 x 14 x 8                      | `engine` ball r 2.6 at (0, 0.5, -7); hull (0, 0, -4) -> (0, 0, 6), r 2.8                                                                                                                                                  |
+| `prop_scrap_heap` | 37 x 31 x 12                     | none; hull (0, 0, -13) -> (0, 0, 12), r 6, wings (-12, 1, -3) -> (12, -1, -3), r 3.5                                                                                                                                      |
+| `prop_black_box`  | 8 across                         | none                                                                                                                                                                                                                      |
+| `prop_clamp`      | 10 to 13 across                  | none                                                                                                                                                                                                                      |
+| `prop_recorder`   | 6 across                         | none                                                                                                                                                                                                                      |
+| `prop_fuel_cell`  | 14 long, 7 across                | none                                                                                                                                                                                                                      |
+| `prop_reactor`    | 32 across                        | none                                                                                                                                                                                                                      |
+| `prop_jump_gate`  | 12 x 162 x 162                   | none; ring with a middle line of r 75, thickness r 6, faces along z                                                                                                                                                       |
+| `prop_turbine`    | 12 x 136 x 136                   | none; ring with a middle line of r 62, thickness r 6, faces along z; a part `wheel` that turns about z by `Turbine.angle`, no solid blades in the simulation: keep them at the rim, the way through the middle stays free |
+| `prop_collector`  | 14 x 52 x 78                     | none; mast r 5 from y -34 to 34, panel 48 x 52 at z 5 that faces the star (+Z); vanes spread with `openness`, cells light up with `charge`                                                                                |
+| `prop_sentry`     | 28 x 18 x 36                     | none; gun turns with the whole entity, muzzle at (0, 0, 14), foot down to y -24                                                                                                                                           |
+
+- `boss_revenant`: once the finest interceptor of the human fleet, now mended a hundred times with
+  whatever lay around: one wing of another ship, alien sinew where cables used to be, a cracked
+  canopy with a violet light behind it. Two long blades in front of the wings for the slash, and
+  under the nose a claw that holds pieces of wrecks. The four zones must read as separate things,
+  and leave torn sockets. He should look tired and dangerous, never like a monster.
+- `alien_husk`: a human fighter without pilot or glass, held together by the same violet light.
+  Clearly dead, clearly flying. `prop_scrap_heap` is the same wreck lying still, larger, with more
+  hull plates around it: the player has to see at once that one becomes the other.
+- `revenant_decoy`: a bent emitter in a cage that throws his picture; a small thing with a big glow.
+- `alien_scavenger`: a magpie: a narrow body, a big engine, two folding claws in front that open to
+  1.5 times the size of the black box, and a belly full of glittering loot.
+- `prop_black_box`: orange once, a steel ball in a cage with an eye bolt and an amber lamp.
+  `prop_clamp`: a docking clamp bent shut, also used as wreckage wedged into the collectors.
+- `prop_recorder`: a wall box with a small screen, amber lamp. `prop_fuel_cell`: a tank in a frame
+  with a cyan level gauge. `prop_reactor`: a ribbed ball with a cracked shield, amber inside; it
+  burns white when `isBurning`.
+- The Kestrel uses `station_repair`. Its strips go up with `AbandonedStation.power` (0 to 3).
 
 ## Chapter 7, Tempest Crown
 

@@ -39,6 +39,17 @@ export const ENTITY_NAMES: Readonly<Record<string, Text>> = {
   prism_warden_mirror: { vi: 'Gương', en: 'Mirror' },
   boss_prism_warden: { vi: 'Prism Warden', en: 'The Prism Warden' },
   alien_lightning_rod: { vi: 'Tháp dẫn sét', en: 'Lightning rod' },
+  alien_spore_nest: { vi: 'Ổ bào tử', en: 'Spore nest' },
+  nerve_knot: { vi: 'Nút thần kinh', en: 'Nerve knot' },
+  spore_blister: { vi: 'Khối u bào tử', en: 'Growth' },
+  grazer: { vi: 'Grazer', en: 'Grazer' },
+  boss_mycelion: { vi: 'Mycelion', en: 'Mycelion' },
+  alien_scavenger: { vi: 'Kẻ nhặt xác', en: 'Scavenger' },
+  alien_husk: { vi: 'Tàu ma', en: 'Husk' },
+  // He passes them off as himself.
+  revenant_decoy: { vi: 'Revenant', en: 'The Revenant' },
+  boss_revenant: { vi: 'Revenant', en: 'The Revenant' },
+  prop_clamp: { vi: 'Chốt giữ', en: 'Clamp' },
   boss_tempest_gale: { vi: 'Tempest Twins: Gale', en: 'Tempest Twins: Gale' },
   boss_tempest_surge: { vi: 'Tempest Twins: Surge', en: 'Tempest Twins: Surge' },
 };
@@ -79,5 +90,8 @@ export const ZONE_NAMES: Readonly<Record<string, Text>> = {
   pod: { vi: 'Khoang hàng', en: 'Cargo pod' },
   prism: { vi: 'Lăng kính', en: 'Prism' },
   collar: { vi: 'Vòng cổ', en: 'Collar' },
+  claw: { vi: 'Vuốt', en: 'Claw' },
+  heart: { vi: 'Tim', en: 'Heart' },
+  node: { vi: 'Nang', en: 'Node' },
   horn: { vi: 'Sừng sét', en: 'Arc horn' },
 };

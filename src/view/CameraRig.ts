@@ -35,6 +35,8 @@ export class CameraRig {
   /** 0 turns shaking off, 1 is the designed strength. */
   shakeScale = 1;
   distanceScale = 1;
+  /** Metres per second at which something else carries the ship: wind, a cough, a current. */
+  carried = 0;
 
   private readonly laggedVelocity = new Vector3();
   private readonly aim = new Quaternion();
@@ -97,7 +99,7 @@ export class CameraRig {
     this.keepOutside(world);
     camera.position.copyFrom(wanted);
 
-    const speed = player.velocity.length();
+    const speed = player.velocity.length() + this.carried;
     const { maxSpeed, boostSpeed } = player.flight.stats;
     const rush = clamp((speed - maxSpeed * 0.6) / (boostSpeed - maxSpeed * 0.6), 0, 1);
     this.fov = damp(this.fov, BASE_FOV + (BOOST_FOV - BASE_FOV) * rush, 0.18, dt);

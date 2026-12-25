@@ -42,6 +42,7 @@ import { HudStateBuilder } from './HudStateBuilder';
 import { lookOf, modelFor, modelsFor, PLAYER_PAINT } from './looks';
 import { createMissionWorld } from './missionWorld';
 import { paintShip } from './paintShip';
+import { PlaceViews } from './PlaceViews';
 import { ShipEffects } from './ShipEffects';
 import { StormViews } from './StormViews';
 
@@ -112,6 +113,7 @@ export class MissionScene {
     private readonly pickups: PickupView,
     private readonly loose: LooseModels,
     private readonly storms: StormViews,
+    private readonly places: PlaceViews,
     private readonly hud: Hud,
     private readonly hologram: ShipHologram,
     private readonly hudBuilder: HudStateBuilder,
@@ -216,6 +218,8 @@ export class MissionScene {
       system.removeObstacle(obstacleId);
     });
 
+    const places = await PlaceViews.create(world, scene, system, views, kinds);
+
     const hud = new Hud(overlay);
     const hologram = new ShipHologram(engine.engine);
     const ship = views.views.get(player.id);
@@ -250,6 +254,7 @@ export class MissionScene {
       new PickupView(world.pickups, scene),
       new LooseModels(world, library, (name) => models.includes(name)),
       new StormViews(world, scene, system),
+      places,
       hud,
       hologram,
       new HudStateBuilder(mission, rig.camera, settings.language),
@@ -292,7 +297,11 @@ export class MissionScene {
     const { storms } = this;
     storms.update(dt, player.position);
     if (storms.heat > 0.05) rig.shake(storms.heat * dt * 3.4);
-    if (this.sound) this.sound.storm = Math.max(storms.menace * 0.45, storms.heat);
+    const { rumble, wind } = this.places;
+    rig.carried = wind;
+    if (rumble > 0.05) rig.shake(rumble * dt * 3);
+    if (this.sound) this.sound.storm = Math.max(storms.menace * 0.45, storms.heat, rumble * 0.8);
+    this.places.update(blend, dt, player.position);
     this.system.update(dt);
     this.vfx.update(blend);
     this.rockDepth?.update(dt, this.vfx.frame);
@@ -324,6 +333,7 @@ export class MissionScene {
     this.pickups.dispose();
     this.loose.dispose();
     this.storms.dispose();
+    this.places.dispose();
     this.shadows.dispose();
     this.views.dispose();
     this.system.dispose();

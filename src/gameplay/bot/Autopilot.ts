@@ -8,6 +8,7 @@ import { STEP_SECONDS } from '@/core/FixedLoop';
 
 import { leadPointToRef } from '../ballistics';
 import { closestOnSegmentToRef, Contact, sweepShapes } from '../collision';
+import { AbandonedStation, Turbine } from '../Derelict';
 import { Bastion } from '../enemies/Bastion';
 import { Boss } from '../enemies/Boss';
 import { Cruiser } from '../enemies/Cruiser';
@@ -17,13 +18,18 @@ import { GunTower } from '../enemies/GunTower';
 import { Leech } from '../enemies/Leech';
 import { CRASH_RADIUS, Leviathan } from '../enemies/Leviathan';
 import { LeviathanSegment } from '../enemies/LeviathanSegment';
+import { Mycelion } from '../enemies/Mycelion';
 import { Mirage } from '../enemies/PrismWarden';
 import { RadarDish } from '../enemies/RadarDish';
 import { RiftAnchor } from '../enemies/RiftAnchor';
+import { Scavenger } from '../enemies/Scavenger';
 import type { Entity } from '../Entity';
+import { HeatTrace } from '../HeatTrace';
 import { FireWave } from '../hazards/FireWave';
+import { PulsarBeam } from '../hazards/PulsarBeam';
 import { isInGaze } from '../hazards/SearchNet';
 import { SolarStorm } from '../hazards/SolarStorm';
+import { HARMFUL_DENSITY, SporeField } from '../hazards/SporeField';
 import {
   clamp,
   dampFactor,
@@ -35,6 +41,9 @@ import {
   upToRef,
 } from '../mathUtils';
 import type { Mission, MissionMarker } from '../Mission';
+import type { Obstacle } from '../ObstacleField';
+import { createPassagePlace, isInside, isNarrowPlace } from '../Passage';
+import type { NarrowPlace } from '../Passage';
 import type { PlayerShip } from '../PlayerShip';
 import { nearestShelter } from '../shade';
 import type { Shelter } from '../shade';
@@ -67,6 +76,11 @@ const PRESSING_RANGE = 1300;
 const INSPECTION_SECONDS = 4.5;
 /** Enemies that far from the marked place are left alone. */
 const LEASH = 2600;
+/** Metres per second between narrow walls, and the range at which a fight starts there. */
+const INSIDE_SPEED = 64;
+const INSIDE_RANGE = 330;
+/** Harmless giants and hulls that a mission wants whole. */
+const FRAGILE_FRIENDS: ReadonlySet<string> = new Set(['grazer']);
 
 /**
  * Plays missions through the same commands as a person, so tests can tell whether every
@@ -82,6 +96,8 @@ export class Autopilot {
   private lastLinkId = 0;
   private coilTime = 0;
   private shelter: Shelter | null = null;
+  /** Place out of the beam of the neutron star. */
+  private cover: Vector3 | null = null;
   private lookForShelterAt = 0;
   /** Seconds spent waiting at one errand, and whether that was enough of it for now. */
   private waited = 0;
@@ -89,6 +105,8 @@ export class Autopilot {
   private readonly sight = new Map<number, { at: number; isHidden: boolean }>();
   /** Between walls in this step: dodging means slipping sideways, not turning away. */
   private isInTrench = false;
+  /** Slow, with the guns on something that sits on a wall. */
+  private isAimingAtWall = false;
   /** Unsteady hand: the aim wanders around the target like that of a person. */
   private readonly tremor = new Vector3();
 
@@ -103,7 +121,9 @@ export class Autopilot {
     const { world, player } = mission;
     Object.assign(command, createPilotCommand());
     if (!player.isAlive || player.docking) return command;
+    this.isAimingAtWall = false;
 
+    if (this.flyInside(world, player, dt)) return command;
     const threat = this.findThreat(world, player);
     // With a wall of fire behind it nobody stops to fight or to refuel.
     const fire = world.hazards.find((hazard) => hazard instanceof FireWave);
@@ -119,7 +139,9 @@ export class Autopilot {
 
     if (service) this.dockAt(player, service);
     else if (order && !isSwarmed) this.follow(world, player, order, dt);
+    else if (!target && this.enterPassage(world, player)) command.nextTarget = false;
     else if (errand) this.runErrand(player, errand);
+    else if (target instanceof Mycelion) this.fightRooted(world, player, target, dt);
     else if (target instanceof Boss && target.lane) this.enterLane(player, target, target.lane);
     else if (target) this.fight(world, player, target, dt);
     else this.travel(player, dt, fire);
@@ -128,20 +150,341 @@ export class Autopilot {
 
     if (!service) this.lureIntoIce(world, player);
     this.seekShade(world, player);
+    if (this.hideFromBeam(world, player)) {
+      const isFar = wanted.length() > 45;
+      command.throttle = isFar && player.flight.throttle < 0.8 ? 1 : isFar ? 0 : -1;
+      command.boost = wanted.length() > 420 && player.flight.fuel > 10;
+      command.strafe = 0;
+    }
     if (threat && !this.isInTrench) this.escape(world, player, threat);
     if (!threat) this.keepOutOfLight(world, player);
     this.leaveCoil(world, player);
-    // A roll shakes off whatever clings to the hull.
+    if (this.hasPassenger(world, dt)) command.dodge = true;
+    this.avoidRocks(world, player);
+    this.isInTrench = false;
+    this.avoidSpores(world, player);
+    if (command.firePrimary && this.risksFriend(world, player)) command.firePrimary = false;
+    this.look(player, dt);
+    command.repairKit = player.repairKits > 0 && this.isBadlyHurt(player);
+    return command;
+  }
+
+  /**
+   * Between the walls of a narrow place: follows the middle line, waits in front of shut gates,
+   * and turns on the spot to shoot at whatever is in the same room.
+   */
+  private flyInside(world: World, player: PlayerShip, dt: number): boolean {
+    const place = world.hazards.find(
+      (hazard): hazard is NarrowPlace =>
+        isNarrowPlace(hazard) &&
+        isInside(hazard.passage.locate(player.position, here), hazard.passage),
+    );
+    if (!place) return false;
+    const { command } = this;
+    const { passage, gates } = place;
+    const speed = Math.max(0, Vector3.Dot(player.velocity, here.direction));
+    const gate = gates.find(({ along }) => along > here.along + 4);
+    const room = gate ? gate.along - here.along : Infinity;
+    const target = this.targetInside(world, player, place, gate?.along ?? passage.length);
+
+    let pace = INSIDE_SPEED;
+    if (gate && room < 170) {
+      // The time at which the ship would be in the middle of the gate.
+      const eta = Math.max(0, room - 12) / Math.max(speed, 45);
+      const isFree = [-0.35, 0.1, 0.6].every((s) => gate.isOpenAt(world.time + eta + s));
+      if (!isFree) pace = room < 78 ? 0 : 38;
+    }
+    let ahead = 38 + speed * 0.55;
+    // Something in here to stay at: the place may also lie behind the ship.
+    const stop = this.stopInside(place);
+    if (stop !== null) {
+      const left = stop - here.along;
+      if (left < -28) ahead = -60;
+      if (Math.abs(left) < 90) pace = Math.min(pace, Math.abs(left) < 26 ? 0 : 34);
+    }
+    passage.pointToRef(here.along + ahead, wanted);
+    wanted.subtractInPlace(player.position);
+    if (target) {
+      target.position.subtractToRef(player.position, away);
+      const gap = Math.max(away.length(), 1);
+      if (
+        leadPointToRef(
+          player.position,
+          player.loadout.primary.speed,
+          target.position,
+          target.velocity,
+          lead,
+        )
+      ) {
+        lead.subtractToRef(player.position, away);
+      }
+      wanted.copyFrom(away);
+      this.unsteady(world, gap, dt);
+      forwardToRef(player.flight.aim, forward);
+      const angle = Math.acos(clamp(Vector3.Dot(forward, away) / away.length(), -1, 1));
+      const size = Math.min(target.boundingRadius, 22);
+      command.firePrimary = angle < 0.03 + size / gap && !player.isOverheated;
+      pace = gap > 210 ? 30 : 8;
+    }
+    // A valve right behind the tail is no place to stay.
+    const isInTheDoor = gates.some(
+      ({ along }) => Math.abs(here.along - along) < 52 && along < here.along,
+    );
+    if (isInTheDoor && room > 70) {
+      passage.pointToRef(here.along + 60, wanted);
+      wanted.subtractInPlace(player.position);
+      command.firePrimary = false;
+      pace = INSIDE_SPEED;
+    }
+    if (this.hideFromBeam(world, player)) pace = wanted.length() > 14 ? 40 : 0;
+    // The ship flies where it points: near the wall it stops and slides back to the middle.
+    here.middle.subtractToRef(player.position, away);
+    if (here.offset > here.radius * 0.42) {
+      rightToRef(player.flight.heading, scratch);
+      command.strafe = clamp(Vector3.Dot(away, scratch) / 14, -1, 1);
+      const isLeaving = Vector3.Dot(player.velocity, away) < 0;
+      if (target && isLeaving) pace = 0;
+      if (!target) wanted.normalize().addInPlace(away.scaleInPlace(0.9 / here.radius));
+    }
+    command.throttle = clamp(
+      (pace / player.flight.stats.maxSpeed - player.flight.throttle) * 9,
+      -1,
+      1,
+    );
+    // In a wide room there is space to get out of the way.
+    const threat = here.radius > 60 ? this.findThreat(world, player) : null;
+    if (threat) this.sidestep(world, player, threat);
+    this.shakeOffInside(world, player, dt);
+    this.look(player, dt);
+    command.repairKit = player.repairKits > 0 && this.isBadlyHurt(player);
+    return true;
+  }
+
+  /**
+   * Circles a giant that never moves: from node to node, sprouts first when they are nearly
+   * grown, and into the maw as soon as it hangs open.
+   */
+  private fightRooted(world: World, player: PlayerShip, boss: Mycelion, dt: number): void {
+    const { command } = this;
+    if (boss.isGaping) {
+      this.flyInto(player, boss.stomach);
+      command.boost = Vector3.Distance(player.position, boss.position) > 900;
+      return;
+    }
+    let best = Infinity;
+    for (const { index, root, out } of boss.tentacles) {
+      if (!boss.isAwake(index)) continue;
+      const isAlive = boss.isNodeAlive(index);
+      const grown = boss.regrowth[index] ?? 0;
+      if (!isAlive && grown < 0.45) continue;
+      const gap = Vector3.Distance(root, player.position) + (isAlive ? 0 : 250 - 400 * grown);
+      if (gap >= best) continue;
+      best = gap;
+      goal.copyFrom(root);
+      spot.copyFrom(out);
+    }
+    if (best === Infinity) {
+      // Nothing left to shoot: waits in front of the maw.
+      wanted.copyFrom(boss.position).addInPlaceFromFloats(0, 0, -620);
+      wanted.subtractInPlace(player.position);
+      command.throttle = 1;
+      return;
+    }
+    goal.subtractToRef(player.position, wanted);
+    const gap = Math.max(wanted.length(), 1);
+    future.copyFrom(wanted).scaleInPlace(Math.max(0, gap - 24) / gap);
+    future.addInPlace(player.position);
+    const isClear = world.obstacles.sweep(player.position, future, 2, contact) === null;
+    if (isClear && gap < 640) {
+      this.unsteady(world, gap, dt);
+      forwardToRef(player.flight.aim, forward);
+      const angle = Math.acos(clamp(Vector3.Dot(forward, wanted) / wanted.length(), -1, 1));
+      command.firePrimary = angle < 0.02 + 14 / gap && !player.isOverheated;
+      command.fireSecondary = angle < 0.1 && player.targeting.lockProgress >= 1;
+      command.throttle = gap > 330 ? 0.5 : player.flight.throttle > 0.1 ? -1 : 0;
+      command.strafe = Math.sin(world.time * 0.6) > 0 ? 1 : -1;
+      // The skin behind the node is no wall to turn away from, as long as it is far enough.
+      this.isAimingAtWall = gap > 130;
+      return;
+    }
+    // On the way around the body: towards a place in front of the node, never through the skin.
+    goal.addInPlace(spot.scaleInPlace(300)).subtractToRef(player.position, wanted);
+    player.position.subtractToRef(boss.position, away);
+    const height = away.length();
+    wanted.normalize();
+    away.scaleInPlace(1 / Math.max(height, 1));
+    const down = Vector3.Dot(wanted, away);
+    if (down < 0 && height < 430) wanted.subtractInPlace(away.scaleInPlace(down * 1.15));
+    if (wanted.lengthSquared() < 0.05) rightToRef(player.flight.heading, wanted);
+    command.throttle = 1;
+  }
+
+  /** Inside a narrow place, while the ship is outside of it. */
+  private isWalledOff(world: World, entity: Entity): boolean {
+    return world.hazards.some(
+      (hazard) =>
+        isNarrowPlace(hazard) &&
+        isInside(hazard.passage.locate(entity.position, there), hazard.passage),
+    );
+  }
+
+  /** The way leads into a narrow place: lines up in front of its mouth, then flies in. */
+  private enterPassage(world: World, player: PlayerShip): boolean {
+    const target = this.mission.markers.find(({ kind }) => kind === 'objective')?.target;
+    if (!target) return false;
+    const goal = target instanceof Vector3 ? target : target.position;
+    const place = world.hazards.find(
+      (hazard): hazard is NarrowPlace =>
+        isNarrowPlace(hazard) && isInside(hazard.passage.locate(goal, there), hazard.passage),
+    );
+    if (!place) return false;
+    // Halfway through already: back in at any place from where the line is in sight.
+    const { along } = place.passage.locate(goal, there);
+    for (let back = -120; along > 150 && back < 420; back += 45) {
+      if (along - back <= 60) break;
+      place.passage.pointToRef(along - back, spot);
+      if (world.obstacles.sweep(player.position, spot, 9, contact)) continue;
+      spot.subtractToRef(player.position, wanted);
+      this.command.throttle = player.flight.throttle > 0.55 ? -1 : 1;
+      return true;
+    }
+    this.flyInto(player, place);
+    return true;
+  }
+
+  private flyInto(player: PlayerShip, { passage }: NarrowPlace): void {
+    const [mouth, next] = passage.points;
+    if (!mouth || !next) return;
+    next.subtractToRef(mouth, forward).normalize();
+    player.position.subtractToRef(mouth, away);
+    const before = -Vector3.Dot(away, forward);
+    away.addInPlace(forward.scaleToRef(before, scratch));
+    const aside = away.length();
+    const { command } = this;
+    const isLinedUp = before > 0 && aside < 16 + before * 0.3;
+    if (isLinedUp) {
+      mouth.addToRef(forward.scaleInPlace(40), wanted);
+      const pace = before < 320 ? 0.45 : 1;
+      command.throttle = player.flight.throttle > pace ? -1 : 1;
+    } else {
+      // Beside or behind the mouth: first round it at a distance, then come in along its axis.
+      wanted.copyFrom(mouth).subtractInPlace(forward.scaleInPlace(320));
+      if (before < 90 && aside > 1) wanted.addInPlace(away.scaleInPlace(260 / aside));
+      command.throttle = 1;
+    }
+    wanted.subtractInPlace(player.position);
+  }
+
+  /** Metres from the entrance at which the marked thing of the mission waits, null for none. */
+  private stopInside({ passage }: NarrowPlace): number | null {
+    const goal = this.mission.markers.find(({ kind }) => kind === 'objective')?.target;
+    if (!goal || goal instanceof Vector3) return null;
+    passage.locate(goal.position, there);
+    return isInside(there, passage) ? there.along : null;
+  }
+
+  /**
+   * The beam of the neutron star comes round: turns towards the nearest cover in time and waits
+   * there until it has passed. Returns true while that decides the course (`wanted`).
+   */
+  private hideFromBeam(world: World, player: PlayerShip): boolean {
+    const beam = PulsarBeam.of(world);
+    if (!beam) return false;
+    const seconds = beam.secondsUntil(player.position, world.time);
+    if (seconds > 11) {
+      this.cover = null;
+      return false;
+    }
+    if (world.time >= this.lookForShelterAt) {
+      this.lookForShelterAt = world.time + 0.4;
+      this.cover = beam.findCover(world, this.cover ?? player.position, player);
+    }
+    if (!this.cover) return false;
+    this.cover.subtractToRef(player.position, away);
+    const distance = away.length();
+    if (distance / 75 + 1.1 < seconds) return false;
+    wanted.copyFrom(away);
+    this.waypointTime = 0;
+    return true;
+  }
+
+  /** Out of a red shape without turning away from the fight. */
+  private sidestep(world: World, player: PlayerShip, shape: TelegraphShape): void {
+    const { command } = this;
+    nearestAxisPointToRef(shape, player.position, axisPoint);
+    player.position.subtractToRef(axisPoint, away);
+    if (depthInside(shape, player.position) < -14) return;
+    const side = Vector3.Dot(away, rightToRef(player.flight.heading, scratch));
+    command.strafe = side >= 0 ? 1 : -1;
+    // A roll ends in the wall when that is near.
+    scratch.scaleInPlace(command.strafe * 85);
+    scratch.addInPlace(player.velocity.scaleToRef(0.5, future)).addInPlace(player.position);
+    const isWalled = world.obstacles.sweep(player.position, scratch, 8, contact) !== null;
+    command.dodge =
+      !isWalled && player.flight.dodgeCooldown <= 0 && depthInside(shape, player.position) > -6;
+  }
+
+  /** The nearest thing to shoot at between the ship and the next gate, in plain sight. */
+  private targetInside(
+    world: World,
+    player: PlayerShip,
+    { passage }: NarrowPlace,
+    end: number,
+  ): Entity | null {
+    let nearest = INSIDE_RANGE;
+    let best: Entity | null = null;
+    for (const entity of world.entities) {
+      if (entity.faction !== 'alien' || entity.isUntouchable || !hasSoftSpot(entity)) continue;
+      // The heart of the matter comes before its guests.
+      const bonus = entity instanceof Boss ? 170 : 0;
+      const gap = Vector3.Distance(entity.position, player.position) - bonus;
+      if (gap >= nearest) continue;
+      passage.locate(entity.position, there);
+      if (!isInside(there, passage) || there.along > end) continue;
+      if (this.isBlocked(world, player, entity)) continue;
+      nearest = gap;
+      best = entity;
+    }
+    return best;
+  }
+
+  private isBlocked(world: World, player: PlayerShip, entity: Entity): boolean {
+    const known = this.sight.get(entity.id);
+    if (known && world.time - known.at < SIGHT_SECONDS) return known.isHidden;
+    entity.position.subtractToRef(player.position, away);
+    const gap = Math.max(away.length(), 1);
+    // Up to its near side: things that sit on a wall touch it.
+    away.scaleInPlace(Math.max(0, gap - entity.boundingRadius) / gap).addInPlace(player.position);
+    const isHidden = world.obstacles.sweep(player.position, away, 1.2, contact) !== null;
+    this.sight.set(entity.id, { at: world.time, isHidden });
+    return isHidden;
+  }
+
+  /** Something clings to the hull, and the pilot has noticed. A roll shakes it off. */
+  private hasPassenger(world: World, dt: number): boolean {
     const isCarrying = world.entities.some(
       (entity) => entity instanceof Leech && entity.isAttached,
     );
     this.carryTime = isCarrying ? this.carryTime + dt : 0;
-    if (this.carryTime > REACTION_SECONDS) command.dodge = true;
-    this.avoidRocks(world, player);
-    this.isInTrench = false;
-    this.look(player, dt);
-    command.repairKit = player.repairKits > 0 && this.isBadlyHurt(player);
-    return command;
+    return this.carryTime > REACTION_SECONDS;
+  }
+
+  /** Between walls: an EMP if there is one, otherwise a roll to a side that is free. */
+  private shakeOffInside(world: World, player: PlayerShip, dt: number): void {
+    const { command } = this;
+    if (command.dodge || !this.hasPassenger(world, dt)) return;
+    if (player.abilities[0]?.readiness === 1) {
+      command.ability1 = true;
+      return;
+    }
+    rightToRef(player.flight.heading, scratch);
+    for (const side of [1, -1]) {
+      scratch.scaleToRef(side * 56, future).addInPlace(player.position);
+      if (world.obstacles.sweep(player.position, future, 7, contact)) continue;
+      command.strafe = side;
+      command.dodge = true;
+      return;
+    }
   }
 
   private isSwarmed(world: World, player: PlayerShip): boolean {
@@ -250,13 +593,15 @@ export class Autopilot {
     const wants =
       player.parts.stateOf('hull') >= PartState.Critical || broken.length >= 3
         ? 'repair'
-        : player.flight.fuel < 8 || (player.flight.fuel < 35 && this.isCalm(world, player))
+        : player.flight.fuel < (this.needsBoost(world) ? 26 : 8) ||
+            (player.flight.fuel < 35 && this.isCalm(world, player))
           ? 'fuel'
           : null;
     const mustReturn = this.mission.markers.length > 0 && this.isOnlyGoalAStation(world);
     let nearest: Station | null = null;
     for (const entity of world.entities) {
       if (!(entity instanceof Station) || !entity.isAlive) continue;
+      if (entity instanceof AbandonedStation && entity.power < 3) continue;
       if (!mustReturn && entity.service !== wants) continue;
       if (
         !nearest ||
@@ -283,6 +628,11 @@ export class Autopilot {
     return hasPump;
   }
 
+  /** A task ahead that cannot be done without boost. */
+  private needsBoost(world: World): boolean {
+    return world.entities.some((entity) => entity instanceof Turbine && !entity.isRunning);
+  }
+
   private isOnlyGoalAStation(world: World): boolean {
     return (
       this.mission.markers.every(({ kind }) => kind === 'station') &&
@@ -304,6 +654,7 @@ export class Autopilot {
       if (isHidden(world, entity) || !hasSoftSpot(entity)) continue;
       const priority = entity instanceof EnemyShip ? entity.priority : 0;
       if (priority === -Infinity || this.seesThrough(world, entity)) continue;
+      if (!(entity instanceof Boss) && this.isWalledOff(world, entity)) continue;
       const isBehindCover = this.isHidden(world, player, entity);
       if (isBehindCover && hasWay) continue;
       // Closed claws and sleeping guns are not worth a shot.
@@ -379,9 +730,23 @@ export class Autopilot {
   }
 
   /** Shoots at a thing from a distance, or flies to a place. */
-  private runErrand(player: PlayerShip, { place, range, isPassing }: Errand): void {
+  private runErrand(player: PlayerShip, errand: Errand): void {
+    const { place, range, isPassing, isRush, velocity } = errand;
     const { command } = this;
     place.subtractToRef(player.position, wanted);
+    if (isRush) {
+      forwardToRef(player.flight.aim, forward);
+      command.throttle = 1;
+      const isOnCourse = Vector3.Dot(forward, wanted) > wanted.length() * 0.95;
+      command.boost = isOnCourse;
+      // The rim of the ring is no wall to swerve from once the ship flies at its middle.
+      this.isAimingAtWall = isOnCourse;
+      return;
+    }
+    if (velocity) {
+      this.keepWith(player, velocity);
+      return;
+    }
     const distance = Math.max(wanted.length(), 1);
     forwardToRef(player.flight.aim, forward);
     if (range === null) {
@@ -399,6 +764,45 @@ export class Autopilot {
     command.throttle = distance > range ? 1 : player.flight.throttle > 0.08 ? -1 : 0;
     // Too close to hit a rim: swing out sideways and come back.
     if (distance < range * 0.45) command.strafe = 1;
+  }
+
+  /** Flies beside something that moves: `wanted` is the way to the place next to it. */
+  private keepWith(player: PlayerShip, velocity: Vector3): void {
+    const { command } = this;
+    const { stats, throttle } = player.flight;
+    const gap = wanted.length();
+    // Closes the gap in a second and a half, on top of the speed of the place itself.
+    wanted.scaleInPlace(Math.min(0.65, 190 / Math.max(gap, 1))).addInPlace(velocity);
+    const pace = wanted.length() / stats.maxSpeed;
+    command.throttle = clamp((pace - throttle) * 8, -1, 1);
+    command.boost = gap > 900 && player.flight.fuel > 30;
+  }
+
+  /** Something that must not be hit lies in the line of fire. */
+  private risksFriend(world: World, player: PlayerShip): boolean {
+    if (!world.entities.some(({ kind }) => FRAGILE_FRIENDS.has(kind))) return false;
+    forwardToRef(player.flight.aim, forward).scaleToRef(1200, future);
+    const hit = world.sweep(player.position, future.addInPlace(player.position), 5, 'player');
+    return hit?.entity ? FRAGILE_FRIENDS.has(hit.entity.kind) : false;
+  }
+
+  /** Leaves a cloud of spores by the short way, and does not turn into one that is thick. */
+  private avoidSpores(world: World, player: PlayerShip): void {
+    const field = world.hazards.find((hazard) => hazard instanceof SporeField);
+    if (!field) return;
+    future.copyFrom(player.velocity).scaleInPlace(1.1).addInPlace(player.position);
+    for (const cloud of field.clouds) {
+      if (cloud.density < HARMFUL_DENSITY * 1.3) continue;
+      const isInside = cloud.densityAt(player.position) > HARMFUL_DENSITY;
+      if (!isInside && cloud.densityAt(future) < HARMFUL_DENSITY) continue;
+      player.position.subtractToRef(cloud.position, away);
+      if (away.lengthSquared() < 1) upToRef(player.flight.heading, away);
+      wanted.normalize().addInPlace(away.normalize().scaleInPlace(isInside ? 2.2 : 1.2));
+      if (isInside) {
+        this.command.throttle = 1;
+        this.command.boost = player.flight.fuel > 20;
+      }
+    }
   }
 
   /** The part of a large ship worth shooting at, or its centre. */
@@ -523,6 +927,9 @@ export class Autopilot {
     command.fireSecondary = player.targeting.lockProgress >= 1 && distance < 900 && angle < 0.25;
     command.throttle = distance > 420 ? 1 : player.flight.throttle > 0.45 ? -1 : 0;
     command.boost = distance > 1500 && angle < 0.3 && player.flight.fuel > 25;
+    if (target instanceof Scavenger && target.hasLoot) {
+      command.boost = distance > 330 && angle < 0.5 && player.flight.fuel > 5;
+    }
     command.nextTarget = player.targetId !== target.id && world.rng.chance(0.05);
     command.strafe = !isLarge ? 0 : Math.sin(world.time * 0.7) > 0 ? 1 : -1;
     const near = world.entities.filter(
@@ -625,13 +1032,27 @@ export class Autopilot {
       const isAhead = Vector3.Dot(forward, wanted) > distance * 0.9;
       command.boost = isAhead && distance > 300 && fire.leadOf(player.position) < 1000;
     }
+    const trace = HeatTrace.of(this.mission.world);
+    if (trace?.hunters === 0 && this.mission.holdsFire) {
+      // Everything around is asleep: past it at a crawl, and faster where nobody is near.
+      const isClose = this.mission.world.entities.some(
+        (entity) =>
+          entity instanceof Leech && Vector3.Distance(entity.position, player.position) < 620,
+      );
+      command.boost = false;
+      const pace = isClose ? 0.27 : 0.75;
+      command.throttle = clamp((pace - player.flight.throttle) * 8, -1, 1);
+    }
     if (!(marker.target instanceof Vector3) && marker.kind === 'objective') {
       // Solid things are looked at from beside them.
       const reach = marker.target.boundingRadius + 70;
       if (distance < reach) command.throttle = player.flight.throttle > 0 ? -1 : 0;
     }
     // Circling a waypoint at full speed happens to people too: slow down when it takes long.
-    if (this.waypointTime > 40) command.throttle = player.flight.throttle > 0.35 ? -1 : 0;
+    if (this.waypointTime > 40) {
+      const { throttle } = player.flight;
+      command.throttle = throttle > 0.35 ? -1 : throttle < 0.25 ? 1 : 0;
+    }
     if (distance < 200) this.waypointTime = 0;
   }
 
@@ -694,7 +1115,10 @@ export class Autopilot {
     command.strafe = side >= 0 ? 1 : -1;
     // A roll into the rock next to the ship would hurt more than most attacks.
     scratch.scaleToRef(command.strafe * 75, future).addInPlace(player.position);
-    const isWalled = world.obstacles.sweep(player.position, future, 9, contact) !== null;
+    const hull = world.sweep(player.position, future, 9, 'player')?.entity;
+    const isWalled =
+      world.obstacles.sweep(player.position, future, 9, contact) !== null ||
+      (hull?.boundingRadius ?? 0) > 60;
     if (isWalled) command.strafe = 0;
     command.dodge =
       player.flight.dodgeCooldown <= 0 && Math.abs(side) > 0.25 && command.strafe !== 0;
@@ -798,6 +1222,7 @@ export class Autopilot {
   }
 
   private avoidRocks(world: World, player: PlayerShip): void {
+    if (this.isAimingAtWall) return;
     const speed = player.velocity.length();
     if (speed > 95 && this.isConfined(world, player)) {
       this.command.boost = false;
@@ -810,7 +1235,10 @@ export class Autopilot {
       axisPoint.subtractInPlace(rock.position);
       if (axisPoint.lengthSquared() < 1) upToRef(player.flight.heading, axisPoint);
       wanted.normalize();
-      if (rock.radius <= WALL_RADIUS) {
+      if (isBuilt(rock)) {
+        // The middle of a large wreck says nothing about its walls: their faces do.
+        wanted.addInPlace(contact.normal.scaleToRef(2 * (1.2 - contact.distance), scratch));
+      } else if (rock.radius <= WALL_RADIUS) {
         wanted.addInPlace(axisPoint.normalize().scaleInPlace(2.4));
       }
       if (contact.distance < 0.5 && speed > 80) this.command.throttle = -1;
@@ -828,10 +1256,15 @@ export class Autopilot {
         25,
         contact,
       );
-      if (wall && wall.radius > WALL_RADIUS) {
+      if (wall && isBuilt(wall)) {
+        if (contact.distance < 0.45) this.slideAlong(player, null);
+        this.command.boost = false;
+      } else if (wall && wall.radius > WALL_RADIUS) {
         this.slideAlong(player, wall.position);
         this.command.boost = false;
-      } else if (rock && rock.radius > WALL_RADIUS) this.slideAlong(player, rock.position);
+      } else if (rock && !isBuilt(rock) && rock.radius > WALL_RADIUS) {
+        this.slideAlong(player, rock.position);
+      }
     }
     for (const body of world.bodies) {
       player.position.subtractToRef(body.position, axisPoint);
@@ -859,8 +1292,10 @@ export class Autopilot {
   }
 
   /** Too large to swerve past at the last moment: turns along the face of the rock. */
-  private slideAlong(player: PlayerShip, center: Vector3): void {
-    player.position.subtractToRef(center, away).normalize();
+  private slideAlong(player: PlayerShip, center: Vector3 | null): void {
+    // Without a centre: along the face that the last sweep met.
+    if (center) player.position.subtractToRef(center, away).normalize();
+    else away.copyFrom(contact.normal);
     wanted.normalize();
     const into = Vector3.Dot(wanted, away);
     if (into > 0.2) return;
@@ -887,6 +1322,11 @@ function hasSoftSpot({ shapes, parts }: Entity): boolean {
   return shapes.some(
     ({ part }) => parts.armourOf(part) < 0.9 && parts.stateOf(part) !== PartState.Broken,
   );
+}
+
+/** Put together from many volumes, with passages between them: a wreck, the body of a giant. */
+function isBuilt({ shapes }: Obstacle): boolean {
+  return shapes !== null && shapes.length > 1;
 }
 
 /** Metres inside the shape, negative outside. */
@@ -927,3 +1367,5 @@ const turn = new Vector3();
 const end = new Vector3();
 const attitude = new Quaternion();
 const contact = new Contact();
+const here = createPassagePlace();
+const there = createPassagePlace();
