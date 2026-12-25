@@ -20,6 +20,9 @@ import { clamp } from './mathUtils';
 import { ObstacleField } from './ObstacleField';
 import type { Obstacle } from './ObstacleField';
 import type { PlayerShip } from './PlayerShip';
+import { CombatDirector } from './CombatDirector';
+import type { Difficulty } from './CombatDirector';
+import { PickupSystem } from './PickupSystem';
 import { ProjectileSystem } from './ProjectileSystem';
 import { TelegraphSystem } from './TelegraphSystem';
 
@@ -57,6 +60,8 @@ export class World {
   readonly obstacles = new ObstacleField();
   readonly projectiles = new ProjectileSystem();
   readonly telegraphs = new TelegraphSystem();
+  readonly pickups = new PickupSystem();
+  readonly director: CombatDirector;
   readonly bodies: CelestialBody[] = [];
   readonly entities: Entity[] = [];
   readonly rng: Rng;
@@ -67,8 +72,9 @@ export class World {
   private nextId = 1;
   private readonly hit = new WorldHit();
 
-  constructor(seed: string) {
+  constructor(seed: string, difficulty: Difficulty = 'normal') {
     this.rng = new Rng(seed);
+    this.director = new CombatDirector(difficulty);
   }
 
   /** Unique id for entities and obstacles. */
@@ -86,6 +92,7 @@ export class World {
   }
 
   spawnPlayer(player: PlayerShip): PlayerShip {
+    player.parts.damageScale = this.director.playerDamage;
     this.player = this.spawn(player);
     return player;
   }
@@ -113,6 +120,7 @@ export class World {
     }
     this.projectiles.step(this, dt);
     this.telegraphs.step(this, dt);
+    this.pickups.step(this, dt);
     this.removeDead();
   }
 
@@ -253,6 +261,7 @@ export class World {
       normal: surfaceNormal.clone(),
       direction: direction.clone(),
       severity: clamp(amount / FULL_SEVERITY_DAMAGE, 0, 1),
+      isDeflected: result.wasDeflected,
     });
     if (result.shieldCollapsed) {
       this.events.emit('shieldChanged', { entityId: entity.id, isUp: false, position: at });

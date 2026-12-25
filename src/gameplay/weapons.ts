@@ -97,3 +97,66 @@ export const PLAYER_WEAPONS = {
     homing: 2.6,
   },
 } as const satisfies Record<string, WeaponDef>;
+
+/**
+ * Weapons of the aliens. No single shot may lower an intact ship part by a state: anything
+ * that strong has to be a telegraphed attack.
+ */
+export const ALIEN_WEAPONS = {
+  alienBolt: {
+    id: 'alienBolt',
+    damageKind: 'plasma',
+    damage: 7,
+    interval: 0.16,
+    speed: 520,
+    life: 2,
+    radius: 0.8,
+    spread: 0,
+    pellets: 1,
+    heat: 0,
+    blastRadius: 0,
+    homing: 0,
+  },
+  alienNeedle: {
+    id: 'alienNeedle',
+    damageKind: 'plasma',
+    damage: 9,
+    interval: 0.1,
+    speed: 680,
+    life: 1.7,
+    radius: 0.7,
+    spread: 0,
+    pellets: 1,
+    heat: 0,
+    blastRadius: 0,
+    homing: 0,
+  },
+  alienFlak: {
+    id: 'alienFlak',
+    damageKind: 'plasma',
+    damage: 13,
+    interval: 0.5,
+    speed: 360,
+    life: 3.2,
+    radius: 1.6,
+    spread: 0,
+    pellets: 1,
+    heat: 0,
+    blastRadius: 9,
+    homing: 0,
+  },
+  alienMissile: {
+    id: 'alienMissile',
+    damageKind: 'explosive',
+    damage: 17,
+    interval: 0.4,
+    speed: 235,
+    life: 7,
+    radius: 1.4,
+    spread: 0,
+    pellets: 1,
+    heat: 0,
+    blastRadius: 10,
+    homing: 1.15,
+  },
+} as const satisfies Record<string, WeaponDef>;

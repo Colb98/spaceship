@@ -4,16 +4,22 @@ import { createPilotCommand } from '@/contracts/command';
 import type { PilotCommand } from '@/contracts/command';
 import { PartState } from '@/contracts/parts';
 import type { ShipPartId } from '@/contracts/parts';
+import type { PickupKind } from '@/contracts/events';
 import type { SurfaceKind } from '@/contracts/surfaces';
 
+import { AbilitySlot } from './abilities';
+import type { AbilityId } from './abilities';
 import { leadPointToRef } from './ballistics';
 import type { ColliderShape } from './collision';
+import { DOCK_RANGE, Docking } from './Docking';
 import { Entity } from './Entity';
 import { BASE_FLIGHT_STATS, FlightModel } from './FlightModel';
 import type { FlightCondition, FlightStats } from './FlightModel';
 import { clamp, forwardToRef, rotateToRef, upToRef } from './mathUtils';
 import { PartModel } from './PartModel';
 import type { PartSpec, ShieldSpec } from './PartModel';
+import { Station } from './Station';
+import { Targeting } from './Targeting';
 import { PLAYER_WEAPONS } from './weapons';
 import type { WeaponDef } from './weapons';
 import type { World } from './World';
@@ -30,6 +36,7 @@ export interface PlayerLoadout {
   secondary: WeaponDef;
   secondaryAmmo: number;
   repairKits: number;
+  abilities: readonly AbilityId[];
   /** Aim assist cone in radians. 0 turns it off. */
   aimAssist: number;
 }
@@ -50,6 +57,7 @@ export const BASE_LOADOUT: Readonly<PlayerLoadout> = {
   secondary: PLAYER_WEAPONS.homingMissile,
   secondaryAmmo: 12,
   repairKits: 2,
+  abilities: ['emp'],
   aimAssist: 0.022,
 };
 
@@ -102,8 +110,16 @@ export class PlayerShip extends Entity {
   isOverheated = false;
   secondaryAmmo: number;
   repairKits: number;
-  /** Selected target, 0 for none. */
-  targetId = 0;
+  readonly targeting = new Targeting();
+  readonly abilities: readonly AbilitySlot[];
+  /** Collected during this mission. */
+  scrap = 0;
+  cores = 0;
+  /** Station in reach that would let the ship dock now. */
+  dockable: Station | null = null;
+  docking: Docking | null = null;
+  /** Seconds left with dead instruments after an EMP hit. */
+  disrupted = 0;
   /** Point in space under the crosshair. */
   readonly aimPoint = new Vector3();
 
@@ -118,6 +134,12 @@ export class PlayerShip extends Entity {
     this.flight = new FlightModel({ ...loadout.flight });
     this.secondaryAmmo = loadout.secondaryAmmo;
     this.repairKits = loadout.repairKits;
+    this.abilities = loadout.abilities.map((id) => new AbilitySlot(id));
+  }
+
+  /** Selected enemy, 0 for none. */
+  get targetId(): number {
+    return this.targeting.targetId;
   }
 
   override rememberState(): void {
@@ -131,6 +153,10 @@ export class PlayerShip extends Entity {
 
   step(world: World, dt: number): void {
     const { flight, command } = this;
+    if (this.docking) {
+      this.stepDocking(world, this.docking, dt);
+      return;
+    }
     const wasBoosting = flight.isBoosting;
     const couldDodge = flight.dodgeCooldown <= 0;
     flight.condition = this.flightCondition();
@@ -157,8 +183,76 @@ export class PlayerShip extends Entity {
 
     this.collide(world);
     if (!this.isAlive) return;
+    this.disrupted = Math.max(0, this.disrupted - dt);
     this.updateAimPoint(world);
+    this.targeting.step(world, this, command.nextTarget, dt);
+    this.abilities.forEach((slot, index) => {
+      slot.step(world, this, index === 0 ? command.ability1 : command.ability2, dt);
+    });
     this.updateWeapons(world, dt);
+    this.findDock(world);
+    if (command.interact && this.dockable) this.startDocking(this.dockable);
+  }
+
+  /** EMP hit: the shield collapses, the lock is lost and the HUD goes wild for a while. */
+  disrupt(world: World, seconds: number): void {
+    this.disrupted = Math.max(this.disrupted, seconds);
+    this.targeting.lockProgress = 0;
+    if (!this.parts.isShieldUp) return;
+    this.parts.shield = 0;
+    world.events.emit('shieldChanged', {
+      entityId: this.id,
+      isUp: false,
+      position: this.position.clone(),
+    });
+  }
+
+  isAbilityActive(id: AbilityId): boolean {
+    return this.abilities.some((slot) => slot.id === id && slot.isActive);
+  }
+
+  collect(kind: PickupKind, amount: number): void {
+    if (kind === 'scrap') this.scrap += amount;
+    else if (kind === 'core') this.cores += amount;
+    else if (kind === 'repairKit') this.repairKits += amount;
+    else this.secondaryAmmo += amount;
+  }
+
+  /** Turns the whole ship, aim included, while something else does the flying. */
+  holdAttitude(rotation: Quaternion): void {
+    this.flight.aim.copyFrom(rotation);
+    this.flight.heading.copyFrom(rotation);
+    this.flight.rotation.copyFrom(rotation);
+    this.flight.turnVelocity.setAll(0);
+    this.flight.bank = 0;
+    this.rotation.copyFrom(rotation);
+  }
+
+  startDocking(station: Station): void {
+    this.docking = new Docking(station, this);
+    this.dockable = null;
+    this.flight.isBoosting = false;
+    this.flight.throttle = 0.5;
+  }
+
+  private stepDocking(world: World, docking: Docking, dt: number): void {
+    // Safe inside the bay: docking must never be a trap.
+    this.isUntouchable = true;
+    if (docking.step(world, this, this.command.interact, dt)) return;
+    this.docking = null;
+    this.isUntouchable = false;
+  }
+
+  private findDock(world: World): void {
+    this.dockable = null;
+    let nearest = DOCK_RANGE;
+    for (const entity of world.entities) {
+      if (!(entity instanceof Station) || !entity.isAlive || entity.faction !== 'player') continue;
+      const distance = Vector3.Distance(entity.dockPosition, this.position);
+      if (distance >= nearest) continue;
+      nearest = distance;
+      this.dockable = entity;
+    }
   }
 
   /** Sets position, attitude and speed in one go, for mission starts and docking. */
@@ -299,8 +393,9 @@ export class PlayerShip extends Entity {
   /** Both wing guns fire together; a broken wing silences its gun. */
   private firePrimary(world: World): void {
     const weapon = this.loadout.primary;
-    this.primaryCooldown = weapon.interval;
-    this.heat += weapon.heat;
+    const isOverdriven = this.isAbilityActive('overdrive');
+    this.primaryCooldown = weapon.interval * (isOverdriven ? 0.6 : 1);
+    if (!isOverdriven) this.heat += weapon.heat;
     if (this.heat >= 1) {
       this.heat = 1;
       this.isOverheated = true;
@@ -321,7 +416,11 @@ export class PlayerShip extends Entity {
     this.secondaryCooldown = weapon.interval;
     this.secondaryAmmo--;
     const side = this.secondaryAmmo % 2 === 0 ? 1 : -1;
-    this.launch(world, weapon, missileMuzzle.set(side * 2.4, -0.9, 0.5), this.targetId);
+    this.launch(world, weapon, missileMuzzle.set(side * 2.4, -0.9, 0.5), this.lockedTargetId);
+  }
+
+  private get lockedTargetId(): number {
+    return this.targeting.lockProgress >= 1 ? this.targetId : 0;
   }
 
   private launch(world: World, weapon: WeaponDef, offset: Vector3, targetId: number): void {

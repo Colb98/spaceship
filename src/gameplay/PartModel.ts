@@ -6,6 +6,10 @@ export interface PartSpec {
   toughness: number;
   /** The owner dies when a vital part breaks. */
   isVital?: boolean;
+  /** Share of the damage to this part, once broken, that goes on into the vital part. */
+  overflow?: number;
+  /** Starting armour, see `PartModel.setArmour`. */
+  armour?: number;
 }
 
 export interface ShieldSpec {
@@ -25,19 +29,23 @@ export interface DamageResult {
   /** The shield took everything. */
   wasShielded: boolean;
   shieldCollapsed: boolean;
+  /** Armour stopped nearly everything: the shot was wasted on this part. */
+  wasDeflected: boolean;
   changes: PartChange[];
   isFatal: boolean;
 }
 
 const SCRATCHED_BELOW = 0.74;
 const CRITICAL_BELOW = 0.38;
-/** Share of the damage to a broken part that goes on into the hull. */
-const OVERFLOW_SHARE = 0.7;
+const DEFAULT_OVERFLOW = 0.7;
+/** From this armour on, hits count as deflected and look like it. */
+const DEFLECT_ARMOUR = 0.8;
 
 interface PartRuntime {
   readonly spec: PartSpec;
   toughness: number;
   remaining: number;
+  armour: number;
   state: PartState;
 }
 
@@ -64,6 +72,7 @@ export class PartModel {
         spec,
         toughness: spec.toughness,
         remaining: spec.toughness,
+        armour: spec.armour ?? 0,
         state: PartState.Intact,
       };
       this.parts.set(spec.id, part);
@@ -95,6 +104,21 @@ export class PartModel {
     return part ? part.remaining / part.toughness : 1;
   }
 
+  /** 0 lets all damage through, 1 stops everything: closed bay doors, a shielded core. */
+  setArmour(id: string, armour: number): void {
+    const part = this.parts.get(id);
+    if (part) part.armour = armour;
+  }
+
+  armourOf(id: string): number {
+    return this.parts.get(id)?.armour ?? 0;
+  }
+
+  /** Number of the given parts that are broken. */
+  countBroken(ids: readonly string[]): number {
+    return ids.filter((id) => this.stateOf(id) === PartState.Broken).length;
+  }
+
   ids(): IterableIterator<string> {
     return this.parts.keys();
   }
@@ -115,6 +139,7 @@ export class PartModel {
     const result: DamageResult = {
       wasShielded: false,
       shieldCollapsed: false,
+      wasDeflected: false,
       changes: [],
       isFatal: false,
     };
@@ -134,9 +159,12 @@ export class PartModel {
     }
 
     const part = this.parts.get(id) ?? this.vital;
+    result.wasDeflected = part.armour >= DEFLECT_ARMOUR;
+    left *= 1 - part.armour;
     const taken = Math.min(part.remaining, left);
     this.setRemaining(part, part.remaining - taken, result.changes);
-    const overflow = (left - taken) * OVERFLOW_SHARE;
+    const overflow =
+      (left - taken) * (part.spec.overflow ?? DEFAULT_OVERFLOW) * (1 - this.vital.armour);
     if (overflow > 0 && part !== this.vital) {
       this.setRemaining(this.vital, this.vital.remaining - overflow, result.changes);
     }

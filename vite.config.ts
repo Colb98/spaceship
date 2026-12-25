@@ -13,6 +13,7 @@ export default defineConfig({
   server: {
     host: true, // reachable from phones on the same network
     port: 5173,
+    watch: { ignored: ['**/.claude/worktrees/**', '**/.shots/**'] },
     strictPort: false, // agents run several dev servers side by side
   },
   preview: {
