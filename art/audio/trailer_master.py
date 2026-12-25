@@ -66,13 +66,32 @@ def limiter(x: np.ndarray, ceiling: float, release: float = 0.09) -> np.ndarray:
     return np.interp(np.arange(len(x)), np.arange(n) * step + step / 2, smooth)
 
 
-def master(stems: dict[str, np.ndarray], target: float, ceiling: float) -> tuple[dict[str, np.ndarray], float]:
-    """Brings the sum of the stems to a loudness. Returns the stems and the deepest limiting in dB."""
-    total = sum(stems.values())
-    volume = 10 ** ((target - integrated(total)) / 20)
-    for _ in range(6):
-        change = limiter(total * volume, ceiling) * volume
-        volume *= 10 ** ((target - integrated(total * change[:, None])) / 20)
-    change = limiter(total * volume, ceiling)
-    deepest = float(20 * np.log10(change.min()))
-    return {name: x * (change * volume)[:, None] for name, x in stems.items()}, deepest
+def rounded(x: np.ndarray, top: float = 0.8, knee: float = 0.5) -> np.ndarray:
+    """Bends peaks above `knee` softly towards `top`, as tape does: density instead of pumping."""
+    size = np.abs(x)
+    over = size > knee
+    y = x.copy()
+    y[over] = np.sign(x[over]) * (knee + (top - knee) * np.tanh((size[over] - knee) / (top - knee)))
+    return y
+
+
+def master(
+    stems: dict[str, np.ndarray], loud: list[tuple[int, int]], target: float, ceiling: float
+) -> tuple[dict[str, np.ndarray], np.ndarray]:
+    """Brings the loud sections (from sample to sample) to `target` LUFS. Everything else keeps its distance to them.
+
+    Returns the stems and the volume of the limiter over time.
+    """
+    def loudness(x: np.ndarray) -> float:
+        return integrated(np.concatenate([x[start:end] for start, end in loud]))
+
+    volume = 10 ** ((target - loudness(sum(stems.values()))) / 20)
+    for _ in range(5):
+        bent = {name: rounded(x * volume) for name, x in stems.items()}
+        total = sum(bent.values())
+        limit = limiter(total, ceiling)
+        now = loudness(total * limit[:, None])
+        if abs(now - target) < 0.02:
+            break
+        volume *= 10 ** ((target - now) / 20)
+    return {name: x * limit[:, None] for name, x in bent.items()}, limit

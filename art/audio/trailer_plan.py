@@ -16,9 +16,16 @@ ROOT = Path(__file__).parents[2]
 TIMELINE = ROOT / 'scripts' / 'trailer' / 'timeline.json'
 # Tempo of the recording. Another tempo in the timeline plays it, and everything tuned to it, faster or slower.
 TRACK_BPM = 125.0
-TAIL = 1.5
 
 Item = dict[str, Any]
+# Section -> the shot with which it begins.
+SECTIONS = {
+    'wound': 'torn', 'damage': 'damage', 'drift': 'drift', 'relight': 'relight', 'approach': 'approach', 'eye': 'eye',
+    'charge': 'charge', 'race': 'canopy', 'hush': 'hush', 'storm': 'trench', 'duel': 'crown', 'collapse': 'collapse',
+    'blast': 'blast', 'embers': 'aftermath', 'logo': 'logo',
+}
+# Beats of nothing between the collapse of the last boss and its explosion.
+HOLLOW = 1.5
 
 
 @dataclass(frozen=True)
@@ -27,16 +34,19 @@ class Plan:
 
     bpm: float
     beats: float
+    # Seconds after the last beat.
+    tail: float
     clips: list[Item]
     titles: list[Item]
-    # The last shot of act 1 ends: black and silent until the drop.
-    blackout: float
-    drop: float
-    boss: float
-    breakdown: float
-    climax: float
-    blast: float
-    logo: float
+    # Beat of each section, see `read`.
+    starts: dict[str, float]
+
+    def __getattr__(self, name: str) -> float:
+        """`plan.blast` is the beat at which the section 'blast' begins."""
+        starts = self.__dict__.get('starts', {})
+        if name not in starts:
+            raise AttributeError(name)
+        return starts[name]
 
     @property
     def beat(self) -> float:
@@ -49,7 +59,12 @@ class Plan:
 
     @property
     def samples(self) -> int:
-        return round((self.beats * self.beat + TAIL) * RATE)
+        return round((self.beats * self.beat + self.tail) * RATE)
+
+    @property
+    def silences(self) -> list[tuple[float, float]]:
+        """From where to where there is no sound at all."""
+        return [(self.black, self.drop), (self.dark, self.relight), (self.hush, self.storm), (self.hollow, self.blast)]
 
     def at(self, beat: float) -> int:
         """Sample at which a beat begins."""
@@ -66,29 +81,27 @@ class Plan:
 def read(path: Path = TIMELINE, bpm: float | None = None) -> Plan:
     data = json.loads(path.read_text())
     clips = sorted(data['clips'], key=lambda clip: clip['at'])
+    shots = {clip['shot']: clip for clip in clips}
+    missing = set(SECTIONS.values()) - shots.keys()
+    if missing:
+        raise SystemExit(f'The timeline has no shots {sorted(missing)}, with which sections of the music begin.')
     drop = min(flash['at'] for flash in data['flashes'])
-    act = [clip for clip in clips if clip['at'] < drop]
-    logo = next(clip['at'] for clip in clips if clip['shot'] == 'logo')
-    white = max((flash for flash in data['flashes'] if flash['at'] < logo), key=lambda flash: flash['strength'])
-    boss = min(title['at'] for title in data['titles'] if title['kind'] == 'name')
-    # The picture narrows for the breakdown and opens again for the climax.
-    narrow = next(i for i, bar in enumerate(data['bars']) if bar['at'] > drop and bar['ratio'] > 2)
-    plan = Plan(
-        bpm=bpm or data['bpm'],
-        beats=data['beats'],
-        clips=clips,
-        titles=data['titles'],
-        blackout=act[-1]['at'] + act[-1]['beats'],
-        drop=drop,
-        boss=boss,
-        breakdown=data['bars'][narrow]['at'],
-        climax=data['bars'][narrow + 1]['at'],
-        blast=white['at'],
-        logo=logo,
-    )
-    order = [plan.blackout, plan.drop, plan.boss, plan.breakdown, plan.climax, plan.blast, plan.logo, plan.beats]
-    if order != sorted(order):
-        raise SystemExit(f'The sections of the timeline are out of order: {order}')
+    before = [clip for clip in clips if clip['at'] < drop][-1]
+    starts = {name: shots[shot]['at'] for name, shot in SECTIONS.items()}
+    starts |= {
+        'black': before['at'] + before['beats'],
+        'drop': drop,
+        'boss': min(title['at'] for title in data['titles'] if title['kind'] == 'name'),
+        'dark': shots['drift']['at'] + shots['drift']['beats'],
+        'hollow': starts['blast'] - HOLLOW,
+        'ash': shots['aftermath']['at'] + shots['aftermath']['beats'],
+        'words': next(title['at'] for title in data['titles'] if starts['blast'] < title['at'] < starts['logo']),
+    }
+    order = ['black', 'drop', 'boss', 'wound', 'damage', 'drift', 'dark', 'relight', 'approach', 'eye', 'charge', 'race',
+             'hush', 'storm', 'duel', 'collapse', 'hollow', 'blast', 'embers', 'ash', 'words', 'logo']
+    if any(starts[a] > starts[b] for a, b in zip(order, order[1:])):
+        raise SystemExit(f'The sections of the timeline are out of order: {[(name, starts[name]) for name in order]}')
+    plan = Plan(bpm or data['bpm'], data['beats'], data.get('tail', 1.5), clips, data['titles'], starts)
     if not 0.955 < plan.pitch < 1.045:
         raise SystemExit(f'{plan.bpm} BPM is too far from the {TRACK_BPM:.0f} BPM of the recording.')
     return plan
@@ -126,6 +139,21 @@ def curve(plan: Plan, *points: tuple[float, float]) -> np.ndarray:
 
 def decibels(x: np.ndarray) -> np.ndarray:
     return 10 ** (x / 20)
+
+
+def settled(x: np.ndarray, *points: tuple[float, float], window: float = 0.35) -> np.ndarray:
+    """Bends the loudness of a long sound to a line through (second, dB) points, slowly enough not to be noticed."""
+    from scipy.ndimage import gaussian_filter1d
+
+    step = RATE // 100
+    y = studio.filtered(x, None, 90, 1)
+    power = np.add.reduceat((y**2).reshape(len(y), -1).mean(axis=1), np.arange(0, len(y), step)) / step
+    level = 10 * np.log10(gaussian_filter1d(power, window * 100 / 2) + 1e-12)
+    seconds = np.arange(len(level)) / 100
+    wanted = np.interp(seconds, [at for at, _ in points], [value for _, value in points])
+    change = gaussian_filter1d(np.clip(wanted - level, -40, 24), window * 100 / 4)
+    volume = decibels(np.interp(np.arange(len(x)) / RATE, seconds, change))
+    return x * (volume if x.ndim == 1 else volume[:, None])
 
 
 def sweep(x: np.ndarray, *points: tuple[float, float]) -> np.ndarray:

@@ -1,4 +1,4 @@
-"""Instruments of the trailer's sound design: braams, drums, risers, the big explosion, the last shimmer.
+"""Instruments of the trailer's sound design: braams, drums, risers, the last shimmer.
 
 Recordings from `sources/` carry the character, synthetic layers the tuned bass and the size. Every function
 returns a mono or stereo array, tuned to the key of the music.
@@ -7,11 +7,12 @@ returns a mono or stereo array, tuned to the key of the music.
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import lru_cache
 
 import numpy as np
 
 import studio
-from names import A1, A2, B, BREATH, C, F, HORN, ICE, M, PORTA, RAIN, SPARK, SPLAT, SWOSH, W, X, pick
+from names import A1, A2, B, BREATH, C, F, HORN, ICE, M, PORTA, SPARK, SPLAT, SWOSH, W, X, pick
 from studio import RATE, bend, crowd, drive, edges, filtered, mix, noise, take, tremble
 from trailer_plan import hall, sweep, unit
 
@@ -88,6 +89,7 @@ def fade(x: np.ndarray, *points: tuple[float, float]) -> np.ndarray:
 # Drums --------------------------------------------------------------------------------------
 
 
+@lru_cache(maxsize=None)
 def snap(v: int) -> np.ndarray:
     """The first ten milliseconds of a hit: hard, bright and gone, so that it cuts through a full mix."""
     t = np.arange(int(0.12 * RATE)) / RATE
@@ -116,6 +118,11 @@ def impact(root: float, v: int = 0, tail: float = 3.2) -> np.ndarray:
 
 
 def taiko(v: int, root: float) -> np.ndarray:
+    return _taiko(v % 12, root)
+
+
+@lru_cache(maxsize=None)
+def _taiko(v: int, root: float) -> np.ndarray:
     """Big skin drum in a big room."""
     t = np.arange(int(0.25 * RATE)) / RATE
     skin = filtered(noise(0.25, f'skin{v % 4}'), 4200, 300) * (np.exp(-t / 0.02) + 0.6 * np.exp(-t / 0.003))
@@ -146,7 +153,9 @@ def heartbeat() -> np.ndarray:
     beat = mix(
         (0, low(92, 44, 0.035, 0.085, 0.5)),
         (0.17, low(80, 41, 0.035, 0.11, 0.6) * 0.75),
-        take(C + 'impact_punch_medium_002_s02.flac', -14, rate=0.42, low=260, fade=0.1),
+        # The part of it that small speakers can play.
+        take(C + 'impact_punch_medium_002_s02.flac', -9, rate=0.45, low=420, fade=0.09),
+        take(C + 'impact_punch_medium_000_s02.flac', -12, at=0.17, rate=0.42, low=380, fade=0.09),
     )
     return hall(beat, 1.6, 0.22, 420, 'heart')
 
@@ -375,45 +384,6 @@ COLOURS: dict[str, Colour] = {
 # The end ------------------------------------------------------------------------------------
 
 
-def explosion(root: float, seconds: float, suck: float) -> np.ndarray:
-    """The largest one: crack, fire, falling bass and debris. After `seconds` it is sucked away within `suck`."""
-    crack = drive(
-        mix(
-            take(F + 'cannon_05.ogg', 0, rate=0.8, fade=0.12),
-            take(C + 'ElectricExplosion_s01.flac', -2, hit=True, rate=0.6, fade=0.4),
-            take(C + 'impact_punch_heavy_000_s02.flac', 0, rate=0.5),
-        ),
-        3,
-    )
-    fire = drive(
-        mix(
-            take('joth/chunky_explosion.mp3', 1, rate=0.62),
-            take('joth/chunky_explosion.mp3', -2, at=0.04, rate=0.44, low=2500),
-            take(C + 'Fire_Spell_Impact_1_s06.flac', -1, hit=True, rate=0.5, fade=1.6),
-            take(RAIN + 'rain-thunder.ogg', -3, hit=True, length=4, rate=0.7, fade=1.6),
-            take(F + 'cannon_01.ogg', 0, rate=0.38, fade=0.7),
-        ),
-        2.6,
-    )
-    debris = mix(take(B + 'bfh1_metal_falling_02.ogg', -10, at=0.18, rate=0.55),
-                 take(B + 'bfh1_rock_falling_01.ogg', -9, at=0.1, rate=0.5))
-    x = together((0, 1.2 * unit(crack)), (0, unit(filtered(hall(fire, 3.0, 0.5, 3600, 'blast'), None, 45))), (0.1, debris),
-                 (0, 1.1 * crash()), (0, low(root * 3, root * 0.8, 0.22, 1.1, 3.0, 2.4) * 0.6))
-    x = unit(np.tanh(x / np.abs(x).max() * 4))
-    n = int((seconds + suck) * RATE)
-    x = np.pad(x, ((0, max(0, n - len(x))), (0, 0)))[:n]
-    return fade(sweep(x, (0, 18_000), (seconds, 9000), (seconds + suck, 120)), (0, 1), (seconds, 0.62),
-                (seconds + suck * 0.5, 0.2), (seconds + suck, 0))
-
-
-def pull(seconds: float) -> np.ndarray:
-    """Air rushing back into the hole that the explosion left."""
-    x = take(SLOW, 0, rate=0.8)[1][::-1]
-    wind = sweep(stereo_noise(seconds, 'pull'), (0, 4000), (seconds, 200))
-    t = np.arange(len(wind)) / RATE / seconds
-    return together((0, unit(wind * (np.sin(np.pi * t) ** 1.5)[:, None])), (0, fade(x, (0, 0), (0.1, 0.6), (seconds, 0))[: len(wind)]))
-
-
 def suction(root: float, seconds: float) -> np.ndarray:
     """Light falls into a point: air and pitch rush inwards, faster and faster, and end at once."""
     t = np.arange(int(seconds * RATE)) / RATE / seconds
@@ -425,13 +395,6 @@ def suction(root: float, seconds: float) -> np.ndarray:
     side = np.stack([1 - 0.5 * t, 1 - 0.5 * t], axis=1)
     middle = x.mean(axis=1, keepdims=True)
     return edges(middle + (x - middle) * side * 1.6, 0.05, 0.004)
-
-
-def ringing(root: float, seconds: float) -> np.ndarray:
-    """What the ears do after a blast. Barely there."""
-    t = np.arange(int(seconds * RATE)) / RATE
-    x = np.sin(2 * np.pi * root * 48 * t) * np.exp(-t / (seconds / 2.5)) * np.minimum(1, t / 0.15)
-    return edges(np.stack([x, np.roll(x, 9)], axis=1), 0.01, 0.2)
 
 
 def logo(root: float, seconds: float) -> np.ndarray:

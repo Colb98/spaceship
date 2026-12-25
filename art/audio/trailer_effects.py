@@ -7,20 +7,22 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Union
 
 import numpy as np
 
 import studio
+import trailer_recipes as recipes
 from studio import RATE
-from trailer_design import EFFECTS, swallowed
-from trailer_plan import Canvas, Plan, hall, unit
+from trailer_parts import EFFECTS
+from trailer_plan import TIMELINE, Canvas, Plan, hall, unit
 
 # One layer: (effect of the game, dB, seconds of delay, speed).
 Layer = tuple[str, float, float, float]
-Variants = tuple[tuple[Layer, ...], ...]
+# Either layers of the game's sounds or a recipe of its own.
+Variants = tuple[Union[tuple[Layer, ...], Callable[[], np.ndarray]], ...]
 
 # Kind -> (dB, seconds it may last, seconds in which it is not repeated, variants).
 KINDS: dict[str, tuple[float, float, float, Variants]] = {
@@ -100,6 +102,15 @@ KINDS: dict[str, tuple[float, float, float, Variants]] = {
         (('crystalBurst_2', 0, 0, 0.95), ('crystalShard_3', -4, 0.16, 0.9)),
         (('iceBreak_2', 0, 0, 1.05), ('crystalBurst_1', -4, 0.02, 1.15), ('crystalShard_2', -6, 0.2, 1.1)),
     )),
+    'partBreak': (-9.5, 3, 0.12, tuple(partial(recipes.part_break, v) for v in range(6))),
+    'shieldDown': (-13, 2, 0.25, (
+        (('shieldDown_1', 0, 0, 0.8), ('emp_1', -6, 0, 0.9), ('crystalBurst_2', -8, 0.05, 1.1)),
+        (('shieldDown_1', 0, 0, 0.9), ('blastElectric_1', -5, 0.02, 1.1)),
+    )),
+    'engineCough': (-17.5, 4, 1, (partial(recipes.engine_cough, 0),)),
+    'gunCharge': (-7, 3, 1, (partial(recipes.gun_charge, 0), partial(recipes.gun_charge, 1))),
+    'scan': (-25, 1, 0.3, tuple(partial(recipes.scan, v) for v in range(3))),
+    'emberDrift': (-27, 4.2, 1, (partial(recipes.ember_drift, 0), partial(recipes.ember_drift, 1))),
     'alarm': (-20, 1.4, 0.4, (
         (('warning_1', 0, 0, 1), ('warning_1', -2, 0.45, 1)), (('alarm_1', 0, 0, 0.95), ('alarm_1', -2, 0.5, 0.95)),
     )),
@@ -107,25 +118,34 @@ KINDS: dict[str, tuple[float, float, float, Variants]] = {
 # What the shots are planned to show, until the camera has written down what they really show:
 # (shot, beats after its start, kind, gain, pan).
 PLANNED: list[tuple[str, float, str, float, float]] = [
-    ('ignite', 0.5, 'engineIgnite', 1, 0), ('boost', 0.25, 'explosionBig', 1, 0), ('boost', 2, 'boostPass', 1, -0.9),
-    ('dogfight', 0.2, 'gunBurst', 0.9, -0.5), ('dogfight', 0.9, 'gunBurst', 0.9, 0.4), ('dogfight', 1.4, 'explosionSmall', 1, 0.3),
+    ('ignite', 2, 'engineIgnite', 1, 0), ('boost', 0.25, 'explosionHuge', 1, 0), ('boost', 1.5, 'fireWall', 0.8, 0),
+    ('boost', 2.2, 'boostPass', 1, -0.9), ('dogfight', 0.2, 'gunBurst', 0.5, -0.5), ('dogfight', 0.9, 'gunBurst', 0.5, 0.4),
+    ('dogfight', 1.4, 'explosionSmall', 1, 0.3), ('dogfight', 1.0, 'flyBy', 0.7, 0.8),
     *(('missiles', 0.1 + 0.14 * i, 'missileLaunch', 0.8, 0.7 * (-1) ** i) for i in range(5)),
     ('missiles', 1.2, 'explosionSmall', 0.9, 0.5), ('missiles', 1.5, 'explosionBig', 0.8, -0.3),
     ('crystals', 0.4, 'crystalBreak', 1, -0.3), ('crystals', 1.1, 'crystalBreak', 0.8, 0.5), ('portal', 0.7, 'portal', 1, 0),
-    ('firestorm', 0.2, 'gunBurst', 0.9, 0), ('firestorm', 0.6, 'explosionBig', 0.9, 0.5), ('firestorm', 1.3, 'explosionBig', 0.9, -0.5),
-    ('lightning', 0.4, 'lightning', 1, 0),
+    ('firestorm', 0.2, 'gunBurst', 0.5, 0), ('firestorm', 0.6, 'explosionBig', 0.9, 0.5),
+    ('firestorm', 1.3, 'explosionBig', 0.9, -0.5), ('lightning', 0.4, 'lightning', 1, 0),
     *(('lightning', 0.8 + 0.2 * i, 'explosionSmall', 0.9, 0.6 * np.sin(i * 2.4)) for i in range(6)),
-    ('torn', 0, 'wingTear', 1, -0.3), ('torn', 1.5, 'alarm', 0.6, 0.2), ('torn', 3.2, 'alarm', 0.4, 0.2),
-    ('trench', 0.6, 'gunBurst', 0.9, -0.4), ('trench', 1.2, 'flyBy', 1, 0.8), ('trench', 1.8, 'explosionBig', 0.9, -0.5),
-    ('trench', 2.4, 'explosionSmall', 0.9, 0.5), ('crown', 0.6, 'beam', 1, 0), ('crown', 1.5, 'explosionBig', 0.8, 0.4),
-    ('finale', 0.4, 'missileLaunch', 1, -0.5), ('finale', 0.6, 'missileLaunch', 1, 0.5), ('finale', 3, 'explosionHuge', 1, 0),
+    ('torn', 0, 'wingTear', 1, -0.3), *(('damage', 1 + 2 * i, 'scan', 1, 0) for i in range(3)),
+    ('relight', 0, 'engineCough', 1, 0), ('approach', 0.5, 'flyBy', 0.35, -0.6), ('charge', 0.2, 'gunCharge', 0.8, 0),
+    ('trench', 0.2, 'explosionBig', 1, -0.4), ('trench', 1.0, 'boostPass', 0.9, -0.8),
+    # The cuts of the second drop: what is torn off, what blows up, what passes.
+    *((shot, 0.06, 'partBreak', 1, 0.35 * (-1) ** i) for i, shot in enumerate(
+        ('cannon', 'hammer', 'leg', 'joint', 'claw', 'battery', 'dome', 'coil', 'lancer', 'sac', 'heart'))),
+    *((shot, 0.06, 'explosionBig', 1, 0.45 * (-1) ** i) for i, shot in enumerate(
+        ('ram', 'bomber', 'broadside', 'bay', 'reactor', 'escort', 'generatorA', 'generatorB', 'generatorC', 'generatorD'))),
+    ('shatter', 0.05, 'crystalBreak', 1, 0), ('mirror', 0.05, 'crystalBreak', 1, 0.3), ('swarm', 0.1, 'gunBurst', 0.6, -0.3),
+    ('swarm', 0.4, 'explosionSmall', 1, 0.4), ('dodge', 0.2, 'flyBy', 1, -0.8), ('cruiser', 0.1, 'explosionHuge', 1, 0),
+    ('crown', 0.5, 'beam', 1, 0), ('lastrun', 0.2, 'missileLaunch', 1, -0.5), ('lastrun', 0.7, 'missileLaunch', 1, 0.5),
+    ('lastrun', 1.0, 'boostPass', 0.8, 0), ('blast', 0, 'explosionHuge', 1, 0), ('aftermath', 1, 'emberDrift', 1, -0.3),
 ]
 # Kinds that cross the picture: how far they travel to the other side.
 PASSING = {'flyBy': 1.7, 'boostPass': 1.8, 'missileLaunch': 0.7, 'portal': 0.4}
 # Kinds that come closest at their time: heard this many seconds before it, higher coming than going.
 NEARS = {'flyBy': 0.4, 'boostPass': 0.55}
 # Kinds whose bass may stay. The others leave it to the music and the drums.
-HEAVY = {'explosionHuge': 32, 'explosionBig': 48, 'lightning': 60, 'engineIgnite': 50}
+HEAVY = {'partBreak': 55, 'engineCough': 45, 'fireWall': 45, 'explosionHuge': 32, 'explosionBig': 48, 'lightning': 60, 'engineIgnite': 50}
 
 
 @lru_cache(maxsize=None)
@@ -138,7 +158,9 @@ def _sound(name: str) -> np.ndarray:
 @lru_cache(maxsize=None)
 def _variant(kind: str, v: int) -> np.ndarray:
     _, seconds, _, variants = KINDS[kind]
-    x = studio.mix(*((at, studio.speed(_sound(name), rate) * 10 ** (level / 20)) for name, level, at, rate in variants[v]))
+    recipe = variants[v]
+    x = recipe() if callable(recipe) else studio.mix(
+        *((at, studio.speed(_sound(name), rate) * 10 ** (level / 20)) for name, level, at, rate in recipe))
     x = studio.filtered(x[: int(seconds * RATE)], 13_000, HEAVY.get(kind, 110))
     if kind in NEARS:
         x = _passing(x, NEARS[kind])
@@ -162,12 +184,18 @@ def planned(plan: Plan) -> list[dict[str, Any]]:
 
 def make(plan: Plan, path: Path) -> tuple[np.ndarray, int]:
     """Returns the stem and the number of sounds in it. Without a list of events it follows the plan."""
-    out, late = Canvas(plan), Canvas(plan)
+    if path.exists() and path.stat().st_mtime < TIMELINE.stat().st_mtime:
+        print(f'{path.name} is older than the timeline: run scripts/trailer/events.mjs, or its sounds may be misplaced')
+    out = Canvas(plan)
+    # The explosion of the last boss is one long piece of `trailer_tones`: nothing else may blow up in it.
+    own = (plan.blast - 0.5) * plan.beat, plan.words * plan.beat
     events = sorted(json.loads(path.read_text()) if path.exists() else planned(plan), key=lambda event: event['t'])
     unknown = {event['kind'] for event in events} - KINDS.keys()
     if unknown:
         print(f'left out, unknown kinds of events: {sorted(unknown)}. Known: {sorted(KINDS)}')
         events = [event for event in events if event['kind'] in KINDS]
+    events = [event for event in events
+              if not (own[0] < event['t'] < own[1] and event['kind'].startswith(('explosion', 'partBreak', 'fireWall')))]
     random = np.random.default_rng(5)
     count: dict[str, int] = defaultdict(int)
     last: dict[str, float] = {}
@@ -189,11 +217,9 @@ def make(plan: Plan, path: Path) -> tuple[np.ndarray, int]:
         if volume <= 0:
             continue
         level += 20 * np.log10(volume) - 2.2 * np.log2(max(1, crowd))
-        target = out if t / plan.beat < plan.logo - 0.5 else late
-        target.add(t / plan.beat, _panned(x, float(event.get('pan', 0)), PASSING.get(kind, 0)), level, lead=NEARS.get(kind, 0))
+        out.add(t / plan.beat, _panned(x, float(event.get('pan', 0)), PASSING.get(kind, 0)), level, lead=NEARS.get(kind, 0))
         placed += 1
-    early, last_ones = (hall(x, 1.6, 0.16, 2600, 'effects')[: plan.samples] if x.any() else x for x in (out.x, late.x))
-    return early * swallowed(plan)[:, None] + last_ones, placed
+    return hall(out.x, 1.6, 0.16, 2600, 'effects')[: plan.samples] if placed else out.x, placed
 
 
 def _panned(x: np.ndarray, pan: float, travel: float) -> np.ndarray:
