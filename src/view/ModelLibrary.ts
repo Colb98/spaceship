@@ -7,12 +7,21 @@ import '@babylonjs/core/Meshes/instancedMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { Node } from '@babylonjs/core/node';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0';
 
+import alienCourierUrl from '@assets/models/alien_courier.glb?url';
 import alienDroneUrl from '@assets/models/alien_drone.glb?url';
 import alienInterceptorUrl from '@assets/models/alien_interceptor.glb?url';
+import alienFrigateUrl from '@assets/models/alien_frigate.glb?url';
+import alienMineUrl from '@assets/models/alien_mine.glb?url';
+import bossBroodmotherUrl from '@assets/models/boss_broodmother.glb?url';
+import pickupCoreUrl from '@assets/models/pickup_core.glb?url';
+import pickupScrapUrl from '@assets/models/pickup_scrap.glb?url';
 import playerInterceptorUrl from '@assets/models/player_interceptor.glb?url';
+import projectileMissileUrl from '@assets/models/projectile_missile.glb?url';
+import propBuoyUrl from '@assets/models/prop_buoy.glb?url';
 import stationFuelUrl from '@assets/models/station_fuel.glb?url';
 import stationRepairUrl from '@assets/models/station_repair.glb?url';
 
@@ -38,6 +47,15 @@ const MODELS = {
   player_interceptor: { url: playerInterceptorUrl, paint: 'player' },
   alien_drone: { url: alienDroneUrl, paint: 'alien' },
   alien_interceptor: { url: alienInterceptorUrl, paint: 'alien' },
+  alien_courier: { url: alienCourierUrl, paint: 'alien' },
+  alien_mine: { url: alienMineUrl, paint: 'alienSmall' },
+  alien_frigate: { url: alienFrigateUrl, paint: 'alienWarship' },
+  boss_broodmother: { url: bossBroodmotherUrl, paint: 'alienMother' },
+  prop_buoy: { url: propBuoyUrl, paint: 'buoy' },
+  projectile_missile: { url: projectileMissileUrl, paint: 'small' },
+  /** Three variants as parts: show one of `scrap_a`, `scrap_b`, `scrap_c`. */
+  pickup_scrap: { url: pickupScrapUrl, paint: 'scrap' },
+  pickup_core: { url: pickupCoreUrl, paint: 'alienSmall' },
   station_fuel: { url: stationFuelUrl, paint: 'fuel' },
   station_repair: { url: stationRepairUrl, paint: 'repair' },
 } as const satisfies Record<string, ModelEntry>;
@@ -46,7 +64,10 @@ export type ModelName = keyof typeof MODELS;
 
 export const MODEL_NAMES = Object.keys(MODELS) as ModelName[];
 
-/** Geometry of one part, ready to be instanced. The origin is the centre of its bounds. */
+/**
+ * Geometry of one part, ready to be instanced. The origin is its pivot: the centre of its bounds
+ * unless the model names another point, as turrets do with their base.
+ */
 interface PartSource {
   name: string;
   center: Vector3;
@@ -217,15 +238,16 @@ export class ModelLibrary {
         low.minimizeInPlace(baked.low);
         high.maximizeInPlace(baked.high);
       }
-      const center = low.add(high).scaleInPlace(0.5);
+      const middle = low.add(high).scaleInPlace(0.5);
       const half = high.subtract(low).length() / 2;
-      radius = Math.max(radius, center.length() + half);
+      radius = Math.max(radius, middle.length() + half);
+      const center = (hull ?? glass)?.pivot ?? middle;
       const build = (baked: Baked | undefined, suffix: string): Mesh | null =>
         baked ? createSource(`${partName}${suffix}`, baked, center, this.scene) : null;
       return {
         name: partName,
         center,
-        radius: half,
+        radius: half + Vector3.Distance(center, middle),
         hull: build(hull, ''),
         glass: build(glass, '_glass'),
       };
@@ -270,7 +292,10 @@ export class ModelInstance {
   }
 }
 
-/** A part that can be damaged, hidden or broken off. Its node turns about its own centre. */
+/**
+ * A part that can be damaged, hidden or broken off. Its node turns about the pivot of the part:
+ * the base of a turret, otherwise the centre.
+ */
 export class ModelPart {
   constructor(
     readonly name: string,
@@ -316,6 +341,7 @@ interface Baked {
   indices: number[];
   low: Vector3;
   high: Vector3;
+  pivot: Vector3 | null;
 }
 
 function bake(mesh: Mesh): Baked {
@@ -359,19 +385,34 @@ function bake(mesh: Mesh): Baked {
     }
   }
   const mask = Uint8Array.from(read(VertexBuffer.ColorKind), (value) => Math.round(value * 255));
-  const uvScale = readUvScale(mesh);
+  const extras = readExtras(mesh);
+  const uvScale = extras.uvScale ?? 1;
   const uvs = read(VertexBuffer.UVKind).map((value) => value * uvScale);
-  return { positions, normals, uvs, mask, indices, low, high };
+  return { positions, normals, uvs, mask, indices, low, high, pivot: readPivot(mesh, extras) };
 }
 
-/** Texture coordinates are packed to -1..1; the node says how many metres 1 stands for. */
-function readUvScale(mesh: Mesh): number {
+/** What the exporter of art/scripts/shipkit.py notes on the node of a part. */
+interface PartExtras {
+  /** Texture coordinates are packed to -1..1: metres that 1 stands for. */
+  uvScale?: number;
+  /** In the space of the root node. */
+  pivot?: [number, number, number];
+}
+
+function readExtras(mesh: Mesh): PartExtras {
   for (const holder of [mesh, mesh.parent]) {
-    const metadata = holder?.metadata as { gltf?: { extras?: { uvScale?: unknown } } } | null;
-    const scale = metadata?.gltf?.extras?.uvScale;
-    if (typeof scale === 'number') return scale;
+    const metadata = holder?.metadata as { gltf?: { extras?: PartExtras } } | null;
+    if (metadata?.gltf?.extras) return metadata.gltf.extras;
   }
-  return 1;
+  return {};
+}
+
+/** The pivot in game space: parts hang on one root, so its matrix converts it. */
+function readPivot(mesh: Mesh, { pivot }: PartExtras): Vector3 | null {
+  if (!pivot) return null;
+  let root: Node = mesh;
+  while (root.parent && root.parent.name !== '__root__') root = root.parent;
+  return Vector3.TransformCoordinates(new Vector3(...pivot), root.getWorldMatrix());
 }
 
 /** Whether the winding agrees with the normals, by Babylon's convention. */

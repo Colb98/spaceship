@@ -107,11 +107,29 @@ export const HULL_FRAGMENT_SURFACE = /* glsl */ `
     rough = .22;
     vec3 light = code < .5 ? hullStrip.rgb * hullStrip.a * vHullState.z
       : code < 1.5 ? hullEngine.rgb * hullEngine.a * vHullState.w
-      : code < 2.5 ? hullLamp.rgb * hullLamp.a : hullSignal.rgb * hullSignal.a;
+      : code < 2.5 ? hullLamp.rgb * hullLamp.a
+      : code < 3.5 ? hullSignal.rgb * hullSignal.a : vec3(0.);
+    // Signal lamps flash, each ship and station in its own rhythm.
+    if (code == 3.) light *= .06 + .94 * smoothstep(.55, .8, sin(hullLook2.x * 3.4 + vHullState.y * 40.));
     // The hottest gas burns out to white.
     if (code == 1.) light = mix(light * .55, vec3(dot(light, vec3(.45))) + light * .75, vHullMask.a * vHullMask.a);
     glow = vHullMask.a;
-    if (damage > .25 && code != 1.) {
+    if (code == 4.) {
+      // Heart: living plasma in a dark membrane, brighter with every beat.
+      float t = hullLook2.x;
+      float beat = pow(.5 + .5 * sin(t * 2.6), 6.) + .55 * pow(.5 + .5 * sin(t * 2.6 - .9), 10.);
+      vec3 q = position * 1.7;
+      float swirl = hullFractal(q + vec3(0., t * .22, t * .13));
+      float thread = 1. - abs(2. * hullFractal(q * 1.3 + swirl * 2.4 + vec3(t * .16, 0., 7.)) - 1.);
+      float fire = smoothstep(.70, 1., thread);
+      float facing = clamp(dot(normalW, viewDirectionW), 0., 1.);
+      light = hullStrip.rgb * hullStrip.a * vHullState.z * (.04 + .12 * swirl * swirl + fire * (.34 + .55 * beat)) * (.35 + .65 * facing)
+        + vec3(1., .72, .9) * hullStrip.a * vHullState.z * fire * fire * (.05 + .28 * beat);
+      // A dying heart loses its fire in patches and ends as a burnt husk.
+      light *= mix(1., smoothstep(.35, .75, swirl + .25 * beat) * .5, smoothstep(.3, .7, damage))
+        * (1. - .97 * smoothstep(.7, 1., damage));
+      tangentNormal.xy = vec2(swirl - .5, thread - .5) * .8;
+    } else if (damage > .25 && code != 1.) {
       float part = floor(dot(position, vec3(1.7, 2.3, .9)) + vHullState.y * 9.);
       float beat = hullHash(vec3(part, floor(hullLook2.x * 14. + part * 3.7), 3.));
       float dead = step(hullHash(vec3(part, 7., 1.)), (damage - .45) * 1.35);
@@ -131,10 +149,11 @@ export const HULL_FRAGMENT_SURFACE = /* glsl */ `
     coat = .35;
     wearAmount = 0.;
   } else {
-    if (code == 9. || code == 10.) {
+    if (code == 9. || code == 10. || code == 14.) {
       // Alien shell: overlapping plates with a colour that shifts with the angle.
       vec4 plates = textureGrad(hullAlienNormal, uv * .3, dx * .3, dy * .3);
-      tangentNormal.xy = (plates.xy * 2. - 1.) * .62;
+      // Capital ships show their form in the armour plates, so the grain steps back.
+      tangentNormal.xy = (plates.xy * 2. - 1.) * mix(.62, .34, clamp((hullLook.w - 1.) / 5., 0., 1.));
       tangentNormal.z = sqrt(max(1. - dot(tangentNormal.xy, tangentNormal.xy), .05));
       cavity = plates.b;
       float grain = detail.g - .5;
@@ -143,6 +162,14 @@ export const HULL_FRAGMENT_SURFACE = /* glsl */ `
         metal = .8;
         rough = .27 + .26 * detail.b + grain * .12;
         coat = .5;
+      } else if (code == 14.) {
+        // Horn: ribs, claws and teeth, paler than the shell and worn smooth.
+        cavity = mix(1., cavity, .45);
+        tangentNormal.xy *= .55;
+        base = vec3(.175, .150, .185) * (.55 + .8 * plateTone) * mix(.5, 1., cavity) * (.7 + .6 * detail.g);
+        metal = .12;
+        rough = .40 + .22 * detail.b + grain * .1;
+        coat = .35;
       } else {
         base = hullShell.rgb * vec3(1.25, .55, .75) * mix(.12, .75, cavity);
         metal = .1;
@@ -151,8 +178,13 @@ export const HULL_FRAGMENT_SURFACE = /* glsl */ `
       }
       // Something alive glows in the deepest seams, slowly, a few of them at a time.
       float awake = smoothstep(.52, .74, hullValueNoise(position * .9 + 3.));
-      float vein = smoothstep(.27, .12, cavity) * awake * (.75 + .25 * sin(hullLook2.x * 1.7 + position.z * 2.));
+      float vein = smoothstep(.27, .12, cavity) * awake * step(code, 13.) * (.75 + .25 * sin(hullLook2.x * 1.7 + position.z * 2.));
       hullEmission = hullStrip.rgb * hullStrip.a * vHullState.z * vein * .22 * hullShell.a;
+      // Baked light of the glowing parts around, see _bake_spill in art/scripts/shipkit.py.
+      vec3 skin = code == 9. ? vec3(.17, .15, .22) : code == 14. ? vec3(.34, .31, .33) : vec3(.36, .20, .26);
+      hullEmission += hullStrip.rgb * hullStrip.a * vHullState.z * edge * edge * skin * (.35 + .65 * cavity)
+        * (.12 + .88 * bakedOcclusion)
+        * (.75 + .5 * detail.b);
       wearAmount = 0.;
       grimeAmount = 0.;
     } else if (code == 3.) {
@@ -237,41 +269,68 @@ export const HULL_FRAGMENT_SURFACE = /* glsl */ `
     float broad = hullFractal(seeded * .95);
     float fine = hullFractal(seeded * 4.3);
     // Hits gather in a few places, so that some of the ship keeps its paint.
-    float zone = hullValueNoise(seeded * .47 + 2.3);
-    float field = broad * .42 + fine * .22 + zone * .36;
+    float zone = hullValueNoise(seeded * .31 + 2.3);
+    float streaks = hullFractal(vec3(seeded.xy * 6.5, seeded.z * .55));
 
     // Gouges: long scratches down to the metal, first sign of a hit.
     vec3 along = vec3(seeded.x * 9. + seeded.z * 1.1, seeded.y * 9. - seeded.z * .8, seeded.z * .75);
-    float gouge = smoothstep(.80 - damage * .10, .84 - damage * .10, hullValueNoise(along * 1.6))
+    float bare = smoothstep(.80 - damage * .10, .84 - damage * .10, hullValueNoise(along * 1.6))
       * smoothstep(.42, .60, zone + damage * .12);
-    // Soot, with a ring of blistered paint around it.
-    float limit = mix(.80, .28, pow(damage, .85));
-    burn = smoothstep(limit, limit + .24, field);
-    float ring = smoothstep(limit - .05, limit, field) * (1. - smoothstep(limit, limit + .08, field));
-    float bare = clamp(gouge * (1. - burn * .7) + ring * .75, 0., 1.);
+
+    // Hits: one per cell of a grid, each with its own moment to appear. A round burn with a
+    // ring of blistered paint, and soot that the air stream drags away from the nose.
+    const vec3 CELL = vec3(1.05, .5, 2.2);
+    vec3 q = seeded / CELL;
+    vec3 first = floor(q - vec3(.5, 1., .2));
+    float hole = 10.;
+    for (int i = 0; i < 12; i++) {
+      vec3 cell = first + vec3(float(i & 1), float(i / 4), float((i >> 1) & 1));
+      vec3 pick = vec3(hullHash(cell + 1.7), hullHash(cell + 5.3), hullHash(cell + 11.9));
+      float moment = hullHash(cell + 23.1) * .42 + (.64 - zone) * 1.15 - .16;
+      float grown = clamp((damage - moment) / .22, 0., 1.);
+      if (grown <= 0.) continue;
+      vec3 v = seeded - (cell + .15 + pick * .7) * CELL;
+      float size = mix(.17, .46, pick.y * pick.y) * (.55 + .45 * grown) * (.85 + .4 * damage);
+      float d = length(v) * (1. + (fine - .5) * .9);
+      float aft = max(-v.z, 0.) + max(v.z, 0.) * 5.;
+      float reach = min(size * (5. + 6. * pick.x), 1.9) * (.4 + .6 * grown);
+      float width = min(size * (.9 + .8 * aft / reach), .42);
+      float trail = (1. - smoothstep(width * .3, width * 1.2, length(v.xy))) * (1. - smoothstep(reach * .1, reach, aft));
+      burn = max(burn, 1. - smoothstep(size * .7, size * 1.35, d));
+      burn = max(burn, trail * smoothstep(.28, .62, streaks + trail * .18) * .9);
+      bare = max(bare, (1. - smoothstep(.10, .26, abs(d / size - 1.3))) * step(.42, broad) * grown * .8);
+      hole = min(hole, (d - size * .72 * smoothstep(.40, .75, damage) * step(.25, pick.z)) / size);
+    }
+    // At the end whole plates burn away.
+    float depth = hullFractal(seeded * 1.1 + 11.) * .8 + fine * .2;
+    float gone = mix(.95, .60, smoothstep(.70, 1., damage));
+    hole = min(hole, (gone - depth) * 5.);
+    burn = max(burn, smoothstep(.55, .1, hole) * step(.4, damage));
+
+    bare = clamp(bare * (1. - burn * .8), 0., 1.);
     base = mix(base, vec3(.42, .40, .37), bare);
     metal = mix(metal, 1., bare);
     rough = mix(rough, .42, bare);
+    // Smoke film, drawn out along the ship where the hits gather.
+    float film = smoothstep(.36, .70, zone + (streaks - .5) * .9 + damage * .16) * min(damage * 1.6, 1.);
+    base *= 1. - film * .72;
+    coat *= 1. - film * .7;
     base = mix(base, vec3(.012, .011, .010) + base * .06, burn * .94);
     metal = mix(metal, .15, burn);
     rough = mix(rough, .86, burn);
     coat *= (1. - burn) * (1. - bare);
     tangentNormal.xy += (vec2(fine, hullValueNoise(seeded * 9.1)) - .5) * burn * .9;
 
-    // Holes burnt through the plates. The machinery behind them stays and glows.
-    float depth = hullFractal(seeded * 1.45 + 11.) * .8 + fine * .2;
-    float hole = mix(.86, .60, smoothstep(.42, 1., damage));
-    if (damage > .42) {
+    // Holes go through the plates. The machinery behind them stays and glows.
+    if (damage > .40) {
+      // Only parts of an edge are still hot, the rest has cooled.
+      float hot = smoothstep(.40, .62, hullValueNoise(seeded * 2.7 + 3.));
       if (code == 3.) {
-        float ember = smoothstep(hole, hole + .12, depth) * smoothstep(.95, .3, cavity)
-          * smoothstep(.35, .6, hullValueNoise(seeded * 2.7 + 3.));
-        hullEmission += vec3(1., .16, .02) * ember * 1.3 * (.6 + .4 * sin(hullLook2.x * 5. + broad * 40.));
+        float ember = smoothstep(.05, -.5, hole) * smoothstep(.95, .3, cavity) * hot;
+        hullEmission += vec3(1., .16, .02) * ember * 1.5 * (.6 + .4 * sin(hullLook2.x * 5. + broad * 40.));
       } else {
-        if (depth > hole && !isDecal) discard;
-        if (depth > hole - .02 && isDecal) discard;
-        float rim = smoothstep(hole - .022, hole, depth);
-        // Only parts of the edge are still hot, the rest has cooled.
-        float hot = smoothstep(.40, .62, hullValueNoise(seeded * 2.7 + 3.));
+        if (hole < (isDecal ? .12 : 0.)) discard;
+        float rim = smoothstep(.13, 0., hole);
         float pulse = (.75 + .25 * sin(hullLook2.x * 3.1 + broad * 50.)) * (.04 + hot);
         hullEmission += mix(vec3(.9, .07, .005), vec3(1., .42, .08), rim) * rim * rim * 7. * pulse * hullLook2.y;
       }
@@ -308,17 +367,24 @@ vec2 glassHash(vec2 p) {
   p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
   return fract(sin(p) * 43758.5453);
 }
-// Distance to the border between the two nearest cells: a net of cracks.
-float glassCracks(vec2 x) {
+// Share of a pixel that a line of half width w at distance d covers. Lines thinner than a
+// pixel get fainter, not wider, so a web of them never closes to white.
+float glassLine(float d, float w, float pixel) {
+  float edge = max(pixel, 1e-4) * .75;
+  return smoothstep(w + edge, max(w - edge, 0.), d) * min(1., 2. * w / max(pixel, 1e-4));
+}
+// Splinters: x is the distance to the nearest border between cells, yz the id of the cell.
+vec3 glassCells(vec2 x) {
   vec2 n = floor(x), f = fract(x);
   float first = 8., second = 8.;
+  vec2 id = n;
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
     vec2 g = vec2(float(i), float(j));
     vec2 r = g + glassHash(n + g) - f;
     float d = dot(r, r);
-    if (d < first) { second = first; first = d; } else if (d < second) second = d;
+    if (d < first) { second = first; first = d; id = n + g; } else if (d < second) second = d;
   }
-  return sqrt(second) - sqrt(first);
+  return vec3(sqrt(second) - sqrt(first), id);
 }
 `;
 
@@ -326,26 +392,50 @@ export const GLASS_FRAGMENT_SURFACE = /* glsl */ `
 {
   float damage = vHullState.x;
   if (damage > .02) {
-    // Impact points on the canopy; cracks run out from them and get denser near them.
+    // Metres along the canopy and around it.
     vec2 p = vec2(vHullPosition.z, atan(vHullPosition.x, vHullPosition.y + .55) * .8);
-    float white = 0., pits = 0.;
-    for (int i = 0; i < 3; i++) {
-      float share = clamp(damage * 3.2 - float(i) * .8, 0., 1.);
+    float pixel = max(length(dFdx(p)), length(dFdy(p)));
+    // atan jumps under the canopy, where no glass is.
+    pixel = min(pixel, .2);
+    float white = 0.;
+    for (int i = 0; i < 4; i++) {
+      float share = clamp(damage * 3.7 - float(i) * .95, 0., 1.);
       if (share <= 0.) break;
-      vec2 at = (glassHash(vec2(float(i) + 1.7, vHullState.y * 13.)) - .5) * vec2(2.3, 1.1);
-      vec2 d = p - at;
-      float r = length(d), reach = share * 1.25;
-      float angle = atan(d.y, d.x);
-      vec2 web = vec2(angle * 2.4, log(r + .03) * 2.6) + float(i) * 7.;
-      float line = 1. - smoothstep(.0, .035 + fwidth(web.y) * .5, glassCracks(web));
-      white = max(white, line * smoothstep(reach, reach * .35, r));
-      pits = max(pits, smoothstep(.09 * share, .02, r));
+      float k = float(i) * 3.1 + vHullState.y * 13.;
+      vec2 at = (glassHash(vec2(k, k + 1.7)) - .5) * vec2(2.2, 1.3);
+      vec2 v = p - at;
+      float r = length(v);
+      // A few long cracks that run out from the hit, kinked on the way.
+      float kink = (glassHash(vec2(floor(r * 7.), k)).x - .5) * .22 + (glassHash(vec2(floor(r * 19.), k)).x - .5) * .07;
+      float turn = atan(v.y, v.x) + kink;
+      float spokes = 7.;
+      float s = turn / 6.28318 * spokes;
+      float spoke = mod(floor(s + .5), spokes);
+      float reach = (.25 + .75 * share) * (.35 + .75 * glassHash(vec2(spoke, k + 5.)).x);
+      float away = abs(s - floor(s + .5)) * 6.28318 / spokes * r;
+      float taper = 1. - smoothstep(reach * .5, reach, r);
+      white = max(white, glassLine(away, .013 * taper + .002, pixel) * step(.001, taper));
+      // Short arcs between them, close to the hit.
+      float sector = mod(floor(s), spokes);
+      for (int j = 0; j < 2; j++) {
+        vec2 dice = glassHash(vec2(sector + float(j) * 9., k + 8.));
+        float arc = reach * (.18 + .30 * float(j) + .2 * dice.x);
+        white = max(white, glassLine(abs(r - arc), .007, pixel) * step(.45, dice.y) * share);
+      }
+      white = max(white, smoothstep(.055, .02, r) * share);
     }
-    float frost = clamp(white + pits, 0., 1.);
-    surfaceAlbedo = mix(surfaceAlbedo, vec3(.75, .82, .86), frost);
-    alpha = mix(alpha, .95, frost);
-    glassRoughness = frost * .6;
-    normalW = normalize(normalW + (vec3(glassHash(floor(p * 7.)), .5) - .5) * .25 * smoothstep(.3, 1., damage));
+    // Close to the end the panes craze over, and pieces fall out.
+    float craze = smoothstep(.62, 1., damage);
+    if (craze > 0.) {
+      vec3 cell = glassCells(p * 5.5);
+      float fallen = glassHash(cell.yz + 3.3).x + (glassHash(floor(cell.yz * .34)).y - .5) * .7;
+      if (fallen < craze * .52 - .1) discard;
+      white = max(white, glassLine(cell.x / 5.5 * .7, .006, pixel) * craze);
+    }
+    surfaceAlbedo = mix(surfaceAlbedo, vec3(.62, .70, .75), white);
+    alpha = mix(alpha, .95, white);
+    glassRoughness = white * .55;
+    normalW = normalize(normalW + (vec3(glassHash(floor(p * 7.)), .5) - .5) * .16 * smoothstep(.3, 1., damage));
   }
 }
 `;

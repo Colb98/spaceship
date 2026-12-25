@@ -10,11 +10,20 @@ import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import '@babylonjs/core/Meshes/Builders/linesBuilder';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { CubeMapToSphericalPolynomialTools } from '@babylonjs/core/Misc/HighDynamicRange/cubemapToSphericalPolynomial';
 import { Scene } from '@babylonjs/core/scene';
 
 import { Rng } from '@/core/Rng';
-import { CAMERA_DISTANCE, CAMERA_HEIGHT } from '@/gameplay/PlayerShip';
+import type { ColliderShape } from '@/gameplay/collision';
+import { Broodmother } from '@/gameplay/enemies/Broodmother';
+import { Courier } from '@/gameplay/enemies/Courier';
+import { Drone, DroneSwarm } from '@/gameplay/enemies/Drone';
+import { Frigate } from '@/gameplay/enemies/Frigate';
+import { Interceptor } from '@/gameplay/enemies/Interceptor';
+import { CAMERA_DISTANCE, CAMERA_HEIGHT, PlayerShip } from '@/gameplay/PlayerShip';
+import { Station } from '@/gameplay/Station';
 import type { Page, PageContext } from '@/scenes/Page';
 import { RenderPipeline } from '@/vfx/RenderPipeline';
 import { HullMaterial } from '@/view/materials/HullMaterial';
@@ -28,8 +37,9 @@ const TURN_SPEED = 0.006;
 /**
  * Test page for models. Options: `model`, `yaw` and `pitch` in degrees (0, 0 looks at the tail),
  * `distance` in metres, `damage` 0 to 1, `part` to damage only that part, `hide=1` to remove it
- * instead, `view=game` for the camera of the game, `count` for a grid of copies, `glow` for the
- * engines, `spin=1` to turn slowly. Drag to orbit, wheel to zoom.
+ * instead, `only` to show a single part, `view=game` for the camera of the game, `count` for a grid of copies, `glow` for the
+ * engines, `spin=1` to turn slowly, `shapes=1` to draw the collision volumes of the simulation.
+ * Drag to orbit, wheel to zoom.
  */
 export async function createModelsPage(context: PageContext): Promise<Page> {
   const { engine, canvas, options } = context;
@@ -75,7 +85,11 @@ export async function createModelsPage(context: PageContext): Promise<Page> {
       if (options.get('hide') === '1') part.setVisible(false);
       else part.setDamage(number('damage', 0));
     }
-    for (const part of copy.parts.values()) part.setEngineGlow(number('glow', 1));
+    const only = options.get('only');
+    for (const part of copy.parts.values()) {
+      part.setEngineGlow(number('glow', 1));
+      if (only !== null) part.setVisible(part.name === only);
+    }
   }
 
   // Self shadows: without them the wings float over nothing.
@@ -91,6 +105,10 @@ export async function createModelsPage(context: PageContext): Promise<Page> {
         mesh.sourceMesh.receiveShadows = true;
       }
     }
+  }
+
+  if (options.get('shapes') === '1') {
+    drawShapes(COLLIDERS[name]?.() ?? [], model.root, scene);
   }
 
   const camera = new UniversalCamera('mainCamera', Vector3.Zero(), scene);
@@ -153,6 +171,60 @@ export async function createModelsPage(context: PageContext): Promise<Page> {
     /** For the console and for scripts/shot.mjs. */
     ...{ library, model, orbit, camera },
   };
+}
+
+/** Collision volumes by model name, for comparing them with what is seen. */
+const COLLIDERS: Readonly<Record<string, () => readonly ColliderShape[]>> = {
+  player_interceptor: () => new PlayerShip().shapes,
+  alien_drone: () => new Drone(new DroneSwarm()).shapes,
+  alien_interceptor: () => new Interceptor().shapes,
+  alien_frigate: () => new Frigate().shapes,
+  alien_courier: () => new Courier().shapes,
+  boss_broodmother: () => new Broodmother().shapes,
+  station_fuel: () => new Station('fuel', Vector3.Zero(), Quaternion.Identity()).shapes,
+  station_repair: () => new Station('repair', Vector3.Zero(), Quaternion.Identity()).shapes,
+};
+
+/** Wire outlines: green for the hull, yellow for the other zones. */
+function drawShapes(shapes: readonly ColliderShape[], parent: TransformNode, scene: Scene): void {
+  const circle = (center: Vector3, u: Vector3, v: Vector3, radius: number): Vector3[] =>
+    Array.from({ length: 33 }, (_, i) => {
+      const angle = (i / 32) * Math.PI * 2;
+      return center
+        .add(u.scale(Math.cos(angle) * radius))
+        .addInPlace(v.scale(Math.sin(angle) * radius));
+    });
+  const [x, y, z] = [Vector3.Right(), Vector3.Up(), Vector3.Forward()];
+  for (const shape of shapes) {
+    const lines: Vector3[][] = [];
+    if (shape.kind === 'box') {
+      const { center, half } = shape;
+      const corner = (i: number, j: number, k: number): Vector3 =>
+        center.add(new Vector3(half.x * i, half.y * j, half.z * k));
+      for (const i of [-1, 1]) {
+        for (const j of [-1, 1]) {
+          lines.push([corner(i, j, -1), corner(i, j, 1)]);
+          lines.push([corner(i, -1, j), corner(i, 1, j)]);
+          lines.push([corner(-1, i, j), corner(1, i, j)]);
+        }
+      }
+    } else {
+      const ends = shape.kind === 'sphere' ? [shape.center] : [shape.from, shape.to];
+      for (const end of ends) {
+        lines.push(circle(end, x, y, shape.radius), circle(end, y, z, shape.radius));
+        lines.push(circle(end, x, z, shape.radius));
+      }
+      if (shape.kind === 'capsule') {
+        for (const side of [x, y, z, x.negate(), y.negate(), z.negate()]) {
+          const off = side.scale(shape.radius);
+          lines.push([shape.from.add(off), shape.to.add(off)]);
+        }
+      }
+    }
+    const mesh = MeshBuilder.CreateLineSystem('shape', { lines }, scene);
+    mesh.color = shape.part === 'hull' ? new Color3(0.1, 1.2, 0.3) : new Color3(1.4, 1.1, 0.1);
+    mesh.parent = parent;
+  }
 }
 
 /**
