@@ -44,6 +44,20 @@ def count(label, geo, before=[0]):  # noqa: B006
     before[0] = now
 
 
+def cyst(geo, centre, outward, radius, claws=5):
+    """Withered pod under folded claws. It has no light: only what can be shot may look like an egg."""
+    m = look(centre, outward, (0, 1, 0) if abs(unit(outward)[1]) < 0.9 else (0, 0, 1))
+    r = radius * 0.86
+    lathe(geo, [(-0.7 * r, 1.2 * r), (-0.15 * r, 1.14 * r), (0.2 * r, 0.9 * r), (0.4 * r, 0.52 * r), (0.46 * r, 0.2 * r), (0.36 * r, 0)], m, 11,
+          codes=[SHELL, SHELL, SHELL, SINEW, SINEW], cap=(False, False), tone=0.35)  # fmt: skip
+    for i in range(claws):
+        t = 2 * math.pi * (i + rng.uniform(-0.15, 0.15)) / claws
+        out = m[:3, 0] * math.cos(t) + m[:3, 1] * math.sin(t)
+        c, along = m[:3, 3], m[:3, 2]
+        spike(geo, c + out * r * 1.16 - along * r * 0.2, c + out * r * 0.12 + along * r * 0.62, r * 0.2, code=HORN,
+              bend=out * r * 0.2 + along * r * 0.24, sides=4)  # fmt: skip
+
+
 # --- body with the tunnel in it -------------------------------------------------------------
 
 
@@ -79,7 +93,7 @@ rows = list(np.concatenate([np.linspace(198, 120, 5), np.linspace(98, -188, 14)]
 scales(hull, BODY, rows, lambda i: 14 if i == 0 else 18 if i < 3 else 24, rng, thick=1.5, rise=3.6, skip=bare, point=0.5)
 count("body", hull)
 
-# --- weather side: seams, ribs, crest, eggs -------------------------------------------------
+# --- weather side: seams, ribs, crest, pods -------------------------------------------------
 
 
 def side(s):
@@ -101,11 +115,11 @@ def side(s):
         foot = BODY.points(z, angle(0.205), 0.98)[0]
         rib(hull, [foot, foot + (s * 5, h * 0.5, -3), foot + (s * 4, h * 0.88, -13), foot + (-s * 4, h * 1.05, -30)], 3.0, 7.0, rng, breaks=4,
             count=7, up=(0, 0, 1), code=SHELL if i % 3 else HORN, glow=i % 3 == 1)  # fmt: skip
-    # Eggs along the belly
+    # Withered pods along the belly
     for z in (128, 66, 44, -30, -54, -80, -130):
         b = -0.205 + rng.uniform(-0.012, 0.012)
         p, n = (r[0] for r in BODY.at(z + rng.uniform(-3, 3), angle(b)))
-        sac(hull, p + n * 2.5, n, float(rng.uniform(6.5, 10.5)), rng, claws=5, sides=12, emit=0.8)
+        cyst(hull, p + n * 2.5, n, float(rng.uniform(6.5, 10.5)))
     # Small lights on the plates: they tell how large she is
     pores(hull, BODY, [(z, angle(b)) for z in np.arange(185, -185, -5.2) for b in (0.045, 0.142, -0.05, -0.15)], rng, 1.0, lift=4.6, lit=0.5,
           emit=(0.15, 0.6))  # fmt: skip
@@ -133,7 +147,7 @@ count("crest", hull)
 
 mouth = look((0, -10, 198), (0, -0.05, 1))
 lathe(hull, [(-18, 30), (3, 36), (10, 32), (9, 26), (-4, 21), (-16, 17)], mouth, 26, codes=[SHELL, SHELL, SINEW, SINEW, SINEW], cap=(False, False))
-lathe(hull, [(-30, 19), (-12, 17.8), (-8, 10), (-9, 0)], mouth, 22, codes=[HIDDEN, HEART, HEART], emit=[1, 1, 1, 1], cap=(False, False))
+lathe(hull, [(-30, 19), (-12, 17.8), (-8, 10), (-9, 0)], mouth, 22, codes=[HIDDEN, SINEW, SINEW], cap=(False, False))
 for ring, (radius, depth, teeth, size) in enumerate(((29, 8, 15, 13), (21.5, -3, 11, 9))):
     for k in range(teeth):
         t = 2 * math.pi * (k + 0.5 * ring) / teeth
@@ -261,7 +275,7 @@ for k in range(16):
     pipe(hull, [wall, wall * 0.7 + middle * 0.3, middle, grip], float(rng.uniform(1.0, 2.2)), 7, SINEW, smooth=1)
 for k in range(9):
     t = 2 * math.pi * (k + 0.5) / 9
-    sac(hull, (math.cos(t) * 26, math.sin(t) * 16.5, 55), (-math.cos(t) * 0.5, -math.sin(t) * 0.5, -1), 5.2, rng, claws=4, sides=10, emit=0.7)
+    cyst(hull, (math.cos(t) * 26, math.sin(t) * 16.5, 55), (-math.cos(t) * 0.5, -math.sin(t) * 0.5, -1), 5.2, claws=4)
 count("nest", hull)
 
 # --- sockets of the hatcheries --------------------------------------------------------------
@@ -269,7 +283,6 @@ count("nest", hull)
 for s, z in BAYS:
     m = look((s * 103, 0, z), (s, 0, 0))
     lathe(hull, [(-8, 27), (2, 32), (8, 33), (12, 29), (11, 24), (2, 20), (-4, 0)], m, 28, codes=[SHELL, SHELL, SHELL, SINEW, SINEW, SINEW])
-    lathe(hull, [(11.2, 27.6), (12.2, 27.2), (12.2, 26.2), (11.2, 25.8)], m, 28, STRIP, emit=[0.5, 1, 1, 0.5], cap=(False, False))
     for k in range(8):
         t = 2 * math.pi * (k + 0.5) / 8
         out = m[:3, 0] * math.cos(t) + m[:3, 1] * math.sin(t)
@@ -285,6 +298,9 @@ for i, (s, z) in enumerate(BAYS):
     geo = model.part(name)
     c = vec(s * 124, 0, z)
     m = look(c, (s, 0, 0))
+    # The ring of light in the socket goes out together with the hatchery
+    lathe(geo, [(11.2, 27.6), (12.2, 27.2), (12.2, 26.2), (11.2, 25.8)], look((s * 103, 0, z), (s, 0, 0)), 28, STRIP, emit=[0.5, 1, 1, 0.5],
+          cap=(False, False))  # fmt: skip
     # The great sac, with smaller eggs crowding around it
     lathe(geo, [(17.5 * 1.12 * math.sin(x), 17.5 * math.cos(x)) for x in np.linspace(-0.95, math.pi / 2, 9)], m, 24, HEART, emit=[1] * 9,
           cap=(False, False))  # fmt: skip
