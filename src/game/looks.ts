@@ -13,6 +13,7 @@ const STAND_INS: Readonly<Record<string, ModelName>> = {
   player_vanguard: 'player_interceptor',
   escort_drone: 'player_interceptor',
   decoy: 'player_interceptor',
+  alien_courier: 'alien_interceptor',
 };
 
 /** Small enemies are drawn larger than life: they fight at 300 m, where 6 m is a few pixels. */

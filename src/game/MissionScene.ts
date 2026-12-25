@@ -29,6 +29,7 @@ import { CameraRig } from '@/view/CameraRig';
 import { EntityViews } from '@/view/EntityViews';
 import { HullMaterial } from '@/view/materials/HullMaterial';
 import { ModelLibrary } from '@/view/ModelLibrary';
+import { PickupView } from '@/view/PickupView';
 import { ProjectileView } from '@/view/ProjectileView';
 import { ShipShadows } from '@/view/ShipShadows';
 import { SystemView } from '@/world/render/SystemView';
@@ -99,6 +100,7 @@ export class MissionScene {
     private readonly shadows: ShipShadows,
     private readonly projectiles: ProjectileView,
     private readonly dust: SpaceDust,
+    private readonly pickups: PickupView,
     private readonly hud: Hud,
     private readonly hologram: ShipHologram,
     private readonly hudBuilder: HudStateBuilder,
@@ -220,6 +222,7 @@ export class MissionScene {
       shadows,
       new ProjectileView(world.projectiles, scene),
       new SpaceDust(scene),
+      new PickupView(world.pickups, scene),
       hud,
       hologram,
       new HudStateBuilder(mission, rig.camera, settings.language),
@@ -255,6 +258,7 @@ export class MissionScene {
     this.effects.update(dt);
     this.shadows.update(this.views.views.get(player.id)?.model.root.position ?? player.position);
     this.projectiles.update(blend);
+    this.pickups.update(blend);
     this.dust.update(isMoving ? player.velocity : Vector3.ZeroReadOnly);
     this.system.update(dt);
     this.vfx.update(blend);
@@ -265,7 +269,7 @@ export class MissionScene {
 
   /** Call after the scene was rendered: the hologram is drawn over the finished picture. */
   renderOverlay(): void {
-    if (this.player.isAlive && !this.hasEnded) this.hologram.render();
+    if (this.isHudVisible) this.hologram.render();
   }
 
   dispose(): void {
@@ -276,6 +280,7 @@ export class MissionScene {
     this.vfx.dispose();
     this.projectiles.dispose();
     this.dust.dispose();
+    this.pickups.dispose();
     this.shadows.dispose();
     this.views.dispose();
     this.system.dispose();
@@ -327,11 +332,15 @@ export class MissionScene {
     this.onEnded?.(this.mission);
   }
 
+  private get isHudVisible(): boolean {
+    return this.player.isAlive && !this.hasEnded && !this.isPaused;
+  }
+
   private updateHud(frameSeconds: number): void {
     const { overlay, wallet } = this.setup;
     const state = this.hudBuilder.update(overlay.clientWidth, overlay.clientHeight, wallet);
     this.hudState = state;
-    this.hud.setVisible(this.player.isAlive && !this.hasEnded);
+    this.hud.setVisible(this.isHudVisible);
     this.hud.update(state, frameSeconds);
     this.hologram.update(state, frameSeconds);
   }
