@@ -26,6 +26,13 @@ export const ENTITY_NAMES: Readonly<Record<string, Text>> = {
   boss_leviathan: { vi: 'Leviathan', en: 'The Leviathan' },
   boss_leviathan_body: { vi: 'Đốt Leviathan', en: 'Leviathan link' },
   boss_forge_titan: { vi: 'Forge Titan', en: 'The Forge Titan' },
+  alien_hauler: { vi: 'Tàu hàng', en: 'Hauler' },
+  alien_burning_glass: { vi: 'Thấu kính đốt', en: 'Burning glass' },
+  prism_warden_mirror: { vi: 'Gương', en: 'Mirror' },
+  boss_prism_warden: { vi: 'Prism Warden', en: 'The Prism Warden' },
+  alien_lightning_rod: { vi: 'Tháp dẫn sét', en: 'Lightning rod' },
+  boss_tempest_gale: { vi: 'Tempest Twins: Gale', en: 'Tempest Twins: Gale' },
+  boss_tempest_surge: { vi: 'Tempest Twins: Surge', en: 'Tempest Twins: Surge' },
 };
 
 /** Names of ship zones, without their number. */
@@ -53,4 +60,8 @@ export const ZONE_NAMES: Readonly<Record<string, Text>> = {
   plate: { vi: 'Tấm giáp', en: 'Plate' },
   hammer: { vi: 'Búa từ trường', en: 'Magnetic hammer' },
   ladle: { vi: 'Gáo kim loại', en: 'Ladle' },
+  pod: { vi: 'Khoang hàng', en: 'Cargo pod' },
+  prism: { vi: 'Lăng kính', en: 'Prism' },
+  collar: { vi: 'Vòng cổ', en: 'Collar' },
+  horn: { vi: 'Sừng sét', en: 'Arc horn' },
 };

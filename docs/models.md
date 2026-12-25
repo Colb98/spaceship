@@ -279,3 +279,79 @@ metres. A shape given as `a -> b, r` is a capsule. The visible part has to sit w
   towards the end of its fuse.
 - **`prop_escape_pod`**: a fat white capsule with orange bands, a round window with light in it and
   a blinking beacon that can be seen from two kilometres away.
+
+## Chapter 5, Prism Expanse
+
+Zones are given as name, shape and place in game space (x right, y up, z forward, metres).
+Everything here is grown, not built: clear violet crystal with sharp facets over a dark core,
+light that travels inside it, and next to no metal.
+
+| File                  | Size (length x span x height, m) | Zones besides `hull`                                                                                                                              |
+| --------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `alien_lancer`        | 25 x 8 x 6                       | `lens` ball r 2.2 at (0, 0, 10.5); hull capsule r 2.4 from z -8 to 7                                                                              |
+| `alien_hauler`        | 100 x 42 x 34                    | `pod_1` to `pod_3` balls r 10.5 at (0, 11, 24), (0, 11, 1), (0, 11, -22); `engine_l`, `engine_r` capsules r 6 at x -14 and 14, z -44 to -26       |
+| `alien_burning_glass` | 76 x 76 x 164                    | none; hull ball r 38 in the middle, needle r 12 from y -70 to 70                                                                                  |
+| `prism_warden_mirror` | 8 x 56 x 56                      | none; plate, faces along z                                                                                                                        |
+| `boss_prism_warden`   | 244 x 244 x 278                  | `core` ball r 32 in the middle; `door` ball r 58 around it; `prism_1` to `prism_4` balls r 24 at (98, 0, 0), (0, 0, 98), (-98, 0, 0), (0, 0, -98) |
+| `station_lighthouse`  | 118 x 92 x 146                   | none; empty `lens` at (0, 0, 78): the light leaves here along z                                                                                   |
+| `prism_mirror`        | 7 x 62 x 62                      | none; plate, faces along z, turns about y                                                                                                         |
+| `prism_echo`          | 96 across                        | none                                                                                                                                              |
+| `prism_resonant`      | 42 across                        | none                                                                                                                                              |
+| `prism_wall`          | 40 x 220 x 220                   | none                                                                                                                                              |
+| `prop_probe`          | 14 x 18 x 12                     | none; human probe, badly damaged                                                                                                                  |
+
+- `alien_lancer`: a needle of black shell with one long crystal through it that ends in the
+  `lens`. The lens gathers light for as long as its red line stands; without the lens the ship is
+  a harmless husk. Fine vanes along the hull open while it aims.
+- `alien_hauler`: a heavy, slow beast of burden. A flat armoured belly, two short engines, and
+  three cut crystals under tension that ride on its back in claws of shell. The `pod_*` glow
+  brighter when they are damaged, and the hull below them has to look finished once they burst.
+- `alien_burning_glass`: a great round lens in a thin ring of shell, held by a needle above and
+  below like an eye on an axis. It is a tool for burning, and the only thing in it that moves is
+  the light.
+- `prism_warden_mirror`: a six-sided plate with a rim of dark shell, polished on both sides. It
+  lights up from the rim inwards while a beam bends on it (`WardenMirror.lit`).
+- `boss_prism_warden`: a cut gem as large as a cathedral, with a spire above and one below (hull
+  capsules r 17, y 60 to 122 and -60 to -122). Around its waist float four `prism_*` on thin arms.
+  The `door` is a round shell of six petals that fold back when `openness` rises, and show the
+  `core`: a warm, uneven, living heart in all that cold geometry. It turns about y all the time,
+  so it has to read from every side, and its silhouette must not be symmetrical between left and
+  right turns: a sweep in the facets, like the blades of a turbine, shows which way it spins.
+- `station_lighthouse`: a human lamp from the first settlers: a tall lattice mast, solar wings, a
+  drum with a Fresnel lens three storeys high. Worn, patched and still burning.
+- `prism_mirror`, `prism_echo`, `prism_resonant`: three crystals that must never be mistaken for
+  each other. The mirror is a flat silver plate in a human gimbal, with notches on its ring. The
+  echo crystal is round and shows small cube corners all over, like the reflector of a bicycle,
+  white and bright. The resonant one is a jagged star, amber, that trembles.
+- `prism_wall`: slabs of crystal grown into each other, opaque, a dead end of light.
+
+## Chapter 7, Tempest Crown
+
+Blackened metal and copper, coils and insulators, and light only where a charge sits.
+
+| File                  | Size (length x span x height, m) | Zones besides `hull`                                                                                                                                                    |
+| --------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `alien_stormcaller`   | 19 x 12 x 10                     | `coil` ball r 2.6 at (0, 4.6, -2); hull capsule r 2.6 from z -7 to 7                                                                                                    |
+| `alien_lightning_rod` | 48 x 48 x 200                    | `collar` ball r 24 at (0, 22, 0); mast r 15 from y -99 to 1, spike r 5 from y 49 to 101                                                                                 |
+| `boss_tempest_gale`   | 180 x 76 x 60                    | `horn` ball r 12 at (0, 5, 80); `coil` ball r 14 at (0, 25, -12); `engine_l`, `engine_r` capsules r 8 at x -23 and 23, z -80 to -52; hull capsule r 15 from z -58 to 62 |
+| `boss_tempest_surge`  | 180 x 76 x 60                    | the same places as `boss_tempest_gale`                                                                                                                                  |
+| `gas_collector`       | 44 x 124 x 130                   | none; mast r 11 from y -51 to 77, tank r 26 at y 18, scoops 124 wide at y -46                                                                                           |
+| `prop_storm_gate`     | 6 x 126 x 126                    | none; ring with a middle line of r 60, faces along z                                                                                                                    |
+| `prop_relay`          | 34 across                        | none                                                                                                                                                                    |
+
+- `alien_stormcaller`: a manta of dark shell with a copper `coil` standing on its back like a dorsal
+  fin. Two of them belong together, so left and right pieces of the pattern should meet when they
+  fly side by side. The coil sparks before an arc.
+- `alien_lightning_rod`: a tower that hangs in the storm without a base. A ribbed mast below, a
+  bare spike above, and between them the `collar`: a drum of overlapping plates. It opens like an
+  iris when `openness` rises, and shows a white-hot coil.
+- `boss_tempest_gale` and `boss_tempest_surge`: twins, but mirror images, and never the same
+  colour of light. Long and slender like a catfish: a blunt bow with the `horn` that stretches the
+  arc, short wings, the `coil` in a hump on the back, two engines under the tail. Gale is copper
+  and sweeps its fins back; Surge is black silver and sweeps them forward. Whoever holds the
+  shield glows along the seams; a fallen one (`isDown`) goes completely dark.
+- `gas_collector`: a human skimmer like a ship's mast with a spherical tank in its middle and two
+  long scoops below that trail in the gas. Lamps on the tank climb from bottom to top as it fills.
+- `prop_storm_gate`: a course ring with ten segments, a lamp in each. The lamps are blue ahead of
+  the ship, and white once `isPassed`.
+- `prop_relay`: a drum with a folded dish that unfolds when it is lit.
