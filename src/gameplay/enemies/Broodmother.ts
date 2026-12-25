@@ -23,20 +23,42 @@ const BAY_IDS = BAYS.map(({ id }) => id);
 
 /**
  * The hull is a shell around a tunnel, 90 by 56 metres wide and open to the rear, that leads
- * to the core. The door closes it until the last phase.
+ * to the core. The door closes it until the last phase. The boxes step down towards head and
+ * stern like the model does: `?page=models&model=boss_broodmother&shapes=1` shows them.
  */
 const SHAPES: readonly ColliderShape[] = [
   ...BAYS.map(({ id, at }) => ({ kind: 'sphere' as const, part: id, center: at, radius: 27 })),
-  { kind: 'sphere', part: 'laser', center: new Vector3(0, 66, 90), radius: 16 },
+  { kind: 'sphere', part: 'laser', center: new Vector3(0, 74, 90), radius: 17 },
   { kind: 'sphere', part: 'launcher', center: new Vector3(0, 66, -70), radius: 18 },
-  { kind: 'sphere', part: 'emitter', center: new Vector3(0, -66, 20), radius: 18 },
+  { kind: 'sphere', part: 'emitter', center: new Vector3(0, -68, 20), radius: 18 },
   { kind: 'sphere', part: 'core', center: new Vector3(0, 0, 30), radius: 19 },
   { kind: 'box', part: 'door', center: new Vector3(0, 0, -186), half: new Vector3(45, 28, 5) },
-  box('hull', 0, 44, 0, 112, 16, 190),
-  box('hull', 0, -44, 0, 112, 16, 190),
-  box('hull', -79, 0, 0, 34, 28, 190),
-  box('hull', 79, 0, 0, 34, 28, 190),
-  box('hull', 0, 0, 130, 45, 28, 60),
+  // Roof, floor and walls of the tunnel, amidships and at the stern
+  box('hull', 0, 45, -15, 84, 17, 135),
+  box('hull', 0, -45, -15, 84, 17, 135),
+  box('hull', -77, 0, -15, 32, 42, 135),
+  box('hull', 77, 0, -15, 32, 42, 135),
+  box('hull', 0, 40, -171, 64, 12, 21),
+  box('hull', 0, -40, -171, 64, 12, 21),
+  box('hull', -66, 0, -171, 21, 36, 21),
+  box('hull', 66, 0, -171, 21, 36, 21),
+  // The ribs round off the corners of the tunnel
+  ...[-1, 1].flatMap((side) => [
+    limb(side * 46, 29, -180, side * 46, 29, 60, 7),
+    limb(side * 46, -29, -180, side * 46, -29, 60, 7),
+  ]),
+  // Body in front of the core, neck and head
+  box('hull', 0, 0, 95, 45, 28, 25),
+  box('hull', 0, -4, 140, 78, 46, 20),
+  box('hull', 0, -8, 178, 58, 38, 18),
+  box('hull', 0, -10, 202, 34, 30, 7),
+  ...[-1, 1].flatMap((side) => [
+    // Pincers, then the engines at the corners of the stern
+    limb(side * 82, -10, 130, side * 111, -17, 158, 13),
+    limb(side * 111, -17, 158, side * 100, -22, 192, 10),
+    limb(side * 80, 33, -140, side * 80, 33, -172, 16),
+    limb(side * 80, -33, -140, side * 80, -33, -172, 16),
+  ]),
 ];
 
 const DRONES_PER_BAY = 3;
@@ -242,6 +264,25 @@ function box(
   hz: number,
 ): ColliderShape {
   return { kind: 'box', part, center: new Vector3(x, y, z), half: new Vector3(hx, hy, hz) };
+}
+
+/** Part of the hull that sticks out: a capsule between two points. */
+function limb(
+  x0: number,
+  y0: number,
+  z0: number,
+  x1: number,
+  y1: number,
+  z1: number,
+  radius: number,
+): ColliderShape {
+  return {
+    kind: 'capsule',
+    part: 'hull',
+    from: new Vector3(x0, y0, z0),
+    to: new Vector3(x1, y1, z1),
+    radius,
+  };
 }
 
 const LANE_START = new Vector3(0, 0, -620);
