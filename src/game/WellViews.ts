@@ -1,8 +1,12 @@
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 
 import { AdriftShip } from '@/gameplay/AdriftShip';
+import { CrownAnchor } from '@/gameplay/enemies/CrownAnchor';
 import { Echo } from '@/gameplay/enemies/Echo';
 import type { Entity } from '@/gameplay/Entity';
 import { AccretionStream } from '@/gameplay/hazards/AccretionStream';
@@ -32,6 +36,10 @@ const STORM_LIGHT = 0.62;
 const LEE_DENSITY = 0.42;
 /** How solid an echo gets at best: it stays a thing of light. */
 const ECHO_SOLIDITY = 0.55;
+/** Metres behind the middle of an anchor that its ring reaches at most, seen from anywhere. */
+const RING_DEPTH = 135;
+/** The lens is a card this many core radii in front of its well, see `GravityWellView`. */
+const LENS_LEAD = 2.5;
 /** Strength at which a lens is drawn once, unseen, to have its shader compiled. */
 const WARM_STRENGTH = 0.004;
 
@@ -40,6 +48,8 @@ interface Lens {
   view: GravityWellView;
   source: GravityWell;
   well: Well | null;
+  /** The dark core as a solid thing, only for a well with a machine around it. */
+  core: Mesh | null;
 }
 
 /**
@@ -59,6 +69,7 @@ export class WellViews implements VfxLayer {
   private readonly window: SkyWindow | null;
   private readonly glow: Color3;
   private warmFrames = 12;
+  private darkness: StandardMaterial | null = null;
   private readonly unsubscribe: (() => void)[];
 
   constructor(
@@ -115,7 +126,11 @@ export class WellViews implements VfxLayer {
 
   dispose(): void {
     for (const off of this.unsubscribe) off();
-    for (const { view } of this.lenses) view.dispose();
+    for (const { view, core } of this.lenses) {
+      view.dispose();
+      core?.dispose();
+    }
+    this.darkness?.dispose();
     for (const { model } of this.echoes.values()) model.dispose();
     this.echoes.clear();
     this.storm?.dispose();
@@ -127,7 +142,7 @@ export class WellViews implements VfxLayer {
     if (!this.window) return null;
     const source: GravityWell = { position: new Vector3(0, 0, 4000), core: 30, reach, strength: 1 };
     const view = new GravityWellView(this.scene, source, this.window, this.glow);
-    const lens: Lens = { view, source, well: null };
+    const lens: Lens = { view, source, well: null, core: null };
     this.lenses.push(lens);
     return lens;
   }
@@ -144,14 +159,56 @@ export class WellViews implements VfxLayer {
         this.addLens(well.reach);
       if (free) free.well = well;
     }
-    for (const { view, source, well } of lenses) {
+    for (const lens of lenses) {
+      const { view, source, well } = lens;
       if (well) {
         source.position.copyFrom(well.position);
         source.core = well.core * (0.25 + 0.75 * well.openness);
-      }
+        const isHeld = this.world.entities.some(
+          (entity) => entity instanceof CrownAnchor && entity.well === well,
+        );
+        if (isHeld) this.standBehind(lens);
+        else lens.core?.setEnabled(false);
+      } else lens.core?.setEnabled(false);
       view.strength = well ? well.openness : this.warmFrames > 0 ? WARM_STRENGTH : 0;
       view.update(dt, ship);
     }
+  }
+
+  /**
+   * The lens paints the bent sky over everything near its well, also over the ring of the anchor
+   * that holds it. So it moves away along the line of sight until it stands behind the ring, and
+   * grows as much as it moves: it looks the same. A black ball takes the place of the core, or the
+   * far side of the ring would be seen through it.
+   */
+  private standBehind(lens: Lens): void {
+    const { source } = lens;
+    const { eye } = this.vfx.frame;
+    lens.core ??= this.createCore();
+    lens.core.setEnabled(true);
+    lens.core.position.copyFrom(source.position);
+    lens.core.scaling.setAll(source.core * 0.985);
+    source.position.subtractToRef(eye, place);
+    const far = Math.max(place.length(), 1);
+    const near = 1 - (LENS_LEAD * source.core) / far;
+    const back = Math.min(
+      (RING_DEPTH + LENS_LEAD * source.core) / Math.max(near, 0.05),
+      far + 2 * RING_DEPTH,
+    );
+    source.position.addInPlace(place.scaleInPlace(back / far));
+    source.core *= (far + back) / far;
+  }
+
+  private createCore(): Mesh {
+    if (!this.darkness) {
+      this.darkness = new StandardMaterial('wellCore', this.scene);
+      this.darkness.disableLighting = true;
+      this.darkness.emissiveColor = Color3.Black();
+    }
+    const core = CreateSphere('wellCore', { diameter: 2, segments: 24 }, this.scene);
+    core.material = this.darkness;
+    core.isPickable = false;
+    return core;
   }
 
   // --------------------------------------------------------------------------------- disc

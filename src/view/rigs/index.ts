@@ -39,6 +39,7 @@ import {
   spinProjector,
   turnDish,
 } from './citadel';
+import { moveCrown } from './crown';
 import { moveGraveyard } from './graveyard';
 import { pose, warm, works } from './pose';
 import { chargeLens, lightMirror, narrowPupil, openWarden, shiver, strainPods } from './prism';
@@ -80,7 +81,10 @@ export function moveRig(entity: Entity, model: ModelInstance, world: World, dt: 
   else if (entity instanceof IceClamp) {
     // It pushes out of the hull that it holds. The model has a radius of 1.
     model.root.scaling.setAll(entity.boundingRadius * (0.12 + 0.88 * entity.growth));
-  } else moveGraveyard(entity, model, world, dt);
+  } else {
+    moveGraveyard(entity, model, world, dt);
+    moveCrown(entity, model, world, dt);
+  }
 }
 
 function showCloak(phantom: Phantom, model: ModelInstance): void {

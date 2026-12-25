@@ -20,9 +20,11 @@ import { Abilities } from './Abilities';
 import { BastionViews } from './BastionViews';
 import { Boulders } from './Boulders';
 import { Clouds } from './Clouds';
+import { CrownMachines } from './CrownMachines';
 import { CruiserViews } from './CruiserViews';
 import { Crystals } from './Crystals';
 import { Domes } from './Domes';
+import { EclipseViews } from './EclipseViews';
 import { ForgeViews } from './ForgeViews';
 import { Frost } from './Frost';
 import { Gravity } from './Gravity';
@@ -75,6 +77,8 @@ export class HazardViews implements VfxLayer {
   private readonly guns: HeavyGuns;
   private readonly bastion: BastionViews;
   private readonly cruiser: CruiserViews;
+  private readonly eclipse: EclipseViews;
+  private readonly crown: CrownMachines;
   /** Views that draw some attacks in their own way. The first one that wants it gets it. */
   private readonly claimants: readonly { claims(telegraph: Telegraph): boolean }[];
 
@@ -111,6 +115,8 @@ export class HazardViews implements VfxLayer {
     this.guns = new HeavyGuns(context);
     this.bastion = new BastionViews(context, pulses);
     this.cruiser = new CruiserViews(context);
+    this.eclipse = new EclipseViews(context);
+    this.crown = new CrownMachines(context, pulses);
     this.views = [
       new Clouds(context),
       pulses,
@@ -137,6 +143,8 @@ export class HazardViews implements VfxLayer {
       this.guns,
       this.bastion,
       this.cruiser,
+      this.eclipse,
+      this.crown,
       new Abilities(context, pulses),
       new HullMarks(context),
     ];
@@ -146,6 +154,7 @@ export class HazardViews implements VfxLayer {
       prism,
       this.crystals,
       this.weaver,
+      this.crown,
       { claims: (t) => this.shatters(t) },
     ];
     vfx.addLayer(this);
@@ -164,7 +173,9 @@ export class HazardViews implements VfxLayer {
     return (
       this.crystals.holdsTogether(event) ||
       this.boulders.shatters(event) ||
-      this.bastion.shatters(event)
+      this.bastion.shatters(event) ||
+      this.eclipse.shatters(event) ||
+      this.crown.shatters(event)
     );
   }
 
@@ -178,7 +189,7 @@ export class HazardViews implements VfxLayer {
 
   onBeam(event: GameEvents['beamFired']): boolean {
     this.guns.recoil(event);
-    return this.weaver.draws(event) || this.bastion.draws(event);
+    return this.weaver.draws(event) || this.bastion.draws(event) || this.eclipse.draws(event);
   }
 
   update(blend: number, dt: number): void {

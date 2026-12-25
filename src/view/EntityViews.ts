@@ -39,6 +39,9 @@ const SEVERED = new Set([
   ...['battery_1', 'battery_2', 'battery_3', 'battery_4', 'battery_5', 'battery_6'],
   // Chapter 6. The Revenant loses his engine as well: it was never his.
   ...['claw', 'boss_revenant/engine'],
+  // Chapter 10. Their petals and fingers go with them, see rigs/crown.ts.
+  ...['generator_1', 'generator_2', 'generator_3', 'generator_4', 'generator_5', 'generator_6'],
+  ...['clamp_1', 'clamp_2', 'clamp_3'],
 ]);
 /** Large ships: their engines sit on arms of their own and break off with them. */
 const LOSES_ENGINES = /^(ship_|alien_cruiser)/;
