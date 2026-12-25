@@ -26,6 +26,7 @@ import type { Difficulty } from './CombatDirector';
 import { PickupSystem } from './PickupSystem';
 import { ProjectileSystem } from './ProjectileSystem';
 import { TelegraphSystem } from './TelegraphSystem';
+import type { Visibility } from './Visibility';
 
 /** Planet, moon or star: a sphere that never moves during a mission. */
 export interface CelestialBody {
@@ -67,6 +68,8 @@ export class World {
   readonly bodies: CelestialBody[] = [];
   readonly entities: Entity[] = [];
   hazards: Hazard[] = [];
+  /** Fog and radar pulses, in places where it is hard to see. Null in clear space. */
+  visibility: Visibility | null = null;
   readonly rng: Rng;
   player: PlayerShip | null = null;
   time = 0;
@@ -132,6 +135,7 @@ export class World {
     this.telegraphs.step(this, dt);
     this.pickups.step(this, dt);
     this.stepBurns(dt);
+    this.visibility?.step(command, dt);
     this.removeDead();
   }
 

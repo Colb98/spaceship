@@ -7,11 +7,11 @@ import type { ShipPartId } from '@/contracts/parts';
 import type { Language, Text } from '@/contracts/text';
 import { leadPointToRef } from '@/gameplay/ballistics';
 import { Boss } from '@/gameplay/enemies/Boss';
-import { Phantom } from '@/gameplay/enemies/Phantom';
 import type { Entity } from '@/gameplay/Entity';
 import { clamp, forwardToRef, rotationErrorToRef, unrotateToRef } from '@/gameplay/mathUtils';
 import type { Mission } from '@/gameplay/Mission';
 import { Station } from '@/gameplay/Station';
+import { isHidden } from '@/gameplay/Visibility';
 
 import { ENTITY_NAMES, ZONE_NAMES } from './names';
 
@@ -19,8 +19,14 @@ const RADAR_RANGE = 2600;
 /** Enemies further away than this get no marker of their own. */
 const MARKER_RANGE = 3200;
 const EDGE_MARGIN = 42;
-/** A cloaked phantom is off the radar and has no marker. */
-const HIDDEN_CLOAK = 0.6;
+/** On the radar, but too many of them to give each one a marker. */
+const UNMARKED: ReadonlySet<string> = new Set([
+  'alien_mine',
+  'boss_leviathan_body',
+  'boss_leviathan_tail',
+  'ice_chunk',
+  'slag_ball',
+]);
 
 /** Fills one HudState object per frame from the simulation, as seen through the camera. */
 export class HudStateBuilder {
@@ -115,7 +121,8 @@ export class HudStateBuilder {
     }
     for (const entity of world.entities) {
       if (!entity.isAlive || entity === player || marked.has(entity)) continue;
-      if (entity.faction !== 'alien' || isHidden(entity) || entity.kind === 'alien_mine') continue;
+      if (entity.faction !== 'alien' || UNMARKED.has(entity.kind)) continue;
+      if (isHidden(world, entity)) continue;
       const isTargeted = entity.id === player.targetId;
       const distance = Vector3.Distance(entity.position, player.position);
       if (distance > MARKER_RANGE && !isTargeted) continue;
@@ -182,11 +189,11 @@ export class HudStateBuilder {
       radar.push({ id, kind, x: offset.x * scale, y: offset.y * scale, z: offset.z * scale });
     };
     for (const entity of world.entities) {
-      if (!entity.isAlive || entity === player || isHidden(entity)) continue;
+      if (!entity.isAlive || entity === player || isHidden(world, entity)) continue;
       const kind: RadarContact['kind'] =
         entity instanceof Boss
           ? 'boss'
-          : entity.faction === 'alien'
+          : entity.faction === 'alien' || UNMARKED.has(entity.kind)
             ? entity.boundingRadius > 40
               ? 'elite'
               : entity.kind === 'alien_mine'
@@ -229,7 +236,7 @@ export class HudStateBuilder {
     const zones: HudZone[] = [];
     for (const id of entity.parts.ids()) {
       // The shell of a large ship cannot be broken: showing it would only confuse.
-      if (id === 'hull' && entity.boundingRadius > 40) continue;
+      if (id === 'hull' && (entity.boundingRadius > 40 || UNMARKED.has(entity.kind))) continue;
       if (id === 'door') continue;
       const name = ZONE_NAMES[id.replace(/_\d+$/, '')];
       const number = /_(\d+)$/.exec(id)?.[1];
@@ -270,10 +277,6 @@ export class HudStateBuilder {
       };
     }
   }
-}
-
-function isHidden(entity: Entity): boolean {
-  return entity instanceof Phantom && entity.cloak > HIDDEN_CLOAK;
 }
 
 function createHudState(markers: HudMarker[], radar: RadarContact[]): HudState {

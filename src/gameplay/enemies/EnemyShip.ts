@@ -161,8 +161,9 @@ export abstract class EnemyShip extends Entity {
       const preferred = world.entity(this.preferredPreyId);
       if (preferred?.isAlive) return preferred;
     }
-    const { player } = world;
-    return player?.isAlive ? player : null;
+    const { player, visibility } = world;
+    if (!player?.isAlive) return null;
+    return visibility?.playerSeenFrom(this.position, player) ?? player;
   }
 
   private sense(world: World): void {

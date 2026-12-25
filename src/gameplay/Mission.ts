@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 
 import type { HudMarker } from '@/contracts/hud';
+import type { SurfaceKind } from '@/contracts/surfaces';
 import type { Text } from '@/contracts/text';
 
 import type { Difficulty } from './CombatDirector';
@@ -32,6 +33,16 @@ export interface StationPlan {
   yaw: number;
 }
 
+/** A large rock or ice block that a mission needs at a fixed place: cover, or a wall to hit. */
+export interface Landmark {
+  position: Vector3;
+  radius: number;
+  /** Rock by default. */
+  surface?: SurfaceKind;
+  /** Damage it takes before it breaks. Unbreakable by default. */
+  toughness?: number;
+}
+
 /** Everything about one mission. The script tells the story, the rest is known beforehand. */
 export interface MissionDef {
   /** Chapter and number, for example `1-3`. The boss is number 5. */
@@ -44,6 +55,8 @@ export interface MissionDef {
   goal: Text;
   /** Kinds of enemies to expect, for the briefing. */
   threats: readonly string[];
+  /** Kinds of everything else that appears and needs a model: allies, props, thrown things. */
+  extras?: readonly string[];
   /** Extra goal for the third star. The second star is finishing without a broken part. */
   bonus: Text;
   /** Scrap paid on success, on top of what was collected. */
@@ -52,6 +65,8 @@ export interface MissionDef {
   start: { position: Vector3; yaw: number };
   /** Places that generation keeps free of obstacles. */
   clearings: readonly { position: Vector3; radius: number }[];
+  /** Added to what generation places. Keep a clearing around them. */
+  landmarks?: readonly Landmark[];
   script: (mission: Mission) => Script;
 }
 
@@ -60,6 +75,8 @@ export interface MissionMarker {
   /** An entity to follow, or a fixed place. */
   target: Entity | Vector3;
   label: Text | null;
+  /** The pilot is meant to shoot at it, although it is no enemy. */
+  isTarget?: boolean;
 }
 
 export type MissionStatus = 'running' | 'won' | 'lost';
@@ -82,12 +99,16 @@ export class Mission {
 
   private readonly runner = new ScriptRunner();
   private readonly guards: { isLost: () => boolean; reason: Text }[] = [];
+  private readonly watchers: (() => void)[] = [];
 
   constructor(
     readonly def: MissionDef,
     readonly world: World,
     readonly player: PlayerShip,
   ) {
+    def.landmarks?.forEach((landmark, index) => {
+      placeLandmark(world, landmark, index);
+    });
     for (const plan of def.stations) {
       const rotation = Quaternion.RotationAxis(Vector3.UpReadOnly, plan.yaw);
       const station = world.spawn(new Station(plan.service, plan.position, rotation));
@@ -124,6 +145,7 @@ export class Mission {
       this.lose(reason);
       return;
     }
+    for (const look of this.watchers) look();
     if (this.message && this.world.time > this.message.until) this.message = null;
     this.runner.step(dt);
     if (!this.runner.isRunning) {
@@ -143,6 +165,11 @@ export class Mission {
   /** The mission is lost as soon as the condition holds. */
   loseWhen(isLost: () => boolean, reason: Text): void {
     this.guards.push({ isLost, reason });
+  }
+
+  /** Runs on every step until the mission ends: bonus goals, markers that come and go. */
+  watch(look: () => void): void {
+    this.watchers.push(look);
   }
 
   goal(title: Text, detail: Text, progress: (() => number) | null = null): void {
@@ -168,6 +195,13 @@ export class Mission {
   ): MissionMarker {
     const marker: MissionMarker = { kind, target, label };
     this.markers.push(marker);
+    return marker;
+  }
+
+  /** Marks something harmless that has to be shot: ice on a hull, a lock, a cable. */
+  markTarget(target: Entity, label: Text | null = null): MissionMarker {
+    const marker = this.mark(target, 'objective', label);
+    marker.isTarget = true;
     return marker;
   }
 
@@ -202,6 +236,15 @@ export class Mission {
       const ship = new Interceptor();
       const place = at.add(new Vector3((i - (count - 1) / 2) * 60, (i % 2) * 30, 0));
       return this.enter(ship, this.clear(place));
+    });
+    return this.brief(ships, prey);
+  }
+
+  /** Ships of any type side by side, facing the player. */
+  squad<T extends EnemyShip>(count: number, create: () => T, at: Vector3, prey?: Entity): T[] {
+    const ships = Array.from({ length: count }, (_, i) => {
+      const place = at.add(new Vector3((i - (count - 1) / 2) * 90, (i % 2) * 40, 0));
+      return this.enter(create(), this.clear(place));
     });
     return this.brief(ships, prey);
   }
@@ -265,6 +308,20 @@ export class Mission {
     if (prey) for (const ship of ships) ship.preferredPreyId = prey.id;
     return ships;
   }
+}
+
+function placeLandmark(world: World, landmark: Landmark, index: number): void {
+  const { position, radius, surface = 'rock', toughness = Infinity } = landmark;
+  world.obstacles.add({
+    id: world.takeId(),
+    position: position.clone(),
+    rotation: Quaternion.RotationYawPitchRoll(index * 1.7, index * 0.9, index * 2.3),
+    radius,
+    shapes: null,
+    surface,
+    variant: index,
+    toughness,
+  });
 }
 
 const DESTROYED: Text = {
