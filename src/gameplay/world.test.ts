@@ -4,13 +4,17 @@ import { describe, expect, it } from 'vitest';
 import { createPilotCommand } from '@/contracts/command';
 import type { PilotCommand } from '@/contracts/command';
 import { PartState } from '@/contracts/parts';
+import { STEP_SECONDS } from '@/core/FixedLoop';
 import { Rng } from '@/core/Rng';
 
 import { leadPointToRef } from './ballistics';
 import { Contact, overlapShapes, sweepShapes } from './collision';
 import type { ColliderShape } from './collision';
+import { Interceptor } from './enemies/Interceptor';
 import { PartModel } from './PartModel';
 import { PlayerShip } from './PlayerShip';
+import { PLAYER_WEAPONS } from './weapons';
+import type { WeaponDef } from './weapons';
 import { World } from './World';
 
 function createWorld(): { world: World; player: PlayerShip } {
@@ -166,6 +170,40 @@ describe('World', () => {
     run(world, 3);
     expect(player.heat).toBe(0);
     expect(player.isOverheated).toBe(false);
+  });
+
+  it('lets the rift lance through a whole row of ships, and nothing else', () => {
+    const shootAtThree = (weapon: WeaponDef): number => {
+      const { world, player } = createWorld();
+      const row = [100, 160, 220].map((z) => {
+        const ship = world.spawn(new Interceptor());
+        ship.teleport(new Vector3(0, 0, z), Quaternion.Identity());
+        return ship;
+      });
+      const course = new Vector3(0, 0, weapon.speed);
+      world.projectiles.fire(weapon, 'player', player.id, new Vector3(0, 0, 30), course, 20);
+      for (let i = 0; i < 12; i++) world.projectiles.step(world, STEP_SECONDS);
+      return row.filter(({ parts }) => [...parts.ids()].some((id) => parts.conditionOf(id) < 1))
+        .length;
+    };
+    expect(shootAtThree(PLAYER_WEAPONS.riftLance)).toBe(3);
+    expect(shootAtThree(PLAYER_WEAPONS.pulseCannon)).toBe(1);
+  });
+
+  it('makes aliens as tough, and the player as vulnerable, as the mission says', () => {
+    const hurt = (hardness: number, bite: number): [alien: number, player: number] => {
+      const world = new World('threat');
+      world.threat = { hardness, bite };
+      const player = world.spawnPlayer(new PlayerShip());
+      const ship = world.spawn(new Interceptor());
+      ship.parts.damage('hull', 60);
+      player.parts.damage('wingL', 30, true);
+      return [ship.parts.conditionOf('hull'), player.parts.conditionOf('wingL')];
+    };
+    expect(hurt(1, 1)).toEqual([0.5, 2 / 3]);
+    const [alien, own] = hurt(2, 1.5);
+    expect(alien).toBeCloseTo(0.75);
+    expect(own).toBeCloseTo(0.5);
   });
 
   it('refuses a heavy attack without a fair warning', () => {

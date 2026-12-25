@@ -64,7 +64,7 @@ export const nests: MissionDef = {
   goal: t('Phá ba ổ bào tử', 'Destroy three spore nests'),
   threats: ['alien_spore_nest', 'alien_mine', 'alien_minelayer', 'alien_drone'],
   bonus: t('Không để kính buồng lái hư nặng', 'Keep the canopy from critical damage'),
-  reward: 240,
+  reward: 250,
   start: { position: START, yaw: 0 },
   stations: [{ id: 'repair', service: 'repair', position: DOCK, yaw: 0.5 }],
   clearings: [

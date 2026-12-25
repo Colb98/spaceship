@@ -23,7 +23,7 @@ export const weaver: MissionDef = {
   ),
   threats: ['boss_riftweaver', 'alien_blinker'],
   bonus: t('Bẻ gãy cả sáu chân', 'Break all six legs'),
-  reward: 770,
+  reward: 760,
   start: { position: new Vector3(0, 60, -2300), yaw: 0 },
   stations: [
     { id: 'repair', service: 'repair', position: new Vector3(-1300, -80, -2600), yaw: 0.5 },

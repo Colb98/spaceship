@@ -18,7 +18,7 @@ const SITES = [
   { at: new Vector3(150, 520, 300), up: new Vector3(0.1, -1, 0.35), rate: -0.42 },
 ] as const;
 const HUB = new Vector3(0, 60, 1500);
-const FLEET_SECONDS = { easy: 190, normal: 165, hard: 120 } as const;
+const FLEET_SECONDS = { easy: 210, normal: 195, hard: 180 } as const;
 
 /** 9-2: take a radar array apart without being seen, or at least not for long. */
 export const radar: MissionDef = {
@@ -33,7 +33,7 @@ export const radar: MissionDef = {
   goal: t('Phá năm chảo radar và chảo chính', 'Destroy five radar dishes and the main one'),
   threats: ['alien_radar', 'alien_turret', 'alien_interceptor', 'alien_projector', 'alien_plate'],
   bonus: t('Không để báo động lên mức cao nhất', 'Never let the alarm reach its highest level'),
-  reward: 190,
+  reward: 380,
   start: { position: START, yaw: 0 },
   stations: [
     { id: 'repair', service: 'repair', position: new Vector3(800, -300, -2600), yaw: -0.3 },
@@ -56,7 +56,7 @@ export const radar: MissionDef = {
         [85, -70],
       ]);
       towers.push(...guns);
-      const dish = new RadarDish({ toughness: 2400, sweepRate: rate, startAngle: i * 1.7 });
+      const dish = new RadarDish({ toughness: 1700, sweepRate: rate, startAngle: i * 1.7 });
       return world.spawn(dish.settle(plate.top(0, 0), plate.up));
     });
     const hub = buildPlate(world, HUB, Vector3.Up(), [
@@ -66,7 +66,7 @@ export const radar: MissionDef = {
     ]);
     towers.push(...hub.towers);
     const main = world.spawn(
-      new RadarDish({ toughness: 7200, sweepRate: 0.5, elevation: 0.05 }).settle(
+      new RadarDish({ toughness: 4600, sweepRate: 0.5, elevation: 0.05 }).settle(
         hub.plate.top(0, 0),
         Vector3.Up(),
       ),

@@ -29,7 +29,7 @@ export const TWINS: MissionDef = {
   goal: t('Hạ cả hai trong vòng mười giây', 'Bring both down within ten seconds of each other'),
   threats: ['boss_tempest_gale', 'boss_tempest_surge'],
   bonus: t('Không để chiếc nào hồi sinh', 'Let neither of them come back'),
-  reward: 700,
+  reward: 690,
   start: { position: new Vector3(0, 80, -2300), yaw: 0 },
   stations: [
     { id: 'repair', service: 'repair', position: new Vector3(-1300, 60, -2900), yaw: 0.4 },

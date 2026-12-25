@@ -6,6 +6,7 @@ import { PartState, SHIP_PARTS } from '@/contracts/parts';
 import type { TelegraphShape } from '@/contracts/telegraph';
 import { STEP_SECONDS } from '@/core/FixedLoop';
 
+import type { AbilitySlot } from '../abilities';
 import { AdriftShip, BurningTank } from '../AdriftShip';
 import { leadPointToRef } from '../ballistics';
 import { closestOnSegmentToRef, Contact, sweepShapes } from '../collision';
@@ -580,7 +581,8 @@ export class Autopilot {
     forwardToRef(player.flight.aim, forward);
     const angle = Math.acos(clamp(Vector3.Dot(forward, wanted) / distance, -1, 1));
     const cone = 0.02 + 24 / distance;
-    command.firePrimary = angle < cone && distance < 1000 && !player.isOverheated;
+    command.firePrimary =
+      angle < cone && distance < Math.min(1000, reachOf(player)) && !player.isOverheated;
     command.fireSecondary = angle < cone * 0.7 && distance < 700;
     // Slow while the shots go in, so that the time in front of it lasts.
     const pace = distance > 800 ? 0.9 : distance > 420 ? 0.35 : 0;
@@ -775,10 +777,12 @@ export class Autopilot {
       return;
     }
     const angle = Math.acos(clamp(Vector3.Dot(forward, wanted) / distance, -1, 1));
-    command.firePrimary = angle < 0.012 + 4 / distance && distance < 1250 && !player.isOverheated;
-    command.throttle = distance > range ? 1 : player.flight.throttle > 0.08 ? -1 : 0;
+    const reach = reachOf(player);
+    const near = Math.min(range, reach * 0.7);
+    command.firePrimary = angle < 0.012 + 4 / distance && distance < reach && !player.isOverheated;
+    command.throttle = distance > near ? 1 : player.flight.throttle > 0.08 ? -1 : 0;
     // Too close to hit a rim: swing out sideways and come back.
-    if (distance < range * 0.45) command.strafe = 1;
+    if (distance < near * 0.45) command.strafe = 1;
   }
 
   /** Flies beside something that moves: `wanted` is the way to the place next to it. */
@@ -932,7 +936,10 @@ export class Autopilot {
     const isCaught = !isLarge && this.wells.isCaught(world, target);
     // Too close to a burning ship the tow line would catch it.
     const isBurning = target instanceof BurningTank;
-    const keep = isLarge || isBurning ? 330 : isCaught ? 70 : 130;
+    const reach = reachOf(player);
+    // A gun for close quarters has to be taken there.
+    const isBrawl = reach < 600;
+    const keep = isLarge || isBurning ? (isBrawl ? 260 : 330) : isCaught ? 70 : isBrawl ? 85 : 130;
     this.breakAway -= dt;
     // Whoever comes flying out of a well is fast enough: no boost on top, and round again as
     // soon as there is room.
@@ -956,23 +963,56 @@ export class Autopilot {
     const angle = Math.acos(clamp(Vector3.Dot(forward, wanted), -1, 1));
     const size = isLarge ? 8 : target instanceof LeviathanSegment ? 5 : target.boundingRadius;
     const cone = 0.035 + size / distance;
-    command.firePrimary = angle < cone && distance < 1100 && !player.isOverheated;
-    command.fireSecondary = player.targeting.lockProgress >= 1 && distance < 900 && angle < 0.25;
+    command.firePrimary = angle < cone && distance < reach && !player.isOverheated;
+    command.fireSecondary =
+      player.targeting.lockProgress >= 1 &&
+      angle < 0.25 &&
+      this.isWorthSecondary(player, target, distance);
     const pace = isCaught ? 0.12 : 0.45;
-    command.throttle = distance > 420 ? 1 : player.flight.throttle > pace ? -1 : 0;
+    const comfort = Math.min(420, reach * 0.55);
+    command.throttle = distance > comfort ? 1 : player.flight.throttle > pace ? -1 : 0;
     command.boost = distance > 1500 && angle < 0.3 && player.flight.fuel > 25;
     if (target instanceof Scavenger && target.hasLoot) {
       command.boost = distance > 330 && angle < 0.5 && player.flight.fuel > 5;
     }
     command.nextTarget = player.targetId !== target.id && world.rng.chance(0.05);
     command.strafe = !isLarge ? 0 : Math.sin(world.time * 0.7) > 0 ? 1 : -1;
-    const near = world.entities.filter(
-      (entity) =>
-        entity.faction === 'alien' &&
-        Vector3.Distance(entity.position, player.position) < 400 + entity.boundingRadius,
-    ).length;
-    command.ability1 = near >= 3 && player.abilities[0]?.readiness === 1;
-    command.ability2 = near >= 2 && player.abilities[1]?.readiness === 1;
+    this.useAbilities(world, player, isLarge);
+  }
+
+  /** Torpedoes and mines are few and slow: nobody wastes them on a drone, or from far away. */
+  private isWorthSecondary(player: PlayerShip, target: Entity, distance: number): boolean {
+    const { magazine = 0, trigger } = player.loadout.secondary;
+    if (trigger !== undefined) return distance < 340;
+    return distance < 900 && (magazine > 6 || target.boundingRadius > 20);
+  }
+
+  /** Each ability in the moment it is made for. */
+  private useAbilities(world: World, player: PlayerShip, isLarge: boolean): void {
+    let near = 0;
+    for (const entity of world.entities) {
+      if (entity.faction !== 'alien') continue;
+      const reach = 400 + entity.boundingRadius;
+      if (Vector3.DistanceSquared(entity.position, player.position) < reach * reach) near++;
+    }
+    const isBare = player.parts.shield <= 0;
+    const wants = (slot: AbilitySlot | undefined): boolean => {
+      if (slot?.readiness !== 1) return false;
+      switch (slot.id) {
+        case 'emp':
+          return near >= 3 || (near >= 2 && isBare);
+        case 'shieldBurst':
+          return isBare && near >= 1;
+        case 'decoy':
+          return near >= 2;
+        case 'escortDrone':
+          return near >= 1;
+        case 'overdrive':
+          return near >= 2 || (isLarge && near >= 1);
+      }
+    };
+    this.command.ability1 = wants(player.abilities[0]);
+    this.command.ability2 = wants(player.abilities[1]);
   }
 
   /** With a friend in the line of fire: flies to the open side of the target instead. */
@@ -1353,6 +1393,11 @@ export class Autopilot {
     this.command.aimYaw = clamp(turn.y * gain, -limit, limit);
     this.command.aimPitch = clamp(-turn.x * gain, -limit, limit);
   }
+}
+
+/** Metres at which the primary gun still hits something. */
+function reachOf({ loadout }: PlayerShip): number {
+  return Math.min(1100, loadout.primary.speed * loadout.primary.life * 0.92);
 }
 
 /** Worth staying with, because half the work on it would be lost. */

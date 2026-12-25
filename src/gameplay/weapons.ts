@@ -30,6 +30,10 @@ export interface WeaponDef {
   trigger?: number;
   /** Pulls enemies towards the shot, for the gravity mine. Metres. */
   pull?: number;
+  /** Goes on through ships it has hit. Walls and very large hulls stop it all the same. */
+  isPiercing?: boolean;
+  /** Share by which the damage grows while the gun runs hot: the longer it fires, the stronger. */
+  ramp?: number;
 }
 
 /** Weapons of the player at upgrade level 1. Damage is per barrel; both wing guns fire together. */
@@ -51,12 +55,12 @@ export const PLAYER_WEAPONS = {
   gatlingRail: {
     id: 'gatlingRail',
     damageKind: 'kinetic',
-    damage: 3,
+    damage: 3.3,
     interval: 0.05,
     speed: 1500,
     life: 0.85,
     radius: 0.9,
-    spread: 0.009,
+    spread: 0.006,
     pellets: 1,
     heat: 0.0125,
     blastRadius: 0,
@@ -65,12 +69,12 @@ export const PLAYER_WEAPONS = {
   plasmaScatter: {
     id: 'plasmaScatter',
     damageKind: 'plasma',
-    damage: 6,
+    damage: 7,
     interval: 0.52,
     speed: 820,
-    life: 0.55,
+    life: 0.6,
     radius: 1.6,
-    spread: 0.055,
+    spread: 0.042,
     pellets: 6,
     heat: 0.11,
     blastRadius: 0,
@@ -79,7 +83,7 @@ export const PLAYER_WEAPONS = {
   riftLance: {
     id: 'riftLance',
     damageKind: 'rift',
-    damage: 50,
+    damage: 58,
     interval: 0.95,
     speed: 3200,
     life: 0.6,
@@ -89,6 +93,7 @@ export const PLAYER_WEAPONS = {
     heat: 0.24,
     blastRadius: 0,
     homing: 0,
+    isPiercing: true,
   },
   homingMissile: {
     id: 'homingMissile',
@@ -108,7 +113,7 @@ export const PLAYER_WEAPONS = {
   beamLaser: {
     id: 'beamLaser',
     damageKind: 'laser',
-    damage: 2.4,
+    damage: 1.8,
     interval: 1 / 30,
     speed: 9000,
     life: 0.12,
@@ -118,6 +123,7 @@ export const PLAYER_WEAPONS = {
     heat: 0.0085,
     blastRadius: 0,
     homing: 0,
+    ramp: 0.5,
   },
   rocketSwarm: {
     id: 'rocketSwarm',

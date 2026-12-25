@@ -6,21 +6,11 @@ import { Autopilot } from '@/gameplay/bot/Autopilot';
 import type { Difficulty } from '@/gameplay/CombatDirector';
 import type { MissionDef } from '@/gameplay/Mission';
 import type { PlayerLoadout } from '@/gameplay/PlayerShip';
-import { buildLoadout, createHangar, UPGRADE_IDS } from '@/gameplay/progression';
-import type { Hangar } from '@/gameplay/progression';
 import { createMissionWorld } from '@/game/missionWorld';
 
-/** Level of the ship parts a player who buys something now and then has in each chapter. */
-const PART_LEVELS = [1, 2, 2, 3, 3, 3, 4, 4, 4, 5];
+import { loadoutOfChapter } from './loadouts';
 
-/** The ship a normal player flies in a chapter: no early riches, no pointless poverty. */
-export function loadoutOfChapter(chapter: number): PlayerLoadout {
-  const hangar: Hangar = createHangar();
-  const level = PART_LEVELS[chapter - 1] ?? 1;
-  for (const id of UPGRADE_IDS) hangar.upgrades[id] = level;
-  if (chapter > 1) hangar.abilities = ['emp', 'shieldBurst'];
-  return buildLoadout(hangar, 0.022);
-}
+export { loadoutOfChapter };
 
 export interface Report {
   status: string;

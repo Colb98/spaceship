@@ -56,7 +56,7 @@ export const infection: MissionDef = {
   threats: ['alien_drone', 'alien_minelayer', 'alien_interceptor', 'alien_mine'],
   extras: ['spore_blister', 'ship_freighter'],
   bonus: t('Tàu Halcyon cập bến sạch bào tử', 'The Halcyon docks without a single spore'),
-  reward: 270,
+  reward: 290,
   start: { position: START, yaw: 0 },
   stations: [{ id: 'wren', service: 'repair', position: WREN, yaw: DOCK_YAW }],
   clearings: [

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { createSave } from './save';
-import { buyItem, chapterOf, equipItem, isForSale, priceOf } from './shop';
+import { buyItem, chapterOf, equipItem, hasAffordable, isForSale, priceOf } from './shop';
 
 describe('workshop', () => {
   it('sells an item only after its chapter, once, and for its price', () => {
@@ -14,6 +14,19 @@ describe('workshop', () => {
     expect(buyItem(save, 'gatlingRail')).toBe(true);
     expect(save.hangar.scrap).toBe(1000 - priceOf('gatlingRail').scrap);
     expect(buyItem(save, 'gatlingRail')).toBe(false);
+  });
+
+  it('calls the player in only when there is something to pay for', () => {
+    const save = createSave();
+    expect(hasAffordable(save)).toBe(false);
+    save.hangar.scrap = 100;
+    expect(hasAffordable(save)).toBe(true);
+    // All parts are as good as they get before the first boss, and nothing else is for sale.
+    save.hangar.upgrades = { engine: 2, wings: 2, hull: 2, cockpit: 2, reactor: 2 };
+    save.hangar.scrap = 5000;
+    expect(hasAffordable(save)).toBe(false);
+    save.stars['1-5'] = 1;
+    expect(hasAffordable(save)).toBe(true);
   });
 
   it('fits only what is owned, and swaps abilities between the slots', () => {

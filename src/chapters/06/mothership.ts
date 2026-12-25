@@ -31,6 +31,8 @@ const LEAD = 120;
 const READ_RANGE = 82;
 /** Height above the axis of the section at which the command tower ends. */
 const TOWER_TOP = 182;
+/** On top of the tower nobody has to hover between walls: a wide circle will do. */
+const TOWER_READ_RANGE = 130;
 const READ_SECONDS = 10;
 
 const bow = toWorld(CONCORD, PLAN.path[0] ?? Vector3.Zero());
@@ -156,7 +158,7 @@ export const mothership: MissionDef = {
       wreck.isPlayerInside ? wreck.player.along / wreck.passage.length : 0;
     let read = 0;
     /** A recorder on the wall of the tunnel. Reading it means to stay there, beam or not. */
-    const readLog = function* (place: Vector3): Script {
+    const readLog = function* (place: Vector3, range = READ_RANGE): Script {
       const box = m.prop('prop_recorder', place, 4, 0.3);
       const marker = m.mark(box, 'objective', t('Nhật ký', 'Log'));
       let copied = 0;
@@ -170,7 +172,7 @@ export const mothership: MissionDef = {
       );
       while (copied < READ_SECONDS) {
         yield 0.1;
-        const isNear = m.distanceTo(place) < READ_RANGE;
+        const isNear = m.distanceTo(place) < range;
         copied = Math.max(0, copied + (isNear ? 0.1 : -0.05));
       }
       m.unmark(marker);
@@ -203,8 +205,8 @@ export const mothership: MissionDef = {
     m.say(
       'scout',
       t(
-        'Leech! Chúng bám vỏ tàu và hút nhiên liệu. Lăn bằng Space thì chúng văng ra, nhưng coi chừng vách. Không đủ chỗ thì dùng EMP!',
-        'Leeches! They cling to the hull and drink your fuel. A roll with Space flings them off, but mind the walls. No room? Use the EMP!',
+        'Leech! Chúng bám vỏ tàu và hút nhiên liệu. Né bằng {dodge} thì chúng văng ra, nhưng coi chừng vách. Không đủ chỗ thì dùng EMP!',
+        'Leeches! They cling to the hull and drink your fuel. A dodge with {dodge} flings them off, but mind the walls. No room? Use the EMP!',
       ),
       7,
     );
@@ -279,7 +281,7 @@ export const mothership: MissionDef = {
       ),
       8,
     );
-    yield readLog(wreck.inSection(BROKEN, 0.62, 0, TOWER_TOP));
+    yield readLog(wreck.inSection(BROKEN, 0.62, 0, TOWER_TOP), TOWER_READ_RANGE);
     m.say(
       'scientist',
       t(

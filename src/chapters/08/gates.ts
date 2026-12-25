@@ -87,7 +87,7 @@ export const gates: MissionDef = {
   goal: t('Bay tới cuối chuỗi cổng rồi quay về', 'Fly to the end of the chain and back'),
   threats: ['alien_blinker', 'alien_drone', 'alien_anchor'],
   bonus: t('Đồng hồ không bao giờ xuống dưới 6 giây', 'Never let the clock fall below 6 seconds'),
-  reward: 130,
+  reward: 330,
   start: { position: START, yaw: 0 },
   stations: [
     { id: 'repair', service: 'repair', position: new Vector3(-500, -120, -3000), yaw: 0.3 },

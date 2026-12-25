@@ -62,7 +62,7 @@ const SHAPES: readonly ColliderShape[] = [
 ];
 
 const DRONES_PER_BAY = 3;
-const MAX_DRONES = 9;
+const MAX_DRONES = 6;
 
 /**
  * Boss of chapter 1. Phases: her four hatcheries launch drones; with two gone she adds the

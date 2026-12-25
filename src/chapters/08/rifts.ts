@@ -240,7 +240,7 @@ export const rifts: MissionDef = {
   goal: t('Đóng ba khe nứt', 'Close three rifts'),
   threats: ['alien_anchor', 'alien_interceptor', 'alien_drone'],
   bonus: t('Đóng cả ba trong vòng 6 phút', 'Close all three within six minutes'),
-  reward: 240,
+  reward: 380,
   start: { position: START, yaw: 0 },
   stations: [
     { id: 'repair', service: 'repair', position: new Vector3(900, 150, -2400), yaw: -0.3 },

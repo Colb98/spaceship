@@ -31,9 +31,31 @@ A chapter is five missions: four with different tasks and a boss. Chapter 1
   to a hidden weak spot. Zone names are the object names of its model (docs/models.md): sizes
   and places of the collision shapes are the contract for the modeller, so think about how the
   creature or machine looks, and write it down in docs/models.md.
-- Rewards rise by chapter: about 60 to 320 scrap in chapter 1, 150 to 900 in chapter 10.
+- Rewards rise by chapter: 60 to 320 scrap in chapter 1, 380 to 900 in chapter 10. Every mission
+  pays a little more than the one before it, and a chapter starts no lower than the last one did.
+- Keys can be changed and players may hold a controller: never write the name of a key in a text.
+  `{dodge}` becomes the sign of the key or button in use (ids in `src/ui/hints.ts`). What a control
+  does is explained once by `src/game/Coach.ts`, so the radio does not have to.
 - `VITE_BOT_LOG=1 npx vitest run src/chapters/<nn> --silent=false --reporter=verbose` prints how
   the bot did. `node scripts/play.mjs <id> --at 10,40` films it in the real game.
+
+## Balance
+
+`node scripts/campaign.mjs` lets the bot play without a browser, on all processors:
+
+- `run` plays the campaign from an empty save, with visits to the workshop, for easy, normal and
+  hard: attempts, minutes, stars, money, and the level of the ship parts when a chapter begins.
+- `odds --missions 8-4,9 --why` measures the chance to win single missions, with the ship that a
+  player brings (`src/campaign/trial/hangars.ts`), and says why the others were lost.
+- `odds --ship plain` does the same with parts only and the first gun, as the tests fly it.
+
+What to aim for, with the typical ship: easy never lost, normal won by the bot at the first attempt
+in more than nine of ten cases, hard in 50 to 95 of 100 and lower towards the end, 2.5 to 7 minutes
+for a mission and 4 to 9 for a boss. The plain ship has to win every mission on normal, too.
+
+`src/chapters/threat.ts` holds two numbers for each mission: how tough its aliens are, and how hard
+they bite. Change those first, then numbers of enemies and deadlines, and shared rules last. Look at
+the losses before that: a bot that flies in circles is no reason to make a mission easier.
 
 ## Gravity, slow time and the burning disc
 

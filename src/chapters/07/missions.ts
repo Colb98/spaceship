@@ -127,7 +127,7 @@ const race: MissionDef = {
   goal: t('Qua mọi cổng trước khi hết giờ', 'Fly every gate before the time runs out'),
   threats: ['alien_stormcaller'],
   bonus: t('Về đích khi còn trên 25 giây', 'Finish with more than 25 seconds left'),
-  reward: 120,
+  reward: 310,
   start: { position: at(0, 0, -2600), yaw: 0 },
   stations: [{ id: 'fuel', service: 'fuel', position: at(700, 60, -3300), yaw: 0.2 }],
   clearings: [
@@ -256,7 +256,7 @@ const collectors: MissionDef = {
   ),
   threats: ['alien_stormcaller', 'alien_drone', 'alien_interceptor'],
   bonus: t('Giữ được cả ba giàn', 'Keep all three collectors'),
-  reward: 160,
+  reward: 330,
   start: { position: at(0, 120, -1500), yaw: 0 },
   stations: [{ id: 'repair', service: 'repair', position: at(0, -60, -2300), yaw: 0 }],
   clearings: [
@@ -326,7 +326,7 @@ const collectors: MissionDef = {
     caller(2);
     m.say('scout', t('Giờ tới giàn 3! Phía xa.', 'Collector 3 now! The far one.'));
     yield* filled(0.46);
-    m.interceptors(2, at(-1700, 300, 900), towers[0]);
+    m.interceptors(m.difficulty === 'easy' ? 2 : 3, at(-1700, 300, 900), towers[0]);
 
     // The turn: the front arrives, and the weather itself turns on the collectors.
     yield* filled(0.55);
@@ -344,7 +344,8 @@ const collectors: MissionDef = {
     caller(1);
     yield* filled(0.8);
     caller(0, 1.2);
-    m.drones(5, at(300, 500, 2300), towers[2]);
+    m.drones(6, at(300, 500, 2300), towers[2]);
+    if (m.difficulty !== 'easy') m.interceptors(2, at(-600, -300, 2300), towers[1]);
     m.say('trader', t('Gần đầy rồi! Cố thêm chút nữa!', 'Nearly full! Just a little longer!'));
     yield* filled(1);
     storm.gusts = null;
@@ -377,6 +378,9 @@ const CELL_ARCS: ArcPlan[] = [0, 1, 2].flatMap((index) => [
   { between: [index * 3 + 1, index * 3 + 2], period: 7.5, offset: 5.5 + index } as const,
 ]);
 
+/** Drones around the second and the third pair. */
+const SWARM = { easy: 4, normal: 5, hard: 8 } as const;
+
 /** 7-3: hunt pairs of Stormcallers; whoever is left alone runs to the next pair. */
 const hunt: MissionDef = {
   id: '7-3',
@@ -390,7 +394,7 @@ const hunt: MissionDef = {
   goal: t('Quét sạch ba ổ bão, rồi hạ kẻ cầm đầu', 'Clear three storm cells, then their leader'),
   threats: ['alien_stormcaller', 'alien_drone'],
   bonus: t('Không để chiếc nào chạy thoát sang cặp khác', 'Let none of them reach another pair'),
-  reward: 220,
+  reward: 350,
   start: { position: at(-300, 0, -2400), yaw: 0 },
   stations: [{ id: 'repair', service: 'repair', position: at(500, 60, -2700), yaw: -0.2 }],
   clearings: [
@@ -432,6 +436,8 @@ const hunt: MissionDef = {
       yield () => m.distanceTo(place) < 900 || m.gone(pair)();
       m.unmark(here);
       for (const ship of all) if (ship.guards === place) ship.guards = null;
+      // The first pair flies alone. Word gets around, and the others are ready.
+      if (index > 0) m.drones(SWARM[m.difficulty], place.add(at(-300, 260, 420)));
       const present = all.filter((ship) => ship.isAlive && ship.guards === null);
       let hasWarned = false;
       yield () => {
@@ -484,6 +490,7 @@ const hunt: MissionDef = {
       }),
     );
     m.drones(6, EYE.add(at(300, 200, 700)));
+    if (m.difficulty === 'hard') m.drones(6, EYE.add(at(-600, -200, 500)));
     const chiefs = [leader, second];
     m.goal(
       t('Hạ cặp cầm đầu', 'Bring down the leaders'),
@@ -524,7 +531,7 @@ const rods: MissionDef = {
   goal: t('Phá cả bốn tháp dẫn sét', 'Destroy all four lightning rods'),
   threats: ['alien_lightning_rod', 'alien_stormcaller', 'alien_drone', 'alien_interceptor'],
   bonus: t('Xong trong vòng năm phút', 'Finish within five minutes'),
-  reward: 300,
+  reward: 380,
   start: { position: at(0, 40, -2000), yaw: 0 },
   stations: [{ id: 'repair', service: 'repair', position: at(-500, -40, -2500), yaw: 0.2 }],
   clearings: [

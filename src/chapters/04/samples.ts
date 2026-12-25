@@ -26,7 +26,7 @@ export const samples: MissionDef = {
   threats: ['alien_drone', 'alien_interceptor', 'alien_minelayer', 'alien_mine'],
   extras: ['grazer'],
   bonus: t('Không bắn trúng Grazer phát nào', 'Never hit the Grazer with your guns'),
-  reward: 250,
+  reward: 270,
   start: { position: START, yaw: 0 },
   stations: [{ id: 'repair', service: 'repair', position: DOCK, yaw: -0.3 }],
   clearings: [

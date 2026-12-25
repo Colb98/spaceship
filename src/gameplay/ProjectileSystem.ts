@@ -5,7 +5,7 @@ import type { Faction } from '@/contracts/surfaces';
 import { applyAmmo } from './ammo';
 import { clamp, dampFactor } from './mathUtils';
 import type { WeaponDef } from './weapons';
-import type { World } from './World';
+import type { World, WorldHit } from './World';
 
 /** One live shot. Objects are pooled: read them during the frame, do not keep them. */
 export class Projectile {
@@ -24,6 +24,10 @@ export class Projectile {
 }
 
 const POOL_SIZE = 1536;
+/** Ships that one piercing shot can go through in one step. */
+const MOST_PIERCED = 6;
+/** Hulls from this size on stop a piercing shot. Metres. */
+const THICK_HULL = 30;
 
 /** Moves every shot, steers missiles, and reports what they hit. */
 export class ProjectileSystem {
@@ -83,8 +87,31 @@ export class ProjectileSystem {
   }
 
   private collide(world: World, shot: Projectile): void {
-    const hit = world.sweep(shot.previousPosition, shot.position, shot.weapon.radius, shot.faction);
-    if (!hit) return;
+    from.copyFrom(shot.previousPosition);
+    for (let i = 0; i < MOST_PIERCED; i++) {
+      const hit = world.sweep(from, shot.position, shot.weapon.radius, shot.faction);
+      if (!hit) return;
+      const { entity } = hit;
+      const isStopped = !shot.weapon.isPiercing || !entity || entity.boundingRadius > THICK_HULL;
+      if (isStopped) {
+        this.strike(world, shot, hit);
+        return;
+      }
+      // Out on the far side, and on from there. The rest of the way in this step may be over.
+      shot.velocity.normalizeToRef(onward);
+      hit.contact.point.addToRef(onward.scaleInPlace(entity.boundingRadius * 2), from);
+      end.copyFrom(shot.position);
+      this.strike(world, shot, hit);
+      shot.isActive = true;
+      const isPast =
+        Vector3.DistanceSquared(shot.previousPosition, from) >
+        Vector3.DistanceSquared(shot.previousPosition, end);
+      shot.position.copyFrom(isPast ? from : end);
+      if (isPast) return;
+    }
+  }
+
+  private strike(world: World, shot: Projectile, hit: WorldHit): void {
     shot.isActive = false;
     shot.position.copyFrom(hit.contact.point);
     shot.velocity.normalizeToRef(direction);
@@ -175,3 +202,6 @@ function steer(world: World, shot: Projectile, dt: number): void {
 
 const direction = new Vector3();
 const wanted = new Vector3();
+const from = new Vector3();
+const end = new Vector3();
+const onward = new Vector3();

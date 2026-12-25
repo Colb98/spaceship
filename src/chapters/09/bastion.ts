@@ -22,7 +22,7 @@ export const bastion: MissionDef = {
   ),
   threats: ['boss_bastion', 'alien_turret', 'alien_drone', 'alien_interceptor'],
   bonus: t('Phá hỏng đại pháo', 'Destroy the great cannon'),
-  reward: 835,
+  reward: 830,
   start: { position: new Vector3(0, 60, -2500), yaw: 0 },
   stations: [
     { id: 'repair', service: 'repair', position: new Vector3(-1300, -80, -2700), yaw: 0.5 },

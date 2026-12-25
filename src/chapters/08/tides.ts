@@ -30,7 +30,7 @@ export const tides: MissionDef = {
   goal: t('Phá ba neo trọng lực', 'Destroy three gravity anchors'),
   threats: ['alien_anchor', 'alien_blinker', 'alien_interceptor', 'alien_drone'],
   bonus: t('Bắn vỡ bốn tảng đá đang rơi', 'Shoot four falling rocks to pieces'),
-  reward: 175,
+  reward: 350,
   start: { position: new Vector3(0, 0, -1900), yaw: 0 },
   stations: [
     { id: 'repair', service: 'repair', position: new Vector3(-900, 250, -2500), yaw: 0.35 },

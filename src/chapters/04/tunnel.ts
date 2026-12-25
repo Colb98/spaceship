@@ -60,7 +60,7 @@ export const tunnel: MissionDef = {
   goal: t('Bay xuyên qua sinh vật', 'Fly through the giant'),
   threats: ['alien_drone', 'alien_interceptor', 'alien_minelayer', 'alien_mine', 'nerve_knot'],
   bonus: t('Không bị van nào kẹp trúng', 'Never get caught by a valve'),
-  reward: 280,
+  reward: 310,
   start: { position: START, yaw: 0 },
   stations: [{ id: 'repair', service: 'repair', position: new Vector3(850, 60, -2300), yaw: -0.3 }],
   clearings: [

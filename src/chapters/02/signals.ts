@@ -64,7 +64,10 @@ function* copyLog(m: Mission, probe: Entity): Script {
     if (m.distanceTo(probe.position) < COPY_RANGE) copied += 0.25;
   }
   m.unmark(place);
-  m.goal(t('Tìm tàu thăm dò', 'Find the probes'), t('T: phát xung radar', 'T: radar pulse'));
+  m.goal(
+    t('Tìm tàu thăm dò', 'Find the probes'),
+    t('{nextTarget} phát xung radar', '{nextTarget} sends a radar pulse'),
+  );
 }
 
 /** 2-1: the radar pulse, searchlights in the fog, and a signal that lies. */
@@ -123,15 +126,15 @@ export const signals: MissionDef = {
     m.say(
       'commander',
       t(
-        'Sương ở đây che hết mọi thứ ngoài 900 mét. Nhấn T để phát xung radar và lắng nghe tiếng vọng.',
-        'The fog hides everything beyond 900 metres. Press T to send a radar pulse, then follow the echo.',
+        'Sương ở đây che hết mọi thứ ngoài 900 mét. Bấm {nextTarget} để phát xung radar và lắng nghe tiếng vọng.',
+        'The fog hides everything beyond 900 metres. Press {nextTarget} to send a radar pulse, then follow the echo.',
       ),
       9,
     );
     let found = 0;
     m.goal(
       t('Tìm tàu thăm dò', 'Find the probes'),
-      t('T: phát xung radar', 'T: radar pulse'),
+      t('{nextTarget} phát xung radar', '{nextTarget} sends a radar pulse'),
       () => found / probes.length,
     );
     for (const [index, probe] of probes.entries()) {

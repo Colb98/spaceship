@@ -1,5 +1,6 @@
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 
+import { threatOf } from '@/chapters/threat';
 import type { Difficulty } from '@/gameplay/CombatDirector';
 import { Mission } from '@/gameplay/Mission';
 import type { MissionDef } from '@/gameplay/Mission';
@@ -27,9 +28,11 @@ export function createMissionWorld(
   loadout: PlayerLoadout,
   difficulty: Difficulty,
   seed = def.id,
+  threat = threatOf(def.id),
 ): MissionWorld {
   const description = missionSystem(def);
   const world = new World(seed, difficulty);
+  world.threat = threat;
   populateWorld(world, description);
   const player = world.spawnPlayer(new PlayerShip(loadout));
   const mission = new Mission(def, world, player);

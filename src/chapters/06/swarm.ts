@@ -81,7 +81,7 @@ export const swarm: MissionDef = {
   threats: ['alien_leech'],
   extras: ['prop_fuel_cell', 'prop_reactor', 'prop_jump_gate'],
   bonus: t('Nhảy với bình nhiên liệu trên 80%', 'Jump with more than 80% fuel'),
-  reward: 320,
+  reward: 330,
   start: { position: START, yaw: 0 },
   stations: [],
   clearings: [

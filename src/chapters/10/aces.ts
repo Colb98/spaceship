@@ -74,7 +74,7 @@ export const aces: MissionDef = {
   goal: t('Đánh bại bốn phi công Ace', 'Defeat the four Aces'),
   threats: ['alien_ace', 'alien_drone'],
   bonus: t('Hạ hai Ace trong vùng thời gian chậm', 'Bring down two Aces in slow time'),
-  reward: 300,
+  reward: 410,
   start: { position: START, yaw: 0 },
   stations: [
     { id: 'repair', service: 'repair', position: new Vector3(-950, 120, -2300), yaw: 0.5 },

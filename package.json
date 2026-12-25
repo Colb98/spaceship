@@ -17,7 +17,8 @@
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run test",
     "prepare": "git config core.hooksPath .githooks || true",
     "test": "vitest run",
-    "shot": "node scripts/shot.mjs"
+    "shot": "node scripts/shot.mjs",
+    "campaign": "node scripts/campaign.mjs"
   },
   "engines": {
     "node": ">=20.19"

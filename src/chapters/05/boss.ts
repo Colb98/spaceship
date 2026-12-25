@@ -24,7 +24,7 @@ export const WARDEN: MissionDef = {
   ),
   threats: ['boss_prism_warden', 'prism_warden_mirror'],
   bonus: t('Phá cả bốn lăng kính quanh thân nó', 'Destroy all four prisms around its waist'),
-  reward: 580,
+  reward: 560,
   start: { position: new Vector3(0, 60, -2200), yaw: 0 },
   stations: [
     { id: 'repair', service: 'repair', position: new Vector3(-1200, -60, -2500), yaw: 0.45 },

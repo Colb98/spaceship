@@ -17,6 +17,8 @@ interface AbilityDef {
 
 export const EMP_RADIUS = 480;
 const EMP_SECONDS = 3.4;
+const PUSH_RADIUS = 260;
+const PUSH_SPEED = 420;
 
 export const ABILITIES: Readonly<Record<AbilityId, AbilityDef>> = {
   emp: {
@@ -46,6 +48,15 @@ export const ABILITIES: Readonly<Record<AbilityId, AbilityDef>> = {
         isUp: true,
         position: ship.position.clone(),
       });
+      for (const entity of world.entities) {
+        // Whatever is bolted down or as large as a warship stays where it is.
+        if (!(entity instanceof EnemyShip) || entity.boundingRadius > 30) continue;
+        entity.position.subtractToRef(ship.position, offset);
+        const gap = offset.length();
+        if (gap > PUSH_RADIUS || gap < 1e-3) continue;
+        const push = PUSH_SPEED * (1 - gap / PUSH_RADIUS);
+        entity.velocity.addInPlace(offset.scaleInPlace(push / gap));
+      }
     },
   },
   decoy: {

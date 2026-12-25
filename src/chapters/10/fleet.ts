@@ -52,7 +52,7 @@ export const fleet: MissionDef = {
   threats: ['alien_drone', 'alien_interceptor', 'alien_ace'],
   extras: ['ship_freighter', 'ship_tanker', 'burning_tank'],
   bonus: t('Cứu cả năm tàu', 'Save all five ships'),
-  reward: 360,
+  reward: 450,
   start: { position: START, yaw: 0 },
   stations: [
     { id: 'repair', service: 'repair', position: new Vector3(-900, 160, -2350), yaw: 0.4 },

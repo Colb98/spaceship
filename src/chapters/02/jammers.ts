@@ -115,7 +115,7 @@ export const jammers: MissionDef = {
     yield m.gone(guards);
     m.goal(
       t('Lấy lại hơi', 'Catch your breath'),
-      t('Sửa tàu ở trạm nếu cần (G)', 'Repair at the station if you need to (G)'),
+      t('Cần thì về trạm sửa tàu: {interact}', 'Repair at the station if you need to: {interact}'),
     );
     yield 8;
 
@@ -137,8 +137,8 @@ export const jammers: MissionDef = {
     m.goal(
       t('Tìm máy thật', 'Find the real one'),
       t(
-        'Xung radar (T) xoá ảnh giả, nhưng chỉ khi bạn ở ngoài vùng nhiễu',
-        'A pulse (T) wipes out the images, but only from outside the noise',
+        'Xung radar {nextTarget} xoá ảnh giả, nhưng chỉ khi bạn ở ngoài vùng nhiễu',
+        'A pulse {nextTarget} wipes out the images, but only from outside the noise',
       ),
     );
     m.say(

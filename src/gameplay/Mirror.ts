@@ -38,6 +38,8 @@ export class EchoCrystal extends Entity implements MirrorBody {
 const NOTCH_ANGLE = 0.1;
 /** Damage times lever that moves a mirror on by one notch: four or five shots on the rim. */
 const PUSH_PER_NOTCH = 13;
+/** A volley of pellets or one shot of the lance must not carry the plate over several notches. */
+const LATCH_SECONDS = 0.3;
 const PLATE_RADIUS = 34;
 
 /**
@@ -57,6 +59,8 @@ export class TurningMirror extends Entity implements MirrorBody {
   lightGoal: Vector3 | null = null;
 
   private push = 0;
+  /** Seconds left in which the plate sits tight in its new notch. */
+  private latched = 0;
   private angle: number;
 
   constructor(
@@ -107,16 +111,18 @@ export class TurningMirror extends Entity implements MirrorBody {
 
   override onDamaged(damage: Damage, world: World): void {
     // Only the player turns mirrors: stray enemy fire must not undo the work.
-    if (world.entity(damage.sourceId)?.faction !== 'player') return;
+    if (world.entity(damage.sourceId)?.faction !== 'player' || this.latched > 0) return;
     const lever = damage.position.subtract(this.position).scaleInPlace(1 / PLATE_RADIUS);
     this.push +=
       Vector3.Dot(Vector3.Cross(lever, damage.direction), this.axis) * Math.min(damage.amount, 24);
     if (Math.abs(this.push) < PUSH_PER_NOTCH) return;
     this.notch += Math.sign(this.push);
     this.push = 0;
+    this.latched = LATCH_SECONDS;
   }
 
   step(_world: World, dt: number): void {
+    this.latched = Math.max(0, this.latched - dt);
     const rest = this.notch * NOTCH_ANGLE;
     if (this.angle === rest) return;
     this.angle = damp(this.angle, rest, 0.12, dt);

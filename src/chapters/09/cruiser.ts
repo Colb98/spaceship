@@ -20,7 +20,7 @@ export const cruiser: MissionDef = {
   goal: t('Phá khiên, phá pháo mạn, rồi phá lõi', 'Break its shield, its batteries, then its core'),
   threats: ['alien_cruiser', 'alien_drone', 'alien_interceptor'],
   bonus: t('Phá cả sáu dàn pháo mạn', 'Destroy all six batteries'),
-  reward: 350,
+  reward: 440,
   start: { position: new Vector3(0, 0, -2400), yaw: 0 },
   stations: [
     { id: 'repair', service: 'repair', position: new Vector3(1000, 120, -2700), yaw: -0.4 },

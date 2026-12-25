@@ -57,6 +57,8 @@ export class PartModel {
   shield = 0;
   /** Factor on incoming damage: difficulty, armour abilities. */
   damageScale = 1;
+  /** Factor on the toughness of all parts, set by the mission. 1 is what the plans say. */
+  hardness = 1;
 
   private readonly parts = new Map<string, PartRuntime>();
   private readonly vital: PartRuntime;
@@ -143,7 +145,7 @@ export class PartModel {
       changes: [],
       isFatal: false,
     };
-    let left = amount * this.damageScale;
+    let left = (amount * this.damageScale) / this.hardness;
     if (left <= 0) return result;
     this.timeSinceDamage = 0;
 

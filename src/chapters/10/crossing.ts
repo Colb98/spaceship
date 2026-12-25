@@ -70,7 +70,7 @@ export const crossing: MissionDef = {
   threats: ['alien_drone', 'alien_interceptor', 'alien_blinker'],
   extras: ['prop_buoy', 'ship_freighter', 'ship_tanker'],
   bonus: t('Không để dòng vật chất làm sập khiên', 'Never lose your shield to the stream'),
-  reward: 190,
+  reward: 380,
   start: { position: START, yaw: 0 },
   stations: [
     {

@@ -43,7 +43,7 @@ export const station: MissionDef = {
   threats: ['alien_leech', 'alien_drone', 'alien_interceptor', 'alien_bomber'],
   extras: ['station_repair', 'prop_collector', 'prop_clamp', 'prop_turbine', 'prop_sentry'],
   bonus: t('Cả hai khẩu pháo còn nguyên tới cuối', 'Both guns survive to the end'),
-  reward: 340,
+  reward: 350,
   start: { position: START, yaw: 0 },
   stations: [{ id: 'fuel', service: 'fuel', position: FUEL, yaw: 0.6 }],
   clearings: [

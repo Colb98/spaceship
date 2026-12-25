@@ -80,7 +80,7 @@ const maze: MissionDef = {
   goal: t('Tới tàu Lumen, chép dữ liệu, thoát ra', 'Reach the Lumen, copy its data, get out'),
   threats: ['alien_lancer', 'alien_drone'],
   bonus: t('Không trúng tia laser nào', 'Never be hit by a laser'),
-  reward: 100,
+  reward: 270,
   start: { position: at(0, 0, -2600), yaw: 0 },
   stations: [{ id: 'repair', service: 'repair', position: at(-700, 80, -2800), yaw: 0.4 }],
   clearings: [
@@ -273,7 +273,7 @@ const duel: MissionDef = {
   goal: t('Hạ các xạ thủ, rồi hạ Vesper', 'Take down the snipers, then Vesper'),
   threats: ['alien_lancer', 'alien_drone'],
   bonus: t('Để một xạ thủ trúng chính tia của chúng', 'Let a sniper be hit by their own light'),
-  reward: 130,
+  reward: 290,
   start: { position: at(0, 0, -2300), yaw: 0 },
   stations: [{ id: 'repair', service: 'repair', position: at(700, -60, -2600), yaw: -0.3 }],
   clearings: [
@@ -433,7 +433,7 @@ const lighthouse: MissionDef = {
   goal: t('Xoay gương, đưa ánh sáng tới đích', 'Turn the mirrors, bring the light to its target'),
   threats: ['alien_drone', 'alien_interceptor', 'alien_lancer', 'alien_burning_glass'],
   bonus: t('Hải đăng còn trên nửa kết cấu', 'Keep more than half of the lighthouse intact'),
-  reward: 180,
+  reward: 310,
   start: { position: at(-300, 60, -2300), yaw: 0 },
   stations: [{ id: 'repair', service: 'repair', position: at(-1500, 40, -2100), yaw: 0.5 }],
   clearings: [
@@ -647,7 +647,7 @@ const ambush: MissionDef = {
   goal: t('Hạ ít nhất năm trên bảy tàu hàng', 'Bring down at least five of seven haulers'),
   threats: ['alien_hauler', 'alien_interceptor', 'alien_lancer', 'alien_drone'],
   bonus: t('Không để tàu hàng nào thoát', 'Let no hauler get away'),
-  reward: 250,
+  reward: 330,
   start: { position: at(-300, 0, -1700), yaw: 0 },
   stations: [{ id: 'fuel', service: 'fuel', position: at(500, -80, -2200), yaw: -0.2 }],
   clearings: [

@@ -50,7 +50,7 @@ export const landing: MissionDef = {
     'ally_lander',
   ],
   bonus: t('Cả ba tàu đổ bộ tới nơi', 'All three landing ships arrive'),
-  reward: 260,
+  reward: 410,
   start: { position: new Vector3(0, 90, -2500), yaw: 0 },
   stations: [
     { id: 'repair', service: 'repair', position: new Vector3(-1000, 100, -2500), yaw: 0.4 },

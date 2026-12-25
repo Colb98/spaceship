@@ -68,6 +68,16 @@ export class WorldHit {
   }
 }
 
+/** Strength of the aliens in one mission. The guns of the player grow, so theirs have to as well. */
+export interface Threat {
+  /** Factor on the toughness of every alien. */
+  hardness: number;
+  /** Factor on all damage the player takes, on top of the difficulty. */
+  bite: number;
+}
+
+const PLAIN_THREAT: Threat = { hardness: 1, bite: 1 };
+
 const BURN_INTERVAL = 0.3;
 /** Damage that counts as severity 1 for effects and camera shake. */
 const FULL_SEVERITY_DAMAGE = 90;
@@ -92,6 +102,8 @@ export class World {
   slowTime: SlowTime | null = null;
   readonly rng: Rng;
   player: PlayerShip | null = null;
+  /** How this mission compares with the plans of the aliens, see `src/chapters/threat.ts`. */
+  threat: Threat = PLAIN_THREAT;
   time = 0;
 
   /** Fires started by thermal ammunition: they eat into a part for a few seconds. */
@@ -115,6 +127,9 @@ export class World {
 
   spawn<T extends Entity>(entity: T): T {
     entity.id = this.takeId();
+    if (entity.faction === 'alien') {
+      entity.parts.hardness = this.threat.hardness * this.director.toughness;
+    }
     entity.rememberState();
     this.entities.push(entity);
     this.byId.set(entity.id, entity);
@@ -123,7 +138,7 @@ export class World {
   }
 
   spawnPlayer(player: PlayerShip): PlayerShip {
-    player.parts.damageScale = this.director.playerDamage;
+    player.parts.damageScale = this.director.playerDamage * this.threat.bite;
     this.player = this.spawn(player);
     return player;
   }

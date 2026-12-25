@@ -5,6 +5,8 @@ export type Difficulty = 'easy' | 'normal' | 'hard';
 interface DifficultySettings {
   /** Factor on damage the player takes. */
   playerDamage: number;
+  /** Factor on the toughness of every alien. */
+  toughness: number;
   /** Factor on the aiming error of enemies. */
   aimError: number;
   /** Enemies allowed to attack the player at the same time. */
@@ -16,9 +18,30 @@ interface DifficultySettings {
 }
 
 const SETTINGS: Readonly<Record<Difficulty, DifficultySettings>> = {
-  easy: { playerDamage: 0.6, aimError: 1.7, attackers: 3, warning: 1.25, pause: 1.35 },
-  normal: { playerDamage: 1, aimError: 1, attackers: 5, warning: 1, pause: 1 },
-  hard: { playerDamage: 1.4, aimError: 0.6, attackers: 8, warning: 0.85, pause: 0.75 },
+  easy: {
+    playerDamage: 0.6,
+    toughness: 0.85,
+    aimError: 1.7,
+    attackers: 3,
+    warning: 1.25,
+    pause: 1.35,
+  },
+  normal: {
+    playerDamage: 1,
+    toughness: 1,
+    aimError: 1,
+    attackers: 5,
+    warning: 1,
+    pause: 1,
+  },
+  hard: {
+    playerDamage: 1.4,
+    toughness: 1.12,
+    aimError: 0.6,
+    attackers: 8,
+    warning: 0.85,
+    pause: 0.75,
+  },
 };
 
 /** Keeps fights fair: how many enemies attack at once, how well they aim, how long they warn. */
@@ -32,6 +55,10 @@ export class CombatDirector {
 
   get playerDamage(): number {
     return this.settings.playerDamage;
+  }
+
+  get toughness(): number {
+    return this.settings.toughness;
   }
 
   get aimError(): number {

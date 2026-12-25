@@ -83,9 +83,20 @@ export const CHAPTER_UNLOCKS: Readonly<Record<number, readonly string[]>> = {
   10: [],
 };
 
-/** Level 5 opens with chapter 9, so there is something to look forward to until the end. */
+/**
+ * Chapters to finish before a part can be raised to a level. Each level opens before a player
+ * has the money for all five parts, so there is always something to save for. Level 5 waits for
+ * chapter 9: something to look forward to until the end.
+ */
+export const LEVEL_OPENS_AFTER: Readonly<Record<number, number>> = { 2: 0, 3: 1, 4: 3, 5: 9 };
+
+/** Highest level the workshop builds after that many chapters. */
 export function levelCap(chaptersFinished: number): number {
-  return chaptersFinished >= 9 ? 5 : chaptersFinished >= 5 ? 4 : chaptersFinished >= 1 ? 3 : 2;
+  let cap = 1;
+  for (const [level, chapters] of Object.entries(LEVEL_OPENS_AFTER)) {
+    if (chaptersFinished >= chapters) cap = Math.max(cap, Number(level));
+  }
+  return cap;
 }
 
 export interface Price {
@@ -95,7 +106,7 @@ export interface Price {
 
 /** Price of raising a ship part from `level` to the next one. */
 export function upgradePrice(level: number): Price {
-  const scrap = [0, 90, 220, 480, 950][level] ?? Infinity;
+  const scrap = [0, 100, 320, 640, 1100][level] ?? Infinity;
   return { scrap, cores: level >= 3 ? level - 2 : 0 };
 }
 
@@ -138,9 +149,9 @@ export const HULL_DEFS: Readonly<Record<HullId, HullDef>> = {
   gunship: {
     name: { vi: 'Gunship', en: 'Gunship' },
     speed: 0.9,
-    turn: 0.85,
+    turn: 0.88,
     toughness: 1.15,
-    damage: 1.3,
+    damage: 1.2,
     shield: 0.9,
     ammo: 1.6,
   },

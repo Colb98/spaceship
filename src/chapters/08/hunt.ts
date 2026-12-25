@@ -29,7 +29,7 @@ const LINKS: readonly (readonly [MouthPlan, MouthPlan])[] = [
   [mouth(ROOMS.west, -60, true), mouth(ROOMS.south, -100, false)],
   [mouth(ROOMS.north, -80, true), mouth(ROOMS.south, 110, false)],
 ];
-const SECONDS = { easy: 400, normal: 330, hard: 280 } as const;
+const SECONDS = { easy: 400, normal: 340, hard: 310 } as const;
 
 /** 8-4: thieves that flee through portals, until there are no portals left. */
 export const hunt: MissionDef = {
@@ -44,7 +44,7 @@ export const hunt: MissionDef = {
   goal: t('Hạ ba Blinker mang tơ', 'Bring down three thread carriers'),
   threats: ['alien_blinker'],
   bonus: t('Bắn trúng một con bằng đạn bay qua cổng', 'Hit one with a shot through a portal'),
-  reward: 330,
+  reward: 410,
   start: { position: new Vector3(0, 0, -2100), yaw: 0 },
   stations: [
     { id: 'repair', service: 'repair', position: new Vector3(700, -200, -2300), yaw: -0.4 },

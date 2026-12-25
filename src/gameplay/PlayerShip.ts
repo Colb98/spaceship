@@ -107,6 +107,8 @@ const MAX_CRASH_DAMAGE = 700;
 const BOUNCE = 0.35;
 const GRAZE_EVENT_INTERVAL = 0.06;
 const COOLING_PER_SECOND = 0.42;
+/** Overdrive takes the engines past their limit. */
+const OVERDRIVE_SPEED = 1.3;
 
 export class PlayerShip extends Entity {
   readonly parts: PartModel;
@@ -131,6 +133,8 @@ export class PlayerShip extends Entity {
   docking: Docking | null = null;
   /** Seconds left with dead instruments after an EMP hit. */
   disrupted = 0;
+  /** Factor on the aim assist of the ship: other hands need more help than those on a mouse. */
+  assistScale = 1;
   /** Point in space under the crosshair. */
   readonly aimPoint = new Vector3();
 
@@ -281,8 +285,9 @@ export class PlayerShip extends Entity {
     const left = this.parts.stateOf('engineL');
     const right = this.parts.stateOf('engineR');
     const pull = (state: PartState): number => (state === PartState.Broken ? 0.09 : 0);
+    const drive = this.isAbilityActive('overdrive') ? OVERDRIVE_SPEED : 1;
     return {
-      speed: (engine(left) + engine(right)) / 2,
+      speed: (drive * (engine(left) + engine(right))) / 2,
       turnLeft: wing(this.parts.stateOf('wingL')),
       turnRight: wing(this.parts.stateOf('wingR')),
       canBoost: left !== PartState.Broken && right !== PartState.Broken,
@@ -446,6 +451,7 @@ export class PlayerShip extends Entity {
     const speed = weapon.speed + forwardSpeed;
     this.aimPoint.subtractToRef(muzzle, direction).normalize();
     this.assistAim(world, muzzle, speed, direction);
+    const damage = weapon.damage * (1 + (weapon.ramp ?? 0) * this.heat);
     for (let i = 0; i < weapon.pellets; i++) {
       shotVelocity.copyFrom(direction);
       if (weapon.spread > 0) {
@@ -457,15 +463,7 @@ export class PlayerShip extends Entity {
         shotVelocity.normalize();
       }
       shotVelocity.scaleInPlace(speed);
-      world.projectiles.fire(
-        weapon,
-        'player',
-        this.id,
-        muzzle,
-        shotVelocity,
-        weapon.damage,
-        targetId,
-      );
+      world.projectiles.fire(weapon, 'player', this.id, muzzle, shotVelocity, damage, targetId);
     }
     world.events.emit('shotFired', {
       shooterId: this.id,
@@ -478,7 +476,7 @@ export class PlayerShip extends Entity {
 
   /** Bends a shot onto the interception course of the enemy closest to the crosshair. */
   private assistAim(world: World, origin: Vector3, speed: number, shot: Vector3): void {
-    const cone = this.loadout.aimAssist;
+    const cone = this.loadout.aimAssist * this.assistScale;
     if (cone <= 0) return;
     let best = cone;
     for (const entity of world.entities) {

@@ -24,8 +24,8 @@ export const HAZARD_HINTS: Readonly<Record<SectorHazard, Text>> = {
     'Thunderheads moving in. Fly through one to fill your shield, then dodge the bolt.',
   ),
   fog: t(
-    'Sương dày quá! Dùng xung radar (T) để thấy chúng.',
-    'Thick fog! Use the radar pulse (T) to find them.',
+    'Sương dày quá! Dùng xung radar {nextTarget} để thấy chúng.',
+    'Thick fog! Use the radar pulse {nextTarget} to find them.',
   ),
   tides: t(
     'Trọng lực ở đây đổi hướng liên tục. Vệt đỏ là đường đá rơi.',

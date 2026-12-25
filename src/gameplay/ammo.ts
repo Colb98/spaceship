@@ -5,7 +5,9 @@ import type { Entity } from './Entity';
 import type { Projectile } from './ProjectileSystem';
 import type { World, WorldHit } from './World';
 
-const BURN_SHARE = 0.45;
+const BURN_SHARE = 0.3;
+/** Share of the armour that still counts against piercing rounds. */
+const PIERCED_ARMOUR = 0.4;
 const ARC_RANGE = 170;
 const ARC_SHARE = 0.4;
 const ION_STUN_PER_DAMAGE = 0.012;
@@ -26,18 +28,8 @@ export function applyAmmo(
   const armour = target.parts.armourOf(part);
 
   if (ammo === 'piercing' && armour > 0 && armour < 1) {
-    // Half of the armour does not count.
-    target.parts.setArmour(part, armour * 0.5);
-    world.damageEntity(
-      target,
-      part,
-      shot.damage * 0.9,
-      damageKind,
-      at,
-      away,
-      direction,
-      shot.ownerId,
-    );
+    target.parts.setArmour(part, armour * PIERCED_ARMOUR);
+    world.damageEntity(target, part, shot.damage, damageKind, at, away, direction, shot.ownerId);
     target.parts.setArmour(part, armour);
     return;
   }
@@ -47,7 +39,7 @@ export function applyAmmo(
     target,
     part,
     // Ion eats shields and circuits, but dents no metal.
-    shot.damage * (isIon ? (target.parts.isShieldUp ? 1.8 : 0.8) : 1),
+    shot.damage * (isIon ? (target.parts.isShieldUp ? 2 : 0.9) : 1),
     isIon ? 'electric' : damageKind,
     at,
     away,

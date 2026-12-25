@@ -84,7 +84,7 @@ export const anchors: MissionDef = {
   goal: t('Phá ba neo trọng lực', 'Destroy the three gravity anchors'),
   threats: ['alien_crown_anchor', 'alien_interceptor', 'alien_drone', 'alien_ace', 'alien_blinker'],
   bonus: t('Lấy đà từ giếng mười lần', 'Steal speed from a well ten times'),
-  reward: 420,
+  reward: 490,
   start: { position: START, yaw: 0 },
   stations: [
     { id: 'repair', service: 'repair', position: new Vector3(-900, 100, -2450), yaw: 0.4 },

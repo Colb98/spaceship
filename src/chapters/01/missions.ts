@@ -50,8 +50,8 @@ const patrol: MissionDef = {
     m.say(
       'commander',
       t(
-        'Chào mừng tới Helios Reach. Chuột để hướng mũi tàu, W và S để tăng giảm ga. Bay tới phao đầu tiên.',
-        'Welcome to Helios Reach. Steer with the mouse, W and S set the throttle. Head for the first buoy.',
+        'Chào mừng tới Helios Reach. Làm quen với tàu đi đã, rồi bay tới phao đầu tiên.',
+        'Welcome to Helios Reach. Get a feel for the ship, then head for the first buoy.',
       ),
       9,
     );
@@ -74,8 +74,8 @@ const patrol: MissionDef = {
         m.say(
           'commander',
           t(
-            'Phao này bị bắn thủng. Có tín hiệu lạ phía trước. Giữ chuột trái để bắn!',
-            'This buoy was shot to pieces. Unknown contacts ahead. Hold the left button to fire!',
+            'Phao này bị bắn thủng. Có tín hiệu lạ phía trước. Bật súng lên!',
+            'This buoy was shot to pieces. Unknown contacts ahead. Guns free!',
           ),
         );
         const drones = m.drones(6, m.around(900, 250, 80));
@@ -83,16 +83,16 @@ const patrol: MissionDef = {
         m.say(
           'engineer',
           t(
-            'Drone ngoài hành tinh. Nhặt phế liệu đi, xưởng sẽ cần tới. Giữ Shift để tăng tốc.',
-            'Alien drones. Pick up the scrap, the workshop can use it. Hold Shift to boost.',
+            'Drone ngoài hành tinh. Bay ngang qua là hút được phế liệu của chúng, xưởng sẽ cần tới.',
+            'Alien drones. Fly past what is left of them to pick up the scrap, the workshop can use it.',
           ),
         );
       } else if (index === 1) {
         m.say(
           'scout',
           t(
-            'Chúng bay theo bầy! Nhấn Space để né khi chúng lao vào.',
-            'They attack in swarms! Press Space to dodge when they dive at you.',
+            'Chúng bay theo bầy! Để ý lúc cả bầy cùng lao vào.',
+            'They attack in swarms! Watch for the moment they all dive at you.',
           ),
         );
         const drones = [
@@ -105,8 +105,8 @@ const patrol: MissionDef = {
     m.say(
       'scout',
       t(
-        'Tàu tiêm kích địch! Chuột phải bắn tên lửa khi vòng khoá khép lại.',
-        'Enemy fighters! The right button launches missiles once the lock closes.',
+        'Tàu tiêm kích địch! Giữ chúng trước mũi tàu cho tới khi tên lửa khoá được mục tiêu.',
+        'Enemy fighters! Keep them in front of you until your missiles have a lock.',
       ),
     );
     const fighters = m.interceptors(2, m.around(1100, 200, 60));
@@ -118,12 +118,15 @@ const patrol: MissionDef = {
     yield m.gone(fighters);
 
     const station = m.station('repair');
-    m.goal(t('Trở về trạm', 'Return to the station'), t('Nhấn G để cập bến', 'Press G to dock'));
+    m.goal(
+      t('Trở về trạm', 'Return to the station'),
+      t('Tới gần rồi bấm {interact} để cập bến', 'Fly close, then press {interact} to dock'),
+    );
     m.say(
       'commander',
       t(
-        'Làm tốt lắm. Về trạm sửa chữa và nhấn G để cập bến.',
-        'Well done. Return to the repair station and press G to dock.',
+        'Làm tốt lắm. Về trạm sửa chữa đi, thợ máy đang chờ.',
+        'Well done. Return to the repair station, the mechanics are waiting.',
       ),
     );
     m.mark(station, 'station', t('Trạm sửa chữa', 'Repair station'));
@@ -159,7 +162,7 @@ const chase: MissionDef = {
     courier.rotation.copyFrom(m.player.rotation);
     courier.velocity.scaleInPlace(-1);
     const chaser = m.mark(courier, 'elite', t('Tàu đưa tin', 'Courier'));
-    const deadline = m.world.time + 170;
+    const deadline = m.world.time + 185;
     m.deadline = deadline;
     m.loseWhen(
       () => courier.isAlive && m.world.time > deadline,
@@ -167,7 +170,7 @@ const chase: MissionDef = {
     );
     m.goal(
       t('Hạ tàu đưa tin', 'Bring down the courier'),
-      t('Nó chạy nhanh hơn bạn: dùng Shift', 'It outruns you: use Shift'),
+      t('Nó chạy nhanh hơn bạn: giữ {boost}', 'It outruns you: hold {boost}'),
       () => 1 - courier.parts.conditionOf('hull'),
     );
     m.say(
@@ -264,7 +267,10 @@ const defence: MissionDef = {
       if (index === 2) break;
       m.goal(
         t('Tạm yên', 'A moment of calm'),
-        t('Tiếp nhiên liệu ở trạm nếu cần (G)', 'Refuel at the station if you need to (G)'),
+        t(
+          'Cần thì về trạm tiếp nhiên liệu: {interact}',
+          'Refuel at the station if you need to: {interact}',
+        ),
       );
       yield 9;
     }

@@ -25,7 +25,7 @@ const CHANNEL_Z = [900, 1190, 1480, 1770, 2060] as const;
 const CONTROL = new Vector3(0, -46, 2560);
 /** No tower looks into the channel, but these two do, right along it. */
 const SENTRIES = [new Vector3(-70, -46, 2230), new Vector3(70, -46, 2230)] as const;
-const SECONDS = { easy: 240, normal: 210, hard: 160 } as const;
+const SECONDS = { easy: 280, normal: 265, hard: 210 } as const;
 
 /** 9-1: round the back of a wall of guns, then down the channel behind it. */
 export const breach: MissionDef = {
@@ -49,7 +49,7 @@ export const breach: MissionDef = {
     'alien_plate',
   ],
   bonus: t('Phá tám tháp pháo', 'Destroy eight gun towers'),
-  reward: 140,
+  reward: 350,
   start: { position: START, yaw: 0 },
   stations: [
     { id: 'repair', service: 'repair', position: new Vector3(-900, 150, -2700), yaw: 0.35 },
