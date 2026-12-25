@@ -28,11 +28,11 @@ export const en: Readonly<Record<keyof typeof vi, string>> = {
 
   'difficulty.title': 'What kind of fight do you want?',
   'difficulty.easy':
-    'For newcomers, or to enjoy the story. Hits hurt less, warnings come earlier, enemies aim badly.',
+    'For newcomers, or to enjoy the story. The ship helps you aim, enemies are slower and warn you earlier, and hits hurt less.',
   'difficulty.normal':
-    'The fight as it was meant to be. Mind the red, repair in time, keep upgrading.',
+    'The fight as it was meant to be, with a little help at aiming. Mind the red, repair in time, keep upgrading.',
   'difficulty.hard':
-    'For seasoned pilots. Many enemies, good aim, little time to get away. Mistakes cost you.',
+    'For seasoned pilots. Hardly any help at aiming, many enemies, good shots, little time to get away. Mistakes cost you.',
   'difficulty.note': 'You can change it in the settings at any time.',
 
   'toast.padFound': 'Gamepad connected',
@@ -124,6 +124,8 @@ export const en: Readonly<Record<keyof typeof vi, string>> = {
   'settings.agilityHint': 'Higher values turn the ship more sharply.',
   'settings.cameraDistance': 'Camera distance',
   'settings.aimAssist': 'Aim assist',
+  'settings.aimAssistHint':
+    'Bends shots onto the target and lets the view follow it. 50% is right for the difficulty, 0% turns it off.',
   'settings.shake': 'Screen shake',
   'settings.flashReduction': 'Reduce flashes',
   'settings.flashReductionHint': 'Softens explosion flashes and stops the HUD from flickering.',

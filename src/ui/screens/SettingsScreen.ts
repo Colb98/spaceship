@@ -182,7 +182,14 @@ export class SettingsScreen extends Screen {
             })),
             t('settings.difficultyHint'),
           ),
-          this.slider('aimAssist', 'settings.aimAssist', 0, 1, percentText),
+          this.slider(
+            'aimAssist',
+            'settings.aimAssist',
+            0,
+            1,
+            percentText,
+            t('settings.aimAssistHint'),
+          ),
           this.toggle('hints', 'settings.hints', t('settings.hintsHint')),
           ...(this.actions.onRepeatHints ? [this.repeatHints(this.actions.onRepeatHints)] : []),
         ];

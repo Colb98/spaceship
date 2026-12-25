@@ -29,11 +29,11 @@ export const vi = {
   // First question of a new campaign
   'difficulty.title': 'Bạn muốn trận chiến ra sao?',
   'difficulty.easy':
-    'Dành cho người mới, hoặc để thưởng thức câu chuyện. Đòn trúng nhẹ hơn, cảnh báo sớm hơn, địch ngắm kém.',
+    'Dành cho người mới, hoặc để thưởng thức câu chuyện. Tàu giúp bạn ngắm bắn, địch chậm hơn và báo trước sớm hơn, trúng đòn nhẹ hơn.',
   'difficulty.normal':
-    'Trận chiến như nhóm làm game mong muốn. Để ý vùng đỏ, sửa tàu đúng lúc, nâng cấp đều tay.',
+    'Trận chiến như nhóm làm game mong muốn, có giúp ngắm một chút. Để ý vùng đỏ, sửa tàu đúng lúc, nâng cấp đều tay.',
   'difficulty.hard':
-    'Dành cho phi công lão luyện. Địch đông, ngắm chuẩn, ít thời gian để tránh. Một lỗi là trả giá.',
+    'Dành cho phi công lão luyện. Gần như không giúp ngắm, địch đông, bắn chuẩn, ít thời gian để tránh. Một lỗi là trả giá.',
   'difficulty.note': 'Đổi được bất cứ lúc nào trong phần cài đặt.',
 
   // News about the program itself
@@ -131,6 +131,8 @@ export const vi = {
   'settings.agilityHint': 'Cao hơn thì tàu bẻ lái gắt hơn.',
   'settings.cameraDistance': 'Khoảng cách camera',
   'settings.aimAssist': 'Hỗ trợ ngắm',
+  'settings.aimAssistHint':
+    'Bẻ đạn về mục tiêu và cho góc nhìn bám theo nó. 50% là vừa cho độ khó đang chọn, 0% là tắt.',
   'settings.shake': 'Rung màn hình',
   'settings.flashReduction': 'Giảm chớp sáng',
   'settings.flashReductionHint': 'Làm dịu ánh chớp nổ, tắt nhấp nháy của HUD.',
