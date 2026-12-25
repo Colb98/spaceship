@@ -1,0 +1,141 @@
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+
+import type { Faction } from '@/contracts/surfaces';
+
+import { clamp } from './mathUtils';
+import type { WeaponDef } from './weapons';
+import type { World } from './World';
+
+/** One live shot. Objects are pooled: read them during the frame, do not keep them. */
+export class Projectile {
+  isActive = false;
+  weapon!: WeaponDef;
+  faction: Faction = 'neutral';
+  ownerId = 0;
+  targetId = 0;
+  damage = 0;
+  age = 0;
+  readonly position = new Vector3();
+  readonly previousPosition = new Vector3();
+  readonly velocity = new Vector3();
+}
+
+const POOL_SIZE = 1536;
+
+/** Moves every shot, steers missiles, and reports what they hit. */
+export class ProjectileSystem {
+  readonly pool: readonly Projectile[] = Array.from({ length: POOL_SIZE }, () => new Projectile());
+  private cursor = 0;
+
+  fire(
+    weapon: WeaponDef,
+    faction: Faction,
+    ownerId: number,
+    position: Vector3,
+    velocity: Vector3,
+    damage: number,
+    targetId = 0,
+  ): void {
+    const shot = this.take();
+    shot.isActive = true;
+    shot.weapon = weapon;
+    shot.faction = faction;
+    shot.ownerId = ownerId;
+    shot.targetId = targetId;
+    shot.damage = damage;
+    shot.age = 0;
+    shot.position.copyFrom(position);
+    shot.previousPosition.copyFrom(position);
+    shot.velocity.copyFrom(velocity);
+  }
+
+  clear(): void {
+    for (const shot of this.pool) shot.isActive = false;
+  }
+
+  step(world: World, dt: number): void {
+    for (const shot of this.pool) {
+      if (!shot.isActive) continue;
+      shot.age += dt;
+      if (shot.age >= shot.weapon.life) {
+        shot.isActive = false;
+        if (shot.weapon.blastRadius > 0) this.explode(world, shot);
+        continue;
+      }
+      if (shot.weapon.homing > 0 && shot.targetId !== 0) steer(world, shot, dt);
+      shot.previousPosition.copyFrom(shot.position);
+      shot.position.addInPlaceFromFloats(
+        shot.velocity.x * dt,
+        shot.velocity.y * dt,
+        shot.velocity.z * dt,
+      );
+      this.collide(world, shot);
+    }
+  }
+
+  private collide(world: World, shot: Projectile): void {
+    const hit = world.sweep(shot.previousPosition, shot.position, shot.weapon.radius, shot.faction);
+    if (!hit) return;
+    shot.isActive = false;
+    shot.position.copyFrom(hit.contact.point);
+    shot.velocity.normalizeToRef(direction);
+    world.resolveHit(hit, direction, shot.damage, shot.weapon.damageKind, shot.ownerId);
+    if (shot.weapon.blastRadius > 0) this.explode(world, shot);
+  }
+
+  private explode(world: World, shot: Projectile): void {
+    world.blast(
+      shot.position,
+      shot.weapon.blastRadius,
+      shot.damage * 0.6,
+      shot.weapon.damageKind,
+      shot.faction,
+      shot.ownerId,
+    );
+  }
+
+  private take(): Projectile {
+    const { pool } = this;
+    const start = this.cursor;
+    // Oldest slots come first, so a full pool drops shots that are about to fade anyway.
+    let index = start;
+    do {
+      const shot = pool[index];
+      index = (index + 1) % POOL_SIZE;
+      if (shot && !shot.isActive) {
+        this.cursor = index;
+        return shot;
+      }
+    } while (index !== start);
+    this.cursor = (start + 1) % POOL_SIZE;
+    return pool[start] ?? new Projectile();
+  }
+}
+
+function steer(world: World, shot: Projectile, dt: number): void {
+  const target = world.entity(shot.targetId);
+  if (!target?.isAlive) {
+    shot.targetId = 0;
+    return;
+  }
+  const speed = shot.velocity.length();
+  shot.velocity.scaleToRef(1 / speed, direction);
+  target.position.subtractToRef(shot.position, wanted);
+  // Lead the target by the flight time that is left.
+  const eta = clamp(wanted.length() / speed, 0, 1.5);
+  wanted.addInPlaceFromFloats(
+    target.velocity.x * eta,
+    target.velocity.y * eta,
+    target.velocity.z * eta,
+  );
+  wanted.normalize();
+  const angle = Math.acos(clamp(Vector3.Dot(direction, wanted), -1, 1));
+  if (angle < 1e-4) return;
+  const share = Math.min(1, (shot.weapon.homing * dt) / angle);
+  Vector3.LerpToRef(direction, wanted, share, direction);
+  if (direction.lengthSquared() < 1e-6) return;
+  direction.normalize().scaleToRef(speed, shot.velocity);
+}
+
+const direction = new Vector3();
+const wanted = new Vector3();
