@@ -22,6 +22,9 @@ credit. The licence was read on the page of each pack in December 2026.
 | spacearray        | Deep Space Array      | Tozan     | https://opengameart.org/content/deep-space-array      |
 | ponder            | Pondering the Cosmos  | Ruskerdax | https://opengameart.org/content/pondering-the-cosmos  |
 
+The trailer (`trailer.py`) uses one more cut of Corrupted Minds, made in `trailer_music.py`. Its hits, risers and
+drums in `trailer_sounds.py` are layered from the recordings below and synthetic basses, saws and noise.
+
 ## Sounds (layered in `*_effects.py` and `loops.py`, originals in `sources/`)
 
 | Folder           | Pack                              | Author                                 | Page                                                              |
