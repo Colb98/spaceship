@@ -9,7 +9,7 @@ import type { BoonId } from './boons';
 import { EndlessRun } from './EndlessRun';
 import { WAVES_PER_SECTOR } from './waves';
 
-const base = buildLoadout(createHangar(), 0.022);
+const base = buildLoadout(createHangar(), 1);
 
 describe('gifts of a run', () => {
   it('are three different ones that can still be taken', () => {
@@ -43,7 +43,7 @@ describe('gifts of a run', () => {
 describe('endless run', () => {
   it('fits a gift to a flying ship at once, and to the next ship as well', () => {
     const run = new EndlessRun('fit');
-    const first = new PlayerShip(buildLoadout(createHangar(), 0.022));
+    const first = new PlayerShip(buildLoadout(createHangar(), 1));
     run.board(first);
     const { repairKits, secondaryAmmo } = first;
     run.take('kits', first);
@@ -55,7 +55,7 @@ describe('endless run', () => {
     first.repairKits = 1;
     run.leave(first, 300);
 
-    const next = new PlayerShip(buildLoadout(createHangar(), 0.022));
+    const next = new PlayerShip(buildLoadout(createHangar(), 1));
     run.board(next);
     expect(next.repairKits).toBe(1);
     expect(next.flight.stats.maxSpeed).toBeCloseTo(first.flight.stats.maxSpeed, 5);

@@ -29,6 +29,8 @@ const SENSE_INTERVAL = 6;
 const LOOK_AHEAD_SECONDS = 1.7;
 /** Closer than this nobody bothers to look for a portal, metres. */
 const SHORTCUT_RANGE = 900;
+/** Ships up to this size are hard to follow with the crosshair, metres. */
+const NIMBLE = 20;
 
 /** Common flying, dodging of obstacles and shooting of all alien ships. */
 export abstract class EnemyShip extends Entity {
@@ -88,7 +90,10 @@ export abstract class EnemyShip extends Entity {
   protected abstract think(world: World, dt: number): void;
 
   /** Turns towards `direction` and flies along the nose, keeping clear of everything. */
-  protected fly(world: World, direction: Vector3, speed: number, dt: number): void {
+  protected fly(world: World, direction: Vector3, cruise: number, dt: number): void {
+    // Small ships are as nimble as the mission and the difficulty want them.
+    const agility = this.boundingRadius < NIMBLE ? world.agility : 1;
+    const speed = cruise * agility;
     if (--this.senseCountdown <= 0) {
       this.senseCountdown = SENSE_INTERVAL;
       this.sense(world);
@@ -105,7 +110,7 @@ export abstract class EnemyShip extends Entity {
     lookRotationToRef(wanted, up.normalize(), target);
     const angle = 2 * Math.acos(clamp(Math.abs(Quaternion.Dot(this.rotation, target)), 0, 1));
     if (angle > 1e-4) {
-      const eased = Math.min(this.flight.turnRate, angle * 4.5);
+      const eased = Math.min(this.flight.turnRate * agility, angle * 4.5);
       Quaternion.SlerpToRef(
         this.rotation,
         target,

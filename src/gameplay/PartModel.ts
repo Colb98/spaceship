@@ -116,6 +116,10 @@ export class PartModel {
     return this.parts.get(id)?.armour ?? 0;
   }
 
+  isVital(id: string): boolean {
+    return this.parts.get(id)?.spec.isVital === true;
+  }
+
   /** Number of the given parts that are broken. */
   countBroken(ids: readonly string[]): number {
     return ids.filter((id) => this.stateOf(id) === PartState.Broken).length;

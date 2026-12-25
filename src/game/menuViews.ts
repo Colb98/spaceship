@@ -332,7 +332,7 @@ function upgradeView(save: SaveData, id: UpgradeId): UpgradeView {
 
 /** What a part does at a level, measured on the ship as it is fitted now. */
 function upgradeStats(hangar: Hangar, id: UpgradeId, level: number): Stat[] {
-  const loadout = buildLoadout({ ...hangar, upgrades: { ...hangar.upgrades, [id]: level } }, 0.022);
+  const loadout = buildLoadout({ ...hangar, upgrades: { ...hangar.upgrades, [id]: level } }, 1);
   const { flight, parts, shield, primary } = loadout;
   const armour = parts.reduce((sum, { toughness }) => sum + toughness, 0);
   switch (id) {

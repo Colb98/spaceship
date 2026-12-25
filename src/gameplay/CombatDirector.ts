@@ -2,6 +2,18 @@ import { MIN_TELEGRAPH_SECONDS } from '@/contracts/telegraph';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
+/** How much the ship helps the pilot to hit, see `AimAssist`. */
+export interface AssistLevel {
+  /** Shots this far off are bent onto the target, radians. */
+  cone: number;
+  /** Share of the course of a target that the view follows by itself. */
+  pull: number;
+  /** How much heavier it gets to slip off a target, 0 to 1. */
+  friction: number;
+  /** Shots pass for hits on small ships when they miss by no more than this, metres. */
+  margin: number;
+}
+
 interface DifficultySettings {
   /** Factor on damage the player takes. */
   playerDamage: number;
@@ -15,16 +27,22 @@ interface DifficultySettings {
   warning: number;
   /** Factor on the pauses between boss attacks. */
   pause: number;
+  /** Factor on speed and turn rate of alien ships: how hard they are to follow. */
+  agility: number;
+  assist: AssistLevel;
 }
 
 const SETTINGS: Readonly<Record<Difficulty, DifficultySettings>> = {
   easy: {
     playerDamage: 0.6,
-    toughness: 0.85,
+    // As tough as on normal, so that a kill still feels earned; they are only easier to hit.
+    toughness: 1,
     aimError: 1.7,
     attackers: 3,
     warning: 1.25,
     pause: 1.35,
+    agility: 0.78,
+    assist: { cone: 0.058, pull: 0.62, friction: 0.5, margin: 2.6 },
   },
   normal: {
     playerDamage: 1,
@@ -33,6 +51,8 @@ const SETTINGS: Readonly<Record<Difficulty, DifficultySettings>> = {
     attackers: 5,
     warning: 1,
     pause: 1,
+    agility: 0.94,
+    assist: { cone: 0.026, pull: 0.32, friction: 0.3, margin: 0.9 },
   },
   hard: {
     playerDamage: 1.4,
@@ -41,6 +61,8 @@ const SETTINGS: Readonly<Record<Difficulty, DifficultySettings>> = {
     attackers: 8,
     warning: 0.85,
     pause: 0.75,
+    agility: 1,
+    assist: { cone: 0.011, pull: 0, friction: 0, margin: 0 },
   },
 };
 
@@ -63,6 +85,14 @@ export class CombatDirector {
 
   get aimError(): number {
     return this.settings.aimError;
+  }
+
+  get agility(): number {
+    return this.settings.agility;
+  }
+
+  get assist(): AssistLevel {
+    return this.settings.assist;
   }
 
   get pause(): number {

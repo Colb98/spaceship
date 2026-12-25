@@ -5,13 +5,16 @@ import type { Threat } from '@/gameplay/World';
  * grows by weapons, ammunition and hulls from the workshop; without this table the late missions
  * would be over in a minute. Set with `node scripts/campaign.mjs`, see docs/chapter-guide.md.
  * Whatever is not listed stays at its plans.
+ *
+ * In chapter 1 the ships are slower as well (`agility`): a new pilot has to find out first how to
+ * follow something with the crosshair. They are no softer for it.
  */
 const THREATS: Readonly<Record<string, Threat>> = {
-  '1-1': { hardness: 1, bite: 0.85 },
-  '1-2': { hardness: 0.9, bite: 0.9 },
-  '1-3': { hardness: 0.9, bite: 0.75 },
-  '1-4': { hardness: 1.1, bite: 0.9 },
-  '1-5': { hardness: 0.9, bite: 0.85 },
+  '1-1': { hardness: 1, bite: 0.85, agility: 0.7 },
+  '1-2': { hardness: 1, bite: 0.9, agility: 0.88 },
+  '1-3': { hardness: 1, bite: 0.75, agility: 0.8 },
+  '1-4': { hardness: 1.1, bite: 0.9, agility: 0.85 },
+  '1-5': { hardness: 1, bite: 0.85, agility: 0.88 },
 
   '2-1': { hardness: 1.2, bite: 1.1 },
   '2-2': { hardness: 1.3, bite: 1.15 },

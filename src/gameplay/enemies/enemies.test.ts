@@ -28,7 +28,8 @@ function duel(
   create: (world: World) => EnemyShip[],
   seed: string,
 ): { status: string; seconds: number; taken: number; heaviestUnannounced: number } {
-  const world = new World(seed);
+  // On hard, where nothing helps the bot to hit: otherwise some of them die before they fire.
+  const world = new World(seed, 'hard');
   const player = world.spawnPlayer(new PlayerShip());
   const enemies = create(world);
   for (const [i, ship] of enemies.entries()) {

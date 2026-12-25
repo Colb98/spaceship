@@ -9,7 +9,7 @@ import type { SurfaceKind } from '@/contracts/surfaces';
 
 import { AbilitySlot } from './abilities';
 import type { AbilityId } from './abilities';
-import { leadPointToRef } from './ballistics';
+import { AimAssist } from './AimAssist';
 import type { ColliderShape } from './collision';
 import { DOCK_RANGE, Docking } from './Docking';
 import { Entity } from './Entity';
@@ -39,7 +39,7 @@ export interface PlayerLoadout {
   abilities: readonly AbilityId[];
   /** Seconds to lock a missile onto a target. */
   lockSeconds: number;
-  /** Aim assist cone in radians. 0 turns it off. */
+  /** Factor on all help with aiming, see `AimAssist`. 0 turns it off. */
   aimAssist: number;
 }
 
@@ -61,7 +61,7 @@ export const BASE_LOADOUT: Readonly<PlayerLoadout> = {
   repairKits: 2,
   abilities: ['emp'],
   lockSeconds: 1,
-  aimAssist: 0.022,
+  aimAssist: 1,
 };
 
 const WING_HALF = new Vector3(2.3, 0.45, 2.1);
@@ -137,8 +137,12 @@ export class PlayerShip extends Entity {
   assistScale = 1;
   /** Point in space under the crosshair. */
   readonly aimPoint = new Vector3();
+  /** Helps to hit, and knows what the crosshair is on. */
+  readonly assist = new AimAssist();
 
   private command: Readonly<PilotCommand> = createPilotCommand();
+  /** The command of this step with the help of the aim assist in it. */
+  private readonly helped = createPilotCommand();
   private primaryCooldown = 0;
   private secondaryCooldown = 0;
   private lastGrazeAt = -1;
@@ -167,7 +171,8 @@ export class PlayerShip extends Entity {
   }
 
   step(world: World, dt: number): void {
-    const { flight, command } = this;
+    const { flight } = this;
+    const command = Object.assign(this.helped, this.command);
     if (this.docking) {
       this.stepDocking(world, this.docking, dt);
       return;
@@ -177,6 +182,8 @@ export class PlayerShip extends Entity {
     flight.condition = this.flightCondition();
     flight.position.copyFrom(this.position);
     flight.velocity.copyFrom(this.velocity);
+    this.assist.strength = this.loadout.aimAssist * this.assistScale;
+    this.assist.steer(world, this, this.eyeToRef(aimOrigin), command, dt);
     flight.step(command, dt);
     this.position.copyFrom(flight.position);
     this.velocity.copyFrom(flight.velocity);
@@ -200,6 +207,7 @@ export class PlayerShip extends Entity {
     if (!this.isAlive) return;
     this.disrupted = Math.max(0, this.disrupted - dt);
     this.updateAimPoint(world);
+    this.assist.search(world, this, aimOrigin);
     this.targeting.step(world, this, command.nextTarget, dt);
     this.abilities.forEach((slot, index) => {
       slot.step(world, this, index === 0 ? command.ability1 : command.ability2, dt);
@@ -375,11 +383,15 @@ export class PlayerShip extends Entity {
     if (other) world.damageEntity(other, 'hull', energy, 'collision', at, into, away, this.id);
   }
 
+  /** Where the line of the crosshair starts: above the ship, as high as the camera. */
+  private eyeToRef(out: Vector3): Vector3 {
+    upToRef(this.flight.aim, aimUp);
+    return this.position.addToRef(aimUp.scaleToRef(CAMERA_HEIGHT, scratch), out);
+  }
+
   private updateAimPoint(world: World): void {
-    const { aim } = this.flight;
-    forwardToRef(aim, aimForward);
-    upToRef(aim, aimUp);
-    this.position.addToRef(aimUp.scaleToRef(CAMERA_HEIGHT, scratch), aimOrigin);
+    forwardToRef(this.flight.aim, aimForward);
+    this.eyeToRef(aimOrigin);
     aimOrigin.addToRef(aimForward.scaleToRef(AIM_RANGE, scratch), aimEnd);
     const hit = world.sweep(aimOrigin, aimEnd, 0.5, 'player');
     // Things right in front of the camera would cross the shots before they leave the ship.
@@ -450,7 +462,7 @@ export class PlayerShip extends Entity {
     );
     const speed = weapon.speed + forwardSpeed;
     this.aimPoint.subtractToRef(muzzle, direction).normalize();
-    this.assistAim(world, muzzle, speed, direction);
+    this.assist.bend(world, muzzle, speed, direction);
     const damage = weapon.damage * (1 + (weapon.ramp ?? 0) * this.heat);
     for (let i = 0; i < weapon.pellets; i++) {
       shotVelocity.copyFrom(direction);
@@ -472,26 +484,6 @@ export class PlayerShip extends Entity {
       position: muzzle.clone(),
       direction: direction.clone(),
     });
-  }
-
-  /** Bends a shot onto the interception course of the enemy closest to the crosshair. */
-  private assistAim(world: World, origin: Vector3, speed: number, shot: Vector3): void {
-    const cone = this.loadout.aimAssist * this.assistScale;
-    if (cone <= 0) return;
-    let best = cone;
-    for (const entity of world.entities) {
-      if (!entity.isAlive || entity.faction !== 'alien') continue;
-      if (!leadPointToRef(origin, speed, entity.position, entity.velocity, lead)) continue;
-      lead.subtractInPlace(origin);
-      const distance = lead.length();
-      if (distance > AIM_RANGE) continue;
-      lead.scaleInPlace(1 / distance);
-      const angle = Math.acos(clamp(Vector3.Dot(lead, shot), -1, 1));
-      if (angle >= best) continue;
-      best = angle;
-      assisted.copyFrom(lead);
-    }
-    if (best < cone) shot.copyFrom(assisted);
   }
 }
 
@@ -528,5 +520,3 @@ const aimEnd = new Vector3();
 const muzzle = new Vector3();
 const direction = new Vector3();
 const shotVelocity = new Vector3();
-const lead = new Vector3();
-const assisted = new Vector3();

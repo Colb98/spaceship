@@ -7,5 +7,5 @@ export function chapter9Loadout(): PlayerLoadout {
   hangar.upgrades = { engine: 4, wings: 4, hull: 4, cockpit: 4, reactor: 4 };
   hangar.primary = 'beamLaser';
   hangar.abilities = ['emp', 'shieldBurst'];
-  return buildLoadout(hangar, 0.022);
+  return buildLoadout(hangar, 1);
 }

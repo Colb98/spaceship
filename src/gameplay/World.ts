@@ -74,11 +74,15 @@ export interface Threat {
   hardness: number;
   /** Factor on all damage the player takes, on top of the difficulty. */
   bite: number;
+  /** Factor on speed and turn rate of its ships, on top of the difficulty. 1 when left out. */
+  agility?: number;
 }
 
 const PLAIN_THREAT: Threat = { hardness: 1, bite: 1 };
 
 const BURN_INTERVAL = 0.3;
+/** Enemies smaller than this are hard to hit: the aim assist widens shots at them, metres. */
+const SMALL = 20;
 /** Damage that counts as severity 1 for effects and camera shake. */
 const FULL_SEVERITY_DAMAGE = 90;
 
@@ -123,6 +127,11 @@ export class World {
   /** Unique id for entities and obstacles. */
   takeId(): number {
     return this.nextId++;
+  }
+
+  /** How fast alien ships fly and turn here, compared with their plans. */
+  get agility(): number {
+    return this.director.agility * (this.threat.agility ?? 1);
   }
 
   spawn<T extends Entity>(entity: T): T {
@@ -199,15 +208,22 @@ export class World {
    * First thing touched by a sphere moving from `start` to `end`. Entities of `faction` are
    * ignored, so nobody shoots their own side.
    */
-  sweep(start: Vector3, end: Vector3, radius: number, faction: Faction): WorldHit | null {
+  sweep(
+    start: Vector3,
+    end: Vector3,
+    radius: number,
+    faction: Faction,
+    margin = 0,
+  ): WorldHit | null {
     const { hit } = this;
     hit.clear();
     let best = Infinity;
     for (const entity of this.entities) {
       if (!entity.isAlive || entity.isUntouchable || entity.faction === faction) continue;
-      const reach = entity.boundingRadius + radius;
+      const wide = entity.boundingRadius < SMALL ? radius + margin : radius;
+      const reach = entity.boundingRadius + wide;
       if (sweepSphere(start, end, entity.position, reach, normal) < 0) continue;
-      if (!sweepShapes(start, end, radius, entity.shapes, entity, contact)) continue;
+      if (!sweepShapes(start, end, wide, entity.shapes, entity, contact)) continue;
       if (contact.distance >= best) continue;
       best = contact.distance;
       hit.clear();

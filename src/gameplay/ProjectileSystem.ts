@@ -4,6 +4,8 @@ import type { Faction } from '@/contracts/surfaces';
 
 import { applyAmmo } from './ammo';
 import { clamp, dampFactor } from './mathUtils';
+import { weakSpotsToRef } from './weakSpots';
+import type { WeakSpot } from './weakSpots';
 import type { WeaponDef } from './weapons';
 import type { World, WorldHit } from './World';
 
@@ -89,7 +91,9 @@ export class ProjectileSystem {
   private collide(world: World, shot: Projectile): void {
     from.copyFrom(shot.previousPosition);
     for (let i = 0; i < MOST_PIERCED; i++) {
-      const hit = world.sweep(from, shot.position, shot.weapon.radius, shot.faction);
+      const { player } = world;
+      const margin = player?.id === shot.ownerId ? player.assist.marginOf(world) : 0;
+      const hit = world.sweep(from, shot.position, shot.weapon.radius, shot.faction, margin);
       if (!hit) return;
       const { entity } = hit;
       const isStopped = !shot.weapon.isPiercing || !entity || entity.boundingRadius > THICK_HULL;
@@ -183,7 +187,16 @@ function steer(world: World, shot: Projectile, dt: number): void {
   }
   const speed = shot.velocity.length();
   shot.velocity.scaleToRef(1 / speed, direction);
-  target.position.subtractToRef(shot.position, wanted);
+  // On something large it makes for the closest part that it can hurt.
+  soft.copyFrom(target.position);
+  let nearest = Infinity;
+  for (const spot of weakSpotsToRef(target, spots)) {
+    const gap = Vector3.DistanceSquared(spot.position, shot.position);
+    if (!spot.isOpen || gap >= nearest) continue;
+    nearest = gap;
+    soft.copyFrom(spot.position);
+  }
+  soft.subtractToRef(shot.position, wanted);
   // Lead the target by the flight time that is left.
   const eta = clamp(wanted.length() / speed, 0, 1.5);
   wanted.addInPlaceFromFloats(
@@ -202,6 +215,8 @@ function steer(world: World, shot: Projectile, dt: number): void {
 
 const direction = new Vector3();
 const wanted = new Vector3();
+const soft = new Vector3();
+const spots: WeakSpot[] = [];
 const from = new Vector3();
 const end = new Vector3();
 const onward = new Vector3();

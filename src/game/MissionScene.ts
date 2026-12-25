@@ -49,8 +49,6 @@ import { Coach } from './Coach';
 import { Rumble } from './Rumble';
 import { WellViews } from './WellViews';
 
-/** Aim assist cone at the middle of its slider. */
-const AIM_ASSIST = 0.022;
 /** Factor on the aim assist while a game controller steers. */
 const PAD_ASSIST = 1.7;
 const SKY_LIGHT = 2.1;
@@ -143,7 +141,7 @@ export class MissionScene {
 
   static async create(engine: GameEngine, setup: MissionSetup): Promise<MissionScene> {
     const { def, hangar, settings, overlay, onProgress } = setup;
-    const loadout = buildLoadout(hangar, AIM_ASSIST * settings.aimAssist * 2);
+    const loadout = buildLoadout(hangar, settings.aimAssist * 2);
     loadout.flight.turnRate *= settings.agility;
     const { world, mission, player, description } = createMissionWorld(
       def,

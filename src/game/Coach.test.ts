@@ -15,7 +15,7 @@ import { createMissionWorld } from './missionWorld';
 function start(id: string): Mission {
   const def = findMission(id);
   if (!def) throw new Error(`${id} is missing`);
-  return createMissionWorld(def, buildLoadout(typicalHangar(id), 0.022), 'normal').mission;
+  return createMissionWorld(def, buildLoadout(typicalHangar(id), 1), 'normal').mission;
 }
 
 /** Runs the mission and notes every line of the coach. */
