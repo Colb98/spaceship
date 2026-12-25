@@ -47,9 +47,8 @@ export interface Hangar {
   ammo: AmmoId;
   abilities: AbilityId[];
   upgrades: Record<UpgradeId, number>;
-  weaponLevels: Partial<Record<PrimaryId | SecondaryId, number>>;
-  /** Ids of hulls, weapons, ammunition and abilities that were unlocked. */
-  unlocked: string[];
+  /** Ids of the hulls, weapons, ammunition, abilities, paints and neon colours that were bought. */
+  owned: string[];
   paint: string;
   neon: string;
 }
@@ -64,8 +63,7 @@ export function createHangar(): Hangar {
     ammo: 'standard',
     abilities: ['emp'],
     upgrades: { engine: 1, wings: 1, hull: 1, cockpit: 1, reactor: 1 },
-    weaponLevels: {},
-    unlocked: ['interceptor', 'pulseCannon', 'homingMissile', 'standard', 'emp'],
+    owned: ['interceptor', 'pulseCannon', 'homingMissile', 'standard', 'emp', 'ceramic', 'ice'],
     paint: 'ceramic',
     neon: 'ice',
   };
@@ -95,29 +93,25 @@ export interface Price {
   cores: number;
 }
 
-/** Price of raising a ship part or weapon from `level` to the next one. */
+/** Price of raising a ship part from `level` to the next one. */
 export function upgradePrice(level: number): Price {
   const scrap = [0, 90, 220, 480, 950][level] ?? Infinity;
   return { scrap, cores: level >= 3 ? level - 2 : 0 };
 }
 
-/** Pays for an upgrade if possible. Returns whether it was bought. */
-export function buyUpgrade(
-  hangar: Hangar,
-  kind: UpgradeId | PrimaryId | SecondaryId,
-  cap: number,
-): boolean {
-  const isPart = (UPGRADE_IDS as readonly string[]).includes(kind);
-  const level = isPart
-    ? hangar.upgrades[kind as UpgradeId]
-    : (hangar.weaponLevels[kind as PrimaryId] ?? 1);
-  if (level >= Math.min(cap, MAX_LEVEL)) return false;
-  const price = upgradePrice(level);
+/** Pays for the next level of a ship part if possible. Returns whether it was bought. */
+export function buyUpgrade(hangar: Hangar, id: UpgradeId, cap: number): boolean {
+  const level = hangar.upgrades[id];
+  if (level >= Math.min(cap, MAX_LEVEL) || !pay(hangar, upgradePrice(level))) return false;
+  hangar.upgrades[id] = level + 1;
+  return true;
+}
+
+/** Takes the price from the hangar. Returns false, and takes nothing, when it is too much. */
+export function pay(hangar: Hangar, price: Price): boolean {
   if (hangar.scrap < price.scrap || hangar.cores < price.cores) return false;
   hangar.scrap -= price.scrap;
   hangar.cores -= price.cores;
-  if (isPart) hangar.upgrades[kind as UpgradeId] = level + 1;
-  else hangar.weaponLevels[kind as PrimaryId] = level + 1;
   return true;
 }
 
@@ -161,9 +155,6 @@ export const HULL_DEFS: Readonly<Record<HullId, HullDef>> = {
   },
 };
 
-/** Weapon damage per level: about 18% each, so five levels roughly double it. */
-const weaponFactor = (level: number): number => 1.18 ** (level - 1);
-
 /** Turns the hangar into the numbers a mission starts with. */
 export function buildLoadout(hangar: Hangar, aimAssist: number): PlayerLoadout {
   const hull = HULL_DEFS[hangar.hull];
@@ -180,8 +171,8 @@ export function buildLoadout(hangar: Hangar, aimAssist: number): PlayerLoadout {
     dodgeCooldown: BASE_FLIGHT_STATS.dodgeCooldown / step('wings', 0.09),
   };
 
-  const primaryLevel = hangar.weaponLevels[hangar.primary] ?? 1;
-  const secondaryLevel = hangar.weaponLevels[hangar.secondary] ?? 1;
+  // A stronger reactor feeds the guns too: about 16% per level, 81% more at level 5.
+  const power = hull.damage * 1.16 ** (upgrades.reactor - 1);
   const primaryBase: WeaponDef = PLAYER_WEAPONS[hangar.primary];
   const secondaryBase: WeaponDef = PLAYER_WEAPONS[hangar.secondary];
   const shield = BASE_LOADOUT.shield;
@@ -198,13 +189,13 @@ export function buildLoadout(hangar: Hangar, aimAssist: number): PlayerLoadout {
     },
     primary: {
       ...primaryBase,
-      damage: primaryBase.damage * hull.damage * weaponFactor(primaryLevel),
+      damage: primaryBase.damage * power,
       heat: primaryBase.heat / step('reactor', 0.08),
       ammo: hangar.ammo,
     },
     secondary: {
       ...secondaryBase,
-      damage: secondaryBase.damage * hull.damage * weaponFactor(secondaryLevel),
+      damage: secondaryBase.damage * power,
     },
     secondaryAmmo: Math.round((secondaryBase.magazine ?? 12) * hull.ammo),
     repairKits: 2 + (upgrades.hull >= 3 ? 1 : 0) + (upgrades.hull >= 5 ? 1 : 0),

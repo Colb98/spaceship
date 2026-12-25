@@ -64,15 +64,10 @@ export function settle(save: SaveData, mission: Mission): MissionOutcome {
   const cores = isFirstWin || def.kind !== 'boss' ? player.cores : 0;
   save.hangar.scrap += player.scrap + reward;
   save.hangar.cores += cores;
-  let unlocked: string[] = [];
+  let unlocked: readonly string[] = [];
   if (isWon) {
     save.stars[def.id] = Math.max(save.stars[def.id] ?? 0, stars);
-    if (def.kind === 'boss') {
-      unlocked = (CHAPTER_UNLOCKS[def.chapter] ?? []).filter(
-        (id) => !save.hangar.unlocked.includes(id),
-      );
-      save.hangar.unlocked.push(...unlocked);
-    }
+    if (def.kind === 'boss' && isFirstWin) unlocked = CHAPTER_UNLOCKS[def.chapter] ?? [];
   }
   return { isWon, stars, reward, scrap: player.scrap, cores, unlocked };
 }

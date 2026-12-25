@@ -59,7 +59,6 @@ describe('progression', () => {
     const base = buildLoadout(createHangar(), 0.02);
     const better = createHangar();
     better.upgrades = { engine: 3, wings: 3, hull: 3, cockpit: 3, reactor: 3 };
-    better.weaponLevels = { pulseCannon: 3 };
     const next = buildLoadout(better, 0.02);
     expect(next.flight.maxSpeed).toBeGreaterThan(base.flight.maxSpeed);
     expect(next.flight.turnRate).toBeGreaterThan(base.flight.turnRate);
