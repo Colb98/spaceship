@@ -66,6 +66,8 @@ export function upgradeCap(save: SaveData): number {
 export interface MissionOutcome {
   isWon: boolean;
   stars: number;
+  /** Faster than ever before. A first win has nothing to beat. */
+  isBestTime: boolean;
   /** Pay for the mission, zero after a loss. */
   reward: number;
   scrap: number;
@@ -85,9 +87,14 @@ export function settle(save: SaveData, mission: Mission): MissionOutcome {
   save.hangar.scrap += player.scrap + reward;
   save.hangar.cores += cores;
   let unlocked: readonly string[] = [];
+  let isBestTime = false;
   if (isWon) {
     save.stars[def.id] = Math.max(save.stars[def.id] ?? 0, stars);
+    const seconds = mission.world.time;
+    const best = save.times[def.id];
+    isBestTime = best !== undefined && seconds < best;
+    if (best === undefined || isBestTime) save.times[def.id] = seconds;
     if (def.kind === 'boss' && isFirstWin) unlocked = CHAPTER_UNLOCKS[def.chapter] ?? [];
   }
-  return { isWon, stars, reward, scrap: player.scrap, cores, unlocked };
+  return { isWon, stars, isBestTime, reward, scrap: player.scrap, cores, unlocked };
 }

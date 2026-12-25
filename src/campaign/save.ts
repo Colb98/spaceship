@@ -22,6 +22,8 @@ export interface SaveData {
   hangar: Hangar;
   /** Best result by mission id. A mission is finished when it has at least one star. */
   stars: Record<string, number>;
+  /** Seconds of the fastest win by mission id. Saves of older versions have none. */
+  times: Record<string, number>;
   endless: EndlessRecord;
 }
 
@@ -49,6 +51,7 @@ export function createSave(difficulty: Difficulty = 'normal'): SaveData {
     difficulty,
     hangar: createHangar(),
     stars: {},
+    times: {},
     endless: { ...NO_RECORD },
   };
 }
@@ -102,6 +105,7 @@ export function parseSave(text: string): SaveData | null {
     difficulty: oneOf(['easy', 'normal', 'hard'] as const, saved.difficulty, fresh.difficulty),
     hangar: parseHangar(saved.hangar ?? {}),
     stars: parseStars(saved.stars),
+    times: parseTimes(saved.times),
     endless: parseRecord({ ...NO_RECORD, bestWave: endlessBest, ...saved.endless }),
   };
 }
@@ -138,11 +142,20 @@ function parseHangar(saved: Partial<Hangar>): Hangar {
 }
 
 function parseStars(saved: unknown): Record<string, number> {
+  return parseMissions(saved, (stars) => Math.min(3, Math.round(stars)));
+}
+
+function parseTimes(saved: unknown): Record<string, number> {
+  return parseMissions(saved, (seconds) => seconds);
+}
+
+/** One positive number for each mission. */
+function parseMissions(saved: unknown, read: (value: number) => number): Record<string, number> {
   if (typeof saved !== 'object' || saved === null) return {};
   return Object.fromEntries(
     Object.entries(saved)
-      .filter(([id, stars]) => /^\d+-[1-5]$/.test(id) && amount(stars, 0) > 0)
-      .map(([id, stars]) => [id, Math.min(3, Math.round(amount(stars, 0)))]),
+      .filter(([id, value]) => /^\d+-[1-5]$/.test(id) && amount(value, 0) > 0)
+      .map(([id, value]) => [id, read(amount(value, 0))]),
   );
 }
 

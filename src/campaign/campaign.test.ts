@@ -38,9 +38,27 @@ describe('campaign', () => {
     expect(second.reward).toBeLessThan(first.reward);
   });
 
+  it('keeps the best time of a mission, and calls only a faster one a record', () => {
+    const save = createSave();
+    const def = findMission('1-2');
+    if (!def) throw new Error('1-2 is missing');
+    const fly = (seconds: number, status: 'won' | 'lost'): boolean => {
+      const world = new World('times');
+      const mission = new Mission(def, world, world.spawnPlayer(new PlayerShip()));
+      world.time = seconds;
+      mission.status = status;
+      return settle(save, mission).isBestTime;
+    };
+    expect(fly(90, 'lost')).toBe(false);
+    expect(save.times).toEqual({});
+    expect([fly(240, 'won'), fly(260, 'won'), fly(200.5, 'won')]).toEqual([false, false, true]);
+    expect(save.times).toEqual({ '1-2': 200.5 });
+  });
+
   it('survives export and import, and refuses nonsense', () => {
     const save = createSave('hard');
     save.hangar.scrap = 1234;
+    save.times['1-1'] = 187.25;
     expect(importSave(exportSave(save))).toEqual(save);
     expect(importSave('hello')).toBeNull();
   });
