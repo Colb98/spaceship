@@ -1,0 +1,92 @@
+{
+  "ambience": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 34.81592
+  },
+  "arcanum": {
+    "enter": 0,
+    "loopAt": 39.185,
+    "seconds": 97.09351
+  },
+  "arrival": {
+    "enter": 0.25,
+    "loopAt": 0.375,
+    "seconds": 115.03982
+  },
+  "boostLoop": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 6.49882
+  },
+  "corrupted": {
+    "enter": 3.70971,
+    "loopAt": 0.375,
+    "seconds": 103.67941
+  },
+  "descent": {
+    "enter": 5.77739,
+    "loopAt": 0.375,
+    "seconds": 119.99626
+  },
+  "eclipse": {
+    "enter": 25.06478,
+    "loopAt": 0.375,
+    "seconds": 126.0
+  },
+  "engine": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 8.55091
+  },
+  "final": {
+    "enter": 0.25,
+    "loopAt": 0.375,
+    "seconds": 64.0
+  },
+  "hunter": {
+    "enter": 0,
+    "loopAt": 15.14575,
+    "seconds": 89.29993
+  },
+  "inevitable": {
+    "enter": 0,
+    "loopAt": 21.08548,
+    "seconds": 101.538
+  },
+  "outworld": {
+    "enter": 22.88163,
+    "loopAt": 0.375,
+    "seconds": 126.85186
+  },
+  "ponder": {
+    "enter": 0.25,
+    "loopAt": 0.375,
+    "seconds": 110.758
+  },
+  "spacearray": {
+    "enter": 0.25,
+    "loopAt": 0.375,
+    "seconds": 92.0
+  },
+  "spacelife": {
+    "enter": 0.25,
+    "loopAt": 0.375,
+    "seconds": 82.2973
+  },
+  "storm": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 10.06855
+  },
+  "temple": {
+    "enter": 0.25,
+    "loopAt": 0.375,
+    "seconds": 139.64887
+  },
+  "void": {
+    "enter": 0,
+    "loopAt": 59.04105,
+    "seconds": 81.68853
+  }
+}

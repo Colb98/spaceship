@@ -1,0 +1,58 @@
+{
+  "vitalezzz/arcanum.mp3": {
+    "url": "https://opengameart.org/sites/default/files/arcanum.mp3",
+    "sha256": "07069ece85e0edf531e2add88ca9974ec0aa7370a39312244d26de6f01250e12"
+  },
+  "vitalezzz/arrival.mp3": {
+    "url": "https://opengameart.org/sites/default/files/arrival.mp3",
+    "sha256": "3c06feeda04b44aec1151f3149dfc2ec75abfb1e6b7c5a0d56b44c89cafa325d"
+  },
+  "vitalezzz/claimed_by_the_void.mp3": {
+    "url": "https://opengameart.org/sites/default/files/claimed_by_the_void.mp3",
+    "sha256": "59842d236a8074fdba86aafcede94b4005d35da65ddc54d2af3135214e0859fd"
+  },
+  "vitalezzz/hunter_class_lifeform.mp3": {
+    "url": "https://opengameart.org/sites/default/files/hunter-class_lifeform_0.mp3",
+    "sha256": "6234f16adcedfa9e119e34233951ca90bf9f5bbe227c7466cca29da62a112b83"
+  },
+  "vitalezzz/outworld.mp3": {
+    "url": "https://opengameart.org/sites/default/files/outworld_0.mp3",
+    "sha256": "1f7f99d3499ba918a95fe56488ead5add03331d603e17126279cbf9bcdb24d65"
+  },
+  "vitalezzz/corrupted_minds.mp3": {
+    "url": "https://opengameart.org/sites/default/files/corrupted_minds_1.mp3",
+    "sha256": "35005b5a14b5c937ce3b1a50b28a286c473bdfeac2f0cfadc5c99771ba8fa233"
+  },
+  "vitalezzz/arrival_descent.mp3": {
+    "url": "https://opengameart.org/sites/default/files/arrival_descent_0.mp3",
+    "sha256": "03d938b34c80e203951cc0097fd9e850cf3be49f5405641f3497ddab011e22d7"
+  },
+  "vitalezzz/eclipse_legion.mp3": {
+    "url": "https://opengameart.org/sites/default/files/eclipse_legion.mp3",
+    "sha256": "ae533fd103cb2339dcc810801fcae7f43e2e87ceec23689cd3b1bc8f24b48f5d"
+  },
+  "vitalezzz/inevitable.mp3": {
+    "url": "https://opengameart.org/sites/default/files/inevitable.mp3",
+    "sha256": "3fe9b3ae55e09fae716de94305c01d771c329408ddf796359c04d5a339c97483"
+  },
+  "yd/galactic_temple.ogg": {
+    "url": "https://opengameart.org/sites/default/files/GalacticTemple.ogg",
+    "sha256": "0bc6439621a1ff871f39cb3a670df4f483e4d23427b09bd024571f53ff1c38cb"
+  },
+  "yd/spacelife_14.ogg": {
+    "url": "https://opengameart.org/sites/default/files/spacelifeNo14.ogg",
+    "sha256": "64ba0b12ee09c106bca11531010534df282f3474a88fb1923d55b3de469898d4"
+  },
+  "tozan/spacearray.ogg": {
+    "url": "https://opengameart.org/sites/default/files/Spacearray.ogg",
+    "sha256": "638f2526beb8d24ca0168a62c6043c19753576a6332ed01bb30fb6150fba568c"
+  },
+  "ruskerdax/pondering_the_cosmos.mp3": {
+    "url": "https://opengameart.org/sites/default/files/Ruskerdax%20-%20Pondering%20the%20Cosmos_0.mp3",
+    "sha256": "a4aec454a7ad452e4e1e7945acdda771506eebdfb10477894d1ed9c54cca8e6a"
+  },
+  "iamoneabe/final_stand.mp3": {
+    "url": "https://opengameart.org/sites/default/files/final_stand.mp3",
+    "sha256": "af9dcec1512c9faab9c66475d3870eeb367841cba87bcad5d278f9646b8fe718"
+  }
+}

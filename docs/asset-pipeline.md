@@ -78,3 +78,23 @@ model (`npm install @babylonjs/loaders`).
 
 An asset commit contains the `.blend`, the script if there is one, and the exported file
 together, with type `asset`: `asset(props): add rusty barrel model`.
+
+## Music and sound
+
+All recordings come from CC0 packs; [art/audio/CREDITS.md](../art/audio/CREDITS.md) lists them.
+The files in `assets/audio/` are built, never edited by hand:
+
+| File                             | Holds                                                            |
+| -------------------------------- | ---------------------------------------------------------------- |
+| `art/audio/effects.py`           | One recipe per sound: which recordings, how loud, how shaped     |
+| `art/audio/loops.py`, `music.py` | Engine, storm and ambience; where each track starts and repeats  |
+| `art/audio/studio.py`            | The tools: layers, filters, limiter, seams of loops              |
+| `art/audio/sources/`             | Originals of the sounds; `fetch.py` downloads those of the music |
+
+- Build with `art/audio/build.py [name ...]`; its first lines say how to set it up.
+- A new sound needs a recipe, a name in `src/audio/sounds.ts` and a place in `SoundDirector.ts`.
+  The tests fail when a recording is missing or never played.
+- New recordings must be CC0 (read the licence on the page of the author) and go into
+  `CREDITS.md`.
+- Check the balance with `node scripts/listen.mjs 1-5 --from 60`: it records the real game with
+  music and effects as separate channels.

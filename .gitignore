@@ -27,3 +27,11 @@ Thumbs.db
 .shots/
 .claude/worktrees/
 __pycache__/
+
+# Originals of the music, see art/audio/fetch.py
+art/audio/.venv/
+art/audio/sources/vitalezzz/
+art/audio/sources/yd/
+art/audio/sources/tozan/
+art/audio/sources/ruskerdax/
+art/audio/sources/iamoneabe/
