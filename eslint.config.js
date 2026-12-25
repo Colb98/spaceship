@@ -36,6 +36,9 @@ export default tseslint.config(
           ],
         },
       ],
+      // Babylon.js exports each class from a pure and a side-effect module; the rule takes them
+      // for unrelated classes.
+      '@typescript-eslint/no-unsafe-class-instance-assignment': 'off',
       eqeqeq: ['error', 'always'],
       'no-console': ['warn', { allow: ['warn', 'error'] }],
     },
@@ -70,7 +73,7 @@ export default tseslint.config(
   },
   {
     files: ['scripts/**/*.mjs', 'eslint.config.js'],
-    languageOptions: { globals: globals.node },
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   prettier,
 );

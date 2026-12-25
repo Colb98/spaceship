@@ -18,6 +18,7 @@ Read before working:
 | `npm run check`  | Type check, ESLint, Prettier check and tests                    |
 | `npm run test`   | Vitest: rules, generation, autoplay bot                         |
 | `npm run build`  | Type check, then build `dist/index.html`                        |
+| `npm run shot`   | Headless screenshots of a page, see `scripts/shot.mjs`          |
 | `npm run report` | Build the dated standalone file `dist/spaceship_<date>.html`    |
 | `npm run format` | Format everything with Prettier                                 |
 

@@ -22,3 +22,6 @@ Thumbs.db
 
 # Claude Code local state
 .claude/settings.local.json
+
+# Screenshots of scripts/shot.mjs
+.shots/
