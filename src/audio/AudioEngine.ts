@@ -3,15 +3,17 @@ import { Vector3 as Vector } from '@babylonjs/core/Maths/math.vector';
 
 import { clamp, unrotateToRef } from '@/gameplay/mathUtils';
 
-import { SAMPLE_RATE } from './dsp';
-import type { Signal } from './dsp';
+import { createRepeating, decode, effectUrls, loopUrl, repeatOf } from './recordings';
+import type { LoopName } from './recordings';
 import { LOOPS, SOUNDS } from './sounds';
-import type { LoopName, SoundName } from './sounds';
+import type { SoundName } from './sounds';
 
-const VARIATIONS = 3;
 /** Distance in metres at which a sound has lost half of its volume. */
 const HALF_DISTANCE = 170;
 const MAX_VOICES = 40;
+/** Balance measured with `scripts/listen.mjs`: fights near -19 LUFS, music a little below effects. */
+const MASTER_GAIN = 1.35;
+const MUSIC_GAIN = 1.45;
 /** The same sound does not start twice within this time, or it only gets louder. */
 const MIN_REPEAT_SECONDS = 0.028;
 /** Whole fans and cages of beams start together: one warning is enough for all of them. */
@@ -41,7 +43,7 @@ interface Loop {
   source: AudioBufferSourceNode;
 }
 
-/** Plays the synthesised sounds: placement around the camera, limits, reverb and mixing. */
+/** Plays the recorded sounds: placement around the camera, limits, reverb and mixing. */
 export class AudioEngine {
   readonly context: AudioContext;
   readonly musicBus: GainNode;
@@ -85,30 +87,21 @@ export class AudioEngine {
     this.setVolumes(volumes);
   }
 
-  /** Synthesises every sound. Yields between sounds, so a loading screen can keep moving. */
-  async prepare(onProgress?: (share: number) => void): Promise<void> {
-    const names = Object.keys(SOUNDS) as SoundName[];
-    const loops = Object.keys(LOOPS) as LoopName[];
-    let done = 0;
-    const next = async (): Promise<void> => {
-      done++;
-      onProgress?.(done / (names.length + loops.length));
-      await new Promise((resolve) => setTimeout(resolve, 0));
+  /** Loads and decodes all sounds. A sound that is not there yet stays silent. */
+  async prepare(): Promise<void> {
+    const load = async (name: string, urls: readonly string[]): Promise<void> => {
+      const { context } = this;
+      this.buffers.set(name, await Promise.all(urls.map((url) => decode(context, url))));
     };
-    for (const name of names) {
-      const make: (variation: number) => Signal = SOUNDS[name];
-      // Functions without a parameter have no variations to make.
-      const count = make.length === 0 ? 1 : VARIATIONS;
-      this.buffers.set(
-        name,
-        Array.from({ length: count }, (_, i) => this.toBuffer(make(i))),
-      );
-      await next();
-    }
-    for (const name of loops) {
-      this.buffers.set(name, [this.toBuffer(LOOPS[name]())]);
-      await next();
-    }
+    await Promise.all([
+      ...SOUNDS.map((name) => load(name, effectUrls(name))),
+      ...LOOPS.map((name) =>
+        load(
+          name,
+          [loopUrl(name)].filter((url) => url !== undefined),
+        ),
+      ),
+    ]);
   }
 
   /** Browsers start audio only after a click or key press. Call it from there. */
@@ -123,9 +116,9 @@ export class AudioEngine {
   setVolumes({ master, effects, music }: Volumes): void {
     const now = this.context.currentTime;
     // Squared: a slider in the middle then sounds half as loud.
-    this.master.gain.setTargetAtTime(master ** 2, now, 0.03);
+    this.master.gain.setTargetAtTime(master ** 2 * MASTER_GAIN, now, 0.03);
     this.effectsBus.gain.setTargetAtTime(effects ** 2, now, 0.03);
-    this.musicBus.gain.setTargetAtTime(music ** 2 * 0.8, now, 0.03);
+    this.musicBus.gain.setTargetAtTime(music ** 2 * MUSIC_GAIN, now, 0.03);
   }
 
   /** Position and attitude of the camera. */
@@ -191,13 +184,11 @@ export class AudioEngine {
     if (!loop) {
       const buffer = this.buffers.get(name)?.[0];
       if (!buffer || volume <= 0) return;
-      const source = context.createBufferSource();
-      source.buffer = buffer;
-      source.loop = true;
+      const source = createRepeating(context, buffer, name);
       const gain = context.createGain();
       gain.gain.value = 0;
       source.connect(gain).connect(this.effectsBus);
-      source.start();
+      source.start(0, repeatOf(name).enter);
       loop = { gain, source };
       this.loops.set(name, loop);
     }
@@ -216,12 +207,6 @@ export class AudioEngine {
 
   dispose(): void {
     void this.context.close();
-  }
-
-  private toBuffer(signal: Signal): AudioBuffer {
-    const buffer = this.context.createBuffer(1, signal.samples.length, SAMPLE_RATE);
-    buffer.copyToChannel(signal.samples, 0);
-    return buffer;
   }
 }
 

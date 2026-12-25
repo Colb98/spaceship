@@ -109,7 +109,8 @@ export class SoundDirector {
       if (isPlayer(entityId)) audio.play(isUp ? 'shieldUp' : 'shieldDown', { volume: 0.8 });
     });
     on('telegraphStarted', () => {
-      audio.play('warning', { volume: 0.55 });
+      audio.play('warning', { volume: 0.85 });
+      audio.duckMusic(0.3, 0.8);
     });
     on('dodged', () => {
       audio.play('dodge', { volume: 0.8 });
@@ -139,7 +140,6 @@ export class SoundDirector {
   update(camera: Camera, cameraRotation: Quaternion, dt: number): void {
     const { world, audio } = this;
     audio.listen(camera.globalPosition, cameraRotation);
-    this.music.update();
     const { player } = world;
     if (!player) return;
 
@@ -148,7 +148,7 @@ export class SoundDirector {
     audio.loop('engine', player.isAlive ? 0.16 + 0.2 * Math.min(share, 1.4) : 0, 0.7 + share * 0.5);
     audio.loop('boostLoop', flight.isBoosting && player.isAlive ? 0.5 : 0, 1);
     audio.loop('ambience', 0.12);
-    audio.loop('storm', this.storm * 0.9, 0.8 + this.storm * 0.4);
+    audio.loop('storm', this.storm * 1.3, 0.8 + this.storm * 0.4);
 
     this.updateLock(dt);
     this.updateAlarm(dt);

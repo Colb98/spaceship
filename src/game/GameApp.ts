@@ -1,7 +1,7 @@
 import type { Scene } from '@babylonjs/core/scene';
 
 import { AudioEngine } from '@/audio/AudioEngine';
-import { Music, THEMES } from '@/audio/Music';
+import { MENU_THEME, Music } from '@/audio/Music';
 import { CHAPTERS, findMission, settle } from '@/campaign/campaign';
 import type { MissionOutcome } from '@/campaign/campaign';
 import { createSave, exportSave, importSave, loadSave, storeSave } from '@/campaign/save';
@@ -137,7 +137,6 @@ export class GameApp implements Page {
     }
     this.hangarScene.frame(this.workshop ? this.workshop.shipArea.getBoundingClientRect() : null);
     this.hangarScene.update(frameSeconds);
-    this.music?.update();
   }
 
   afterRender(): void {
@@ -394,8 +393,7 @@ export class GameApp implements Page {
     this.mission?.dispose();
     this.mission = null;
     this.input.release();
-    const theme = THEMES[1];
-    if (theme) this.music?.play(theme);
+    this.music?.play(MENU_THEME);
     this.music?.setIntensity(0);
   }
 
@@ -512,8 +510,7 @@ export class GameApp implements Page {
     const audio = new AudioEngine(this.volumes());
     this.audio = audio;
     this.music = new Music(audio);
-    const theme = THEMES[1];
-    if (theme) this.music.play(theme);
+    this.music.play(MENU_THEME);
     await audio.resume();
     await audio.prepare();
   }
