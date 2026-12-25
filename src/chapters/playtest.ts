@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 
 import { MIN_TELEGRAPH_SECONDS } from '@/contracts/telegraph';
 import { STEP_SECONDS } from '@/core/FixedLoop';
@@ -9,9 +9,7 @@ import type { MissionDef } from '@/gameplay/Mission';
 import { PlayerShip } from '@/gameplay/PlayerShip';
 import { World } from '@/gameplay/World';
 
-import { CHAPTER_1 } from './01/missions';
-
-interface Report {
+export interface Report {
   status: string;
   reason: string;
   minutes: number;
@@ -24,7 +22,13 @@ interface Report {
   left: string;
 }
 
-function play(def: MissionDef, seed: string, difficulty: Difficulty, limitMinutes = 14): Report {
+/** Lets the bot play one mission and reports how it went. */
+export function play(
+  def: MissionDef,
+  seed: string,
+  difficulty: Difficulty,
+  limitMinutes = 14,
+): Report {
   const world = new World(seed, difficulty);
   const player = world.spawnPlayer(new PlayerShip());
   const mission = new Mission(def, world, player);
@@ -66,16 +70,14 @@ function play(def: MissionDef, seed: string, difficulty: Difficulty, limitMinute
   };
 }
 
-describe('chapter 1', () => {
-  it.each(CHAPTER_1.map((def) => [def.id, def] as const))(
-    'the bot can win %s on easy and normal',
-    (_id, def) => {
-      for (const difficulty of ['easy', 'normal'] as const) {
-        const reports = ['a', 'b', 'c'].map((seed) => play(def, seed, difficulty));
-        if (import.meta.env.VITE_BOT_LOG) console.warn(def.id, difficulty, reports);
-        expect(reports.some(({ status }) => status === 'won')).toBe(true);
-      }
-    },
-    120_000,
-  );
-});
+/** The bot must win at least one of three attempts at each difficulty. */
+export function expectWinnable(
+  def: MissionDef,
+  difficulties: readonly Difficulty[] = ['easy', 'normal'],
+): void {
+  for (const difficulty of difficulties) {
+    const reports = ['a', 'b', 'c'].map((seed) => play(def, seed, difficulty));
+    if (import.meta.env.VITE_BOT_LOG) console.warn(def.id, difficulty, reports);
+    expect(reports.some(({ status }) => status === 'won')).toBe(true);
+  }
+}

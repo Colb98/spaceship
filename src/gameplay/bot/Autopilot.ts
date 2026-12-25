@@ -8,9 +8,11 @@ import type { TelegraphShape } from '@/contracts/telegraph';
 import { leadPointToRef } from '../ballistics';
 import { closestOnSegmentToRef, Contact, sweepShapes } from '../collision';
 import { Boss } from '../enemies/Boss';
+import { Leech } from '../enemies/Leech';
 import type { Entity } from '../Entity';
 import {
   clamp,
+  dampFactor,
   forwardToRef,
   lookRotationToRef,
   rightToRef,
@@ -36,6 +38,8 @@ export class Autopilot {
   private breakAway = 0;
   private readonly breakDirection = new Vector3();
   private waypointTime = 0;
+  /** Unsteady hand: the aim wanders around the target like that of a person. */
+  private readonly tremor = new Vector3();
 
   constructor(
     private readonly mission: Mission,
@@ -59,6 +63,11 @@ export class Autopilot {
     else this.travel(player, dt);
 
     if (threat) this.escape(player, threat);
+    // A roll shakes off whatever clings to the hull.
+    const isCarrying = world.entities.some(
+      (entity) => entity instanceof Leech && entity.isAttached,
+    );
+    if (isCarrying) command.dodge = true;
     this.avoidRocks(world, player);
     this.look(player, dt);
     command.repairKit = player.repairKits > 0 && this.isBadlyHurt(player);
@@ -148,6 +157,7 @@ export class Autopilot {
     }
     lead.subtractToRef(player.position, wanted);
     const distance = Math.max(wanted.length(), 1);
+    this.unsteady(world, distance, dt);
 
     const isLarge = target.boundingRadius > 40;
     const keep = isLarge ? 330 : 130;
@@ -181,6 +191,20 @@ export class Autopilot {
     ).length;
     command.ability1 = near >= 3 && player.abilities[0]?.readiness === 1;
     command.ability2 = near >= 2 && player.abilities[1]?.readiness === 1;
+  }
+
+  private unsteady(world: World, distance: number, dt: number): void {
+    const { tremor } = this;
+    const strength = 0.036 * (1.4 - this.skill) * Math.sqrt(dt);
+    tremor.scaleInPlace(1 - dampFactor(0.45, dt));
+    tremor.addInPlaceFromFloats(
+      world.rng.gaussian() * strength,
+      world.rng.gaussian() * strength,
+      world.rng.gaussian() * strength,
+    );
+    // Aiming at something large and slow is easier, up close most of all.
+    const reach = Math.min(distance, 420);
+    wanted.addInPlaceFromFloats(tremor.x * reach, tremor.y * reach, tremor.z * reach);
   }
 
   /** Lines up with the way to a hidden weak spot, then flies in and shoots. */

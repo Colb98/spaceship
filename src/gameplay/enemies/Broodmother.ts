@@ -40,7 +40,7 @@ const SHAPES: readonly ColliderShape[] = [
 ];
 
 const DRONES_PER_BAY = 3;
-const MAX_DRONES = 12;
+const MAX_DRONES = 9;
 
 /**
  * Boss of chapter 1. Phases: her four hatcheries launch drones; with two gone she adds the
@@ -52,7 +52,7 @@ export class Broodmother extends Boss {
     { id: 'core', toughness: 760, isVital: true, armour: 1 },
     { id: 'hull', toughness: 1e6, overflow: 0, armour: 1 },
     { id: 'door', toughness: 1e6, overflow: 0, armour: 1 },
-    ...BAY_IDS.map((id) => ({ id, toughness: 300, overflow: 0 })),
+    ...BAY_IDS.map((id) => ({ id, toughness: 260, overflow: 0 })),
     { id: 'laser', toughness: 300, overflow: 0 },
     { id: 'launcher', toughness: 300, overflow: 0 },
     { id: 'emitter', toughness: 300, overflow: 0 },
@@ -123,7 +123,7 @@ export class Broodmother extends Boss {
   protected *attacks(world: World, phase: number): Script {
     yield 1.5;
     for (let round = 0; ; round++) {
-      if (phase < 3) yield* this.launchDrones(world);
+      if (phase < 3 && round % 2 === 0) yield* this.launchDrones(world);
       yield 2.2 * world.director.pause;
       if (this.works('launcher')) yield* this.missileRain(world, phase === 1 ? 4 : 7);
       yield 1.8 * world.director.pause;

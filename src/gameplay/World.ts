@@ -17,6 +17,7 @@ import {
 } from './collision';
 import type { Entity } from './Entity';
 import { clamp } from './mathUtils';
+import type { Hazard } from './Hazard';
 import { ObstacleField } from './ObstacleField';
 import type { Obstacle } from './ObstacleField';
 import type { PlayerShip } from './PlayerShip';
@@ -65,6 +66,7 @@ export class World {
   readonly director: CombatDirector;
   readonly bodies: CelestialBody[] = [];
   readonly entities: Entity[] = [];
+  hazards: Hazard[] = [];
   readonly rng: Rng;
   player: PlayerShip | null = null;
   time = 0;
@@ -121,6 +123,10 @@ export class World {
         });
       }
       entity.step(this, dt);
+    }
+    for (const hazard of this.hazards) hazard.step(this, dt);
+    if (this.hazards.some(({ isActive }) => !isActive)) {
+      this.hazards = this.hazards.filter(({ isActive }) => isActive);
     }
     this.projectiles.step(this, dt);
     this.telegraphs.step(this, dt);

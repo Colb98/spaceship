@@ -40,10 +40,10 @@ type State = 'approach' | 'attack' | 'break' | 'evade';
 /** Dogfighter: gets on the tail of its prey, fires bursts, and breaks away under fire. */
 export class Interceptor extends EnemyShip {
   readonly parts = new PartModel([
-    { id: 'hull', toughness: 75, isVital: true },
-    { id: 'wing_l', toughness: 40 },
-    { id: 'wing_r', toughness: 40 },
-    { id: 'engine', toughness: 42, overflow: 1 },
+    { id: 'hull', toughness: 120, isVital: true },
+    { id: 'wing_l', toughness: 60 },
+    { id: 'wing_r', toughness: 60 },
+    { id: 'engine', toughness: 60, overflow: 1 },
   ]);
   readonly shapes = SHAPES;
   readonly boundingRadius = 8.5;
