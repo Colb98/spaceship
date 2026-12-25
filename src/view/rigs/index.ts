@@ -1,20 +1,31 @@
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 
-import { PartState } from '@/contracts/parts';
+import { BurningGlass } from '@/gameplay/enemies/BurningGlass';
 import { ForgeTitan } from '@/gameplay/enemies/ForgeTitan';
 import { Frigate, TURRET_IDS } from '@/gameplay/enemies/Frigate';
+import { Hauler } from '@/gameplay/enemies/Hauler';
 import { Jammer } from '@/gameplay/enemies/Jammer';
 import { Leviathan } from '@/gameplay/enemies/Leviathan';
 import { LeviathanSegment } from '@/gameplay/enemies/LeviathanSegment';
+import { LightningRod } from '@/gameplay/enemies/LightningRod';
 import { Phantom } from '@/gameplay/enemies/Phantom';
+import { Mirage, PrismWarden, WardenMirror } from '@/gameplay/enemies/PrismWarden';
 import { Smelter } from '@/gameplay/enemies/Smelter';
+import { TempestTwin } from '@/gameplay/enemies/TempestTwins';
 import { Watcher } from '@/gameplay/enemies/Watcher';
 import type { Entity } from '@/gameplay/Entity';
+import { GasCollector } from '@/gameplay/GasCollector';
 import { IceClamp } from '@/gameplay/IceClamp';
-import { clamp, damp, dampFactor, unrotateToRef } from '@/gameplay/mathUtils';
+import { Lighthouse } from '@/gameplay/Lighthouse';
+import { clamp, unrotateToRef } from '@/gameplay/mathUtils';
+import { ResonantCrystal } from '@/gameplay/ResonantCrystal';
+import { StormGate } from '@/gameplay/StormGate';
 import type { World } from '@/gameplay/World';
 
-import type { ModelInstance } from './ModelLibrary';
+import type { ModelInstance } from '../ModelLibrary';
+import { pose, warm, works } from './pose';
+import { chargeLens, lightMirror, narrowPupil, openWarden, shiver, strainPods } from './prism';
+import { lightTwin, markPassed, openRod, showLevel } from './storm';
 
 /**
  * Moves the parts of a model that do not follow from damage alone: turrets, jaws, legs, doors.
@@ -29,36 +40,22 @@ export function moveRig(entity: Entity, model: ModelInstance, world: World, dt: 
   else if (entity instanceof Jammer) turnDishes(entity, model, world);
   else if (entity instanceof Smelter) showHeat(entity, model, world);
   else if (entity instanceof Watcher) turnLamp(entity, model, world, dt);
+  else if (entity instanceof PrismWarden || entity instanceof Mirage) {
+    openWarden(entity, model, world, dt);
+  } else if (entity instanceof WardenMirror) lightMirror(entity, model, dt);
+  else if (entity instanceof BurningGlass) narrowPupil(entity, model, world, dt);
+  else if (entity instanceof Hauler) strainPods(entity, model, world);
+  else if (entity instanceof Lighthouse) chargeLens(entity, model, world);
+  else if (entity instanceof ResonantCrystal) shiver(entity, model, world);
+  else if (entity instanceof LightningRod) openRod(entity, model, dt);
+  else if (entity instanceof TempestTwin) lightTwin(entity, model, world, dt);
+  else if (entity instanceof GasCollector) showLevel(entity, model);
+  else if (entity instanceof StormGate) markPassed(entity, model);
   else if (entity instanceof IceClamp) {
     // It pushes out of the hull that it holds. The model has a radius of 1.
     model.root.scaling.setAll(entity.boundingRadius * (0.12 + 0.88 * entity.growth));
   }
 }
-
-/** Turns a part about its pivot towards a pose. `half` = seconds for half of the way. */
-function pose(
-  model: ModelInstance,
-  id: string,
-  yaw: number,
-  pitch: number,
-  roll: number,
-  half: number,
-  dt: number,
-): void {
-  const node = model.parts.get(id)?.node;
-  if (!node) return;
-  Quaternion.RotationYawPitchRollToRef(yaw, pitch, roll, goal);
-  node.rotationQuaternion ??= new Quaternion();
-  Quaternion.SlerpToRef(
-    node.rotationQuaternion,
-    goal,
-    dampFactor(half, dt),
-    node.rotationQuaternion,
-  );
-}
-
-const works = (entity: Entity, part: string): boolean =>
-  entity.parts.stateOf(part) !== PartState.Broken;
 
 function showCloak(phantom: Phantom, model: ModelInstance): void {
   for (const part of model.parts.values()) {
@@ -138,12 +135,6 @@ function moveTitan(titan: ForgeTitan, model: ModelInstance, world: World, dt: nu
   warm(model, 'furnace', titan.venting > 0 ? 3.4 : 1.4, dt);
 }
 
-/** Metal heats up and cools down, it does not switch. */
-function warm(model: ModelInstance, id: string, level: number, dt: number): void {
-  const part = model.parts.get(id);
-  if (part) part.setStripGlow(damp(part.stripGlow, level, 0.35, dt));
-}
-
 const DISHES = ['dish_1', 'dish_2', 'dish_3'] as const;
 
 function turnDishes(jammer: Jammer, model: ModelInstance, world: World): void {
@@ -180,6 +171,5 @@ function turnLamp(watcher: Watcher, model: ModelInstance, world: World, dt: numb
   lens.setEngineGlow(1 + alarm);
 }
 
-const goal = new Quaternion();
 const aim = new Vector3();
 const axis = new Vector3();

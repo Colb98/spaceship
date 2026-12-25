@@ -29,7 +29,8 @@ const SEVERED = new Set([
   ...['wing_l', 'wing_r', 'lens', 'coil', 'sac', 'door', 'hammer', 'ladle'],
   ...['plate_1', 'plate_2', 'plate_3', 'plate_4', 'cargo_1', 'cargo_2', 'cargo_3'],
   ...['dish_1', 'dish_2', 'dish_3', 'cooler_1', 'cooler_2', 'cooler_3', 'cooler_4'],
-  ...['strut_1', 'strut_2', 'strut_3', 'strut_4'],
+  ...['strut_1', 'strut_2', 'strut_3', 'strut_4', 'horn'],
+  ...['prism_1', 'prism_2', 'prism_3', 'prism_4'],
 ]);
 /** Human freighters: their engines sit on arms of their own and break off with them. */
 const FREIGHTER_PREFIX = 'ship_';
