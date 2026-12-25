@@ -51,9 +51,9 @@ void main() {
   float ends = smoothstep(0.0, radius * 1.5, p.z) * 0.85 + 0.15;
   vec3 color = vTint.rgb * (body * (1.0 + 2.2 * fray) + halo * 0.28)
     + (vTint.rgb * 0.5 + vec3(0.6)) * core * (1.6 + 1.6 * swell);
-  // From inside of the beam the picture has to stay readable.
-  float close = radius * 1.3 / max(t, 0.1);
-  float near = max(1.0 / (1.0 + close * close), 0.14);
+  // Where a beam fills the view, inside of it or right beside it, the picture stays readable.
+  float close = radius * 2.1 / max(t, 0.1);
+  float near = max(1.0 / (1.0 + close * close), 0.07);
   gl_FragColor = vec4(color * power * deep * seen * ends * near, 1.0);
 }`;
 
