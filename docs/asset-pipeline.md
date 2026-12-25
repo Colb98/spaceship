@@ -74,6 +74,10 @@ container.addAllToScene();
 file extension for Babylon.js to detect. `@babylonjs/loaders` is installed with the first
 model (`npm install @babylonjs/loaders`).
 
+The production build packs every model (`src/view/modelPacking.ts`, called from `vite.config.ts`):
+about 40 percent of the size, byte for byte the same after loading. Nothing has to be done for a
+new model. The dev server loads the plain `.glb` files.
+
 ## Commits
 
 An asset commit contains the `.blend`, the script if there is one, and the exported file

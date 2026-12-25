@@ -90,6 +90,7 @@ import type { HullPaint } from './materials/HullMaterial';
 import { HullTextures } from './materials/HullTextures';
 import { PAINTS } from './materials/paints';
 import type { PaintName } from './materials/paints';
+import { fetchModel } from './modelPacking';
 
 interface ModelEntry {
   url: string;
@@ -332,7 +333,8 @@ export class ModelLibrary {
   }
 
   private async read(name: ModelName): Promise<void> {
-    const container = await LoadAssetContainerAsync(MODELS[name].url, this.scene, {
+    const bytes = await fetchModel(MODELS[name].url);
+    const container = await LoadAssetContainerAsync(bytes, this.scene, {
       pluginExtension: '.glb',
     });
     const parts = new Map<string, { hull?: Baked; glass?: Baked }>();
