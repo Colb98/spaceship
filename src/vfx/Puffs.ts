@@ -4,7 +4,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 
 import { FLIPBOOK_CROP, FLIPBOOK_FRAMES, FLIPBOOK_GRID, FLIPBOOK_MOTION_RANGE } from './flipbooks';
 import type { FlipbookLayer, Flipbooks } from './flipbooks';
-import { DEPTH_GLSL, FIRE_GLSL, FRAME_GLSL, LIGHTS_GLSL, LIGHT_COUNT } from './glsl';
+import { DEPTH_GLSL, FIRE_GLSL, FRAME_GLSL, LIGHTS_GLSL, LIGHT_COUNT, VEIL_GLSL } from './glsl';
 import { ParticleBatch } from './ParticleBatch';
 import { EFFECT_GROUP, EFFECT_ORDER } from './VfxFrame';
 import type { VfxFrame } from './VfxFrame';
@@ -21,6 +21,7 @@ float cropAt(float frame) {
 
 const vertexSource = `
 ${FRAME_GLSL}
+${VEIL_GLSL}
 ${LIGHTS_GLSL}
 ${CROP_GLSL}
 attribute vec3 position;
@@ -82,7 +83,7 @@ void main() {
   // Inside of a cloud the picture must stay clear enough to fly by.
   float near = smoothstep(size * 0.3, size * 1.7, far);
   float leave = smoothstep(0.0, 0.05, x) * (1.0 - smoothstep(0.72, 1.0, x));
-  vTint = vec4(tint.rgb, tint.a * near * leave);
+  vTint = vec4(tint.rgb, tint.a * near * leave * clearTo(center));
   // Gain of the heat, and how far the smoke has been eaten away.
   // White-hot for the first moments only: a real fireball is orange almost at once.
   float cooling = exp(-fire.y * x * 3.0) * (0.8 + 0.55 * exp(-x * 16.0));
@@ -195,6 +196,7 @@ export class Puffs {
       samplers: ['sheetMain', 'sheetDetail'],
       alphaMode: Constants.ALPHA_PREMULTIPLIED,
       usesLights: true,
+      isVeiled: true,
       usesDepth: true,
       ignoresDepthTest: true,
     });

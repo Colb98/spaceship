@@ -5,11 +5,15 @@ import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector2, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
 
-import { FRAME_UNIFORMS, LIGHT_COUNT, LIGHT_UNIFORMS } from './glsl';
+import { FRAME_UNIFORMS, LIGHT_COUNT, LIGHT_UNIFORMS, VEIL_COUNT, VEIL_UNIFORMS } from './glsl';
 import type { SceneDepth } from './SceneDepth';
 
 /** Draw order inside the effects group. Warnings come last: nothing may hide them. */
 export const EFFECT_ORDER = {
+  /** Scorched hulls and glowing plates: part of the surface, so everything else lies over them. */
+  decals: 1,
+  clouds: 2,
+  shafts: 3,
   ghosts: 5,
   plumes: 10,
   shields: 20,
@@ -34,6 +38,8 @@ export interface EffectMaterialOptions {
   /** A `Constants.ALPHA_…` mode, or null for an opaque material. */
   alphaMode: number | null;
   usesLights?: boolean;
+  /** Dims what lies behind clouds: the shader has `VEIL_GLSL` and multiplies by `clearTo`. */
+  isVeiled?: boolean;
   /** Reads the distance of the scene, when the quality level provides it. */
   usesDepth?: boolean;
   /** Lets the shader decide what the scene hides, so soft volumes are not cut by a plane. */
@@ -56,9 +62,17 @@ export class VfxFrame {
   ambientColor = new Color3(0.13, 0.16, 0.23);
   readonly lightPlaces: number[] = new Array<number>(LIGHT_COUNT * 4).fill(0);
   readonly lightColors: number[] = new Array<number>(LIGHT_COUNT * 4).fill(0);
+  /** Clouds that hide other effects, the nearest first: centre and radius, 0 ends the list. */
+  readonly veils: number[] = new Array<number>(VEIL_COUNT * 4).fill(0);
+  /** Share of light lost per metre inside of them; 0 while there are none. */
+  veilDensity = 0;
 
   private readonly screenSize = new Vector2(1, 1);
-  private readonly materials: { material: ShaderMaterial; usesLights: boolean }[] = [];
+  private readonly materials: {
+    material: ShaderMaterial;
+    usesLights: boolean;
+    isVeiled: boolean;
+  }[] = [];
   private readonly lastEye = new Vector3();
   private hasLastEye = false;
 
@@ -68,7 +82,7 @@ export class VfxFrame {
   ) {}
 
   createMaterial(name: string, options: EffectMaterialOptions): ShaderMaterial {
-    const { alphaMode, usesLights = false, usesDepth = false } = options;
+    const { alphaMode, usesLights = false, usesDepth = false, isVeiled = false } = options;
     const readsDepth = usesDepth && this.depth !== null;
     const material = new ShaderMaterial(
       name,
@@ -79,6 +93,7 @@ export class VfxFrame {
         uniforms: [
           ...FRAME_UNIFORMS,
           ...(usesLights ? LIGHT_UNIFORMS : []),
+          ...(isVeiled ? VEIL_UNIFORMS : []),
           ...(usesDepth ? ['screenSize'] : []),
           ...(options.uniforms ?? []),
         ],
@@ -96,7 +111,7 @@ export class VfxFrame {
       material.setTexture('sceneDepth', this.depth.texture);
       if (options.ignoresDepthTest) material.depthFunction = Constants.ALWAYS;
     }
-    this.materials.push({ material, usesLights });
+    this.materials.push({ material, usesLights, isVeiled });
     return material;
   }
 
@@ -119,7 +134,7 @@ export class VfxFrame {
     this.screenSize.set(engine.getRenderWidth(), height);
     this.pixel = (2 * Math.tan(camera.fov / 2)) / height;
 
-    for (const { material, usesLights } of this.materials) {
+    for (const { material, usesLights, isVeiled } of this.materials) {
       material.setFloat('now', now);
       material.setVector3('eye', this.eye);
       material.setVector3('eyeVelocity', this.eyeVelocity);
@@ -130,6 +145,10 @@ export class VfxFrame {
       material.setColor3('sunColor', this.sunColor);
       material.setColor3('ambientColor', this.ambientColor);
       material.setVector2('screenSize', this.screenSize);
+      if (isVeiled) {
+        material.setArray4('veils', this.veils);
+        material.setFloat('veilDensity', this.veilDensity);
+      }
       if (!usesLights) continue;
       material.setArray4('lightPlaces', this.lightPlaces);
       material.setArray4('lightColors', this.lightColors);

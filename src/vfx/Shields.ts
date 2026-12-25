@@ -13,10 +13,10 @@ import type { VfxFrame } from './VfxFrame';
 const CAPACITY = 40;
 
 /** What the shell shows. The numbers are used by the shader. */
-const ShieldMode = { Hit: 0, Up: 1, Down: 2 } as const;
+const ShieldMode = { Hit: 0, Up: 1, Down: 2, Hold: 3 } as const;
 type ShieldMode = (typeof ShieldMode)[keyof typeof ShieldMode];
 
-const LIFE: Readonly<Record<ShieldMode, number>> = { 0: 0.55, 1: 0.75, 2: 0.7 };
+const LIFE: Readonly<Record<ShieldMode, number>> = { 0: 0.55, 1: 0.75, 2: 0.7, 3: 1 };
 
 const vertexSource = `
 ${FRAME_GLSL}
@@ -35,7 +35,7 @@ varying vec4 vState;
 varying vec4 vTint;
 varying float vView;
 void main() {
-  float grow = state.y > 1.5 ? 1.0 + 0.16 * state.x : 1.0;
+  float grow = state.y > 1.5 && state.y < 2.5 ? 1.0 + 0.16 * state.x : 1.0;
   vec4 unit = vec4(position * grow, 1.0);
   vec3 p = vec3(dot(rowX, unit), dot(rowY, unit), dot(rowZ, unit));
   vec3 columns = vec3(
@@ -122,6 +122,11 @@ void main() {
     float built = smoothstep(0.0, 0.05, d) * smoothstep(0.55, 0.12, d);
     light = lines * built * 1.4 + exp(-pow(d * 14.0, 2.0)) * (0.6 + lines) + rim * built * 0.8
       + built * dice * 0.16;
+  } else if (mode > 2.5) {
+    // Steady: seams with light running along them, single cells that breathe, a clear rim.
+    float run = 0.5 + 0.5 * sin(vUnit.z / max(size, 1.0) * 9.0 - x * 7.0);
+    float breath = pow(0.5 + 0.5 * sin(x * (1.2 + dice * 2.4) + dice * 40.0), 8.0);
+    light = lines * (0.16 + 0.62 * run * run) + rim * 1.1 + breath * 0.2 + 0.02;
   } else {
     // Cells go out one after the other while the shell bursts outwards.
     float gone = step(dice, x * 1.5);
@@ -163,6 +168,16 @@ export class Shields {
   }));
   private readonly shells = new WeakMap<Entity, Shell>();
   private cursor = 0;
+  /** Shells that stay up, for this frame only. */
+  private readonly held: Flash[] = Array.from({ length: 6 }, () => ({
+    entity: null,
+    mode: ShieldMode.Hold,
+    birth: 0,
+    power: 1,
+    impact: new Vector3(),
+    tint: { r: 1, g: 1, b: 1 },
+  }));
+  private heldCount = 0;
 
   constructor(private readonly frame: VfxFrame) {
     const material = frame.createMaterial('shields', {
@@ -204,6 +219,23 @@ export class Shields {
     this.add(birth, entity, ShieldMode.Down, color, 1.3);
   }
 
+  /** Call once per frame before `hold`. */
+  begin(): void {
+    this.heldCount = 0;
+  }
+
+  /** Keeps a shell up for this frame: a shield that nothing gets through. */
+  hold(entity: Entity, color: Color3, power: number): void {
+    const flash = this.held[this.heldCount];
+    if (!flash || power <= 0.01) return;
+    this.heldCount++;
+    flash.entity = entity;
+    flash.power = power;
+    flash.tint.r = color.r;
+    flash.tint.g = color.g;
+    flash.tint.b = color.b;
+  }
+
   /** `blend` places the shells between the last two simulation states, like the ship views. */
   update(blend: number): void {
     const { now } = this.frame;
@@ -217,36 +249,12 @@ export class Shields {
         flash.entity = null;
         continue;
       }
-      if (x < 0) continue;
-      const shell = this.shellOf(entity);
-      Vector3.LerpToRef(entity.previousPosition, entity.position, blend, place);
-      Quaternion.SlerpToRef(entity.previousRotation, entity.rotation, blend, rotation);
-      shell.center.rotateByQuaternionToRef(rotation, scratch);
-      place.addInPlace(scratch);
-      Matrix.ComposeToRef(shell.extents, rotation, place, matrix);
-      const { m } = matrix;
-      const i = count++ * stride;
-      for (let row = 0; row < 3; row++) {
-        for (let column = 0; column < 4; column++) {
-          data[i + row * 4 + column] = m[column * 4 + row] ?? 0;
-        }
-      }
-      const { x: ex, y: ey, z: ez } = shell.extents;
-      const largest = Math.max(ex, ey, ez);
-      data[i + 12] = flash.impact.x;
-      data[i + 13] = flash.impact.y;
-      data[i + 14] = flash.impact.z;
-      data[i + 15] = 0;
-      data[i + 16] = x;
-      data[i + 17] = flash.mode;
-      // Light shots ruffle a few cells, heavy ones shake the whole shell.
-      data[i + 18] =
-        flash.mode === ShieldMode.Hit ? Math.min(largest, 14) * (0.12 + 0.44 * flash.power) : ez;
-      data[i + 19] = Math.min(1.1, Math.max(0.42, largest * 0.075));
-      data[i + 20] = flash.tint.r;
-      data[i + 21] = flash.tint.g;
-      data[i + 22] = flash.tint.b;
-      data[i + 23] = flash.power;
+      if (x >= 0) this.write(data, count++ * stride, flash, entity, x, blend);
+    }
+    for (let i = 0; i < this.heldCount; i++) {
+      const flash = this.held[i];
+      if (!flash?.entity || count >= CAPACITY) continue;
+      this.write(data, count++ * stride, flash, flash.entity, now % 1000, blend);
     }
     this.quads.upload(count);
   }
@@ -282,6 +290,46 @@ export class Shields {
     flash.tint.g = color.g;
     flash.tint.b = color.b;
     return flash;
+  }
+
+  private write(
+    data: Float32Array,
+    i: number,
+    flash: Flash,
+    entity: Entity,
+    x: number,
+    blend: number,
+  ): void {
+    const shell = this.shellOf(entity);
+    Vector3.LerpToRef(entity.previousPosition, entity.position, blend, place);
+    Quaternion.SlerpToRef(entity.previousRotation, entity.rotation, blend, rotation);
+    shell.center.rotateByQuaternionToRef(rotation, scratch);
+    place.addInPlace(scratch);
+    Matrix.ComposeToRef(shell.extents, rotation, place, matrix);
+    const { m } = matrix;
+    for (let row = 0; row < 3; row++) {
+      for (let column = 0; column < 4; column++) {
+        data[i + row * 4 + column] = m[column * 4 + row] ?? 0;
+      }
+    }
+    const { x: ex, y: ey, z: ez } = shell.extents;
+    const largest = Math.max(ex, ey, ez);
+    data[i + 12] = flash.impact.x;
+    data[i + 13] = flash.impact.y;
+    data[i + 14] = flash.impact.z;
+    data[i + 15] = 0;
+    data[i + 16] = x;
+    data[i + 17] = flash.mode;
+    // Light shots ruffle a few cells, heavy ones shake the whole shell.
+    data[i + 18] =
+      flash.mode === ShieldMode.Hit ? Math.min(largest, 14) * (0.12 + 0.44 * flash.power) : ez;
+    // Hits are seen close by, whole shells of large hulls from afar: their cells grow with them.
+    const largestCell = flash.mode === ShieldMode.Hit ? 1.1 : 9;
+    data[i + 19] = Math.min(largestCell, Math.max(0.42, largest * 0.075));
+    data[i + 20] = flash.tint.r;
+    data[i + 21] = flash.tint.g;
+    data[i + 22] = flash.tint.b;
+    data[i + 23] = flash.power;
   }
 
   private shellOf(entity: Entity): Shell {

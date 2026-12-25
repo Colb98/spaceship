@@ -23,6 +23,8 @@ export class MoltenWall implements Hazard {
   readonly position: Vector3;
   readonly direction: Vector3;
   readonly radius: number;
+  /** Metres per second along `direction`, for the view. */
+  readonly speed = SPEED;
   private left: number;
   private hasHit = false;
 

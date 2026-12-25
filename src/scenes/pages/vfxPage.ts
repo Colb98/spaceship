@@ -19,8 +19,19 @@ import type { TelegraphShape } from '@/contracts/telegraph';
 import { FixedLoop } from '@/core/FixedLoop';
 import { Rng } from '@/core/Rng';
 import type { ColliderShape } from '@/gameplay/collision';
+import { Blinker } from '@/gameplay/enemies/Blinker';
+import { Watcher } from '@/gameplay/enemies/Watcher';
 import { Entity } from '@/gameplay/Entity';
+import { ColdBreath } from '@/gameplay/hazards/ColdBreath';
+import { LightBeam } from '@/gameplay/hazards/LightBeam';
+import { MoltenWall } from '@/gameplay/hazards/MoltenWall';
+import { Storm } from '@/gameplay/hazards/Storm';
+import { IceClamp } from '@/gameplay/IceClamp';
+import { TurningMirror } from '@/gameplay/Mirror';
 import { PartModel } from '@/gameplay/PartModel';
+import { ResonantCrystal } from '@/gameplay/ResonantCrystal';
+import { StormGate } from '@/gameplay/StormGate';
+import { Visibility } from '@/gameplay/Visibility';
 import { PLAYER_WEAPONS } from '@/gameplay/weapons';
 import type { WeaponDef } from '@/gameplay/weapons';
 import { World } from '@/gameplay/World';
@@ -33,6 +44,7 @@ import type { PartEmitter, PartEmitterKind } from '@/vfx/PartEmitters';
 import { RenderPipeline } from '@/vfx/RenderPipeline';
 import type { QualityLevel } from '@/vfx/RenderPipeline';
 import { VfxDirector } from '@/vfx/VfxDirector';
+import { HazardViews } from '@/view/hazards/HazardViews';
 import { ProjectileView } from '@/view/ProjectileView';
 
 /** Options of `trigger`. Each effect reads the ones that matter to it. */
@@ -137,6 +149,8 @@ export async function createVfxPage(context: PageContext): Promise<Page> {
       if (id === giant.id) bigHull.setEnabled(false);
     },
   });
+  // The director runs and disposes them as one of its layers.
+  new HazardViews(world, director, { quality });
   director.addGhosts(target.id, hull.root);
   const trails: EngineTrail[] = hull.exhausts.map((node) =>
     director.createEngineTrail(node, { radius: 0.62 }),
@@ -378,6 +392,7 @@ export async function createVfxPage(context: PageContext): Promise<Page> {
     stress() {
       stress = 6;
     },
+    ...hazardEffects(world, target, giant),
   };
 
   let stress = 0;
@@ -476,6 +491,101 @@ export async function createVfxPage(context: PageContext): Promise<Page> {
     },
   };
 }
+
+/**
+ * The phenomena of the chapters, set up in front of the camera. `clearHazards` takes them away
+ * again. Look at the large ones with the view `boss`.
+ */
+function hazardEffects(
+  world: World,
+  target: TestHull,
+  owner: TestHull,
+): Record<string, (chosen: TriggerOptions) => void> {
+  const guests: Entity[] = [];
+  const invite = <T extends Entity>(entity: T, position: Vector3): T => {
+    entity.teleport(position);
+    guests.push(entity);
+    return world.spawn(entity);
+  };
+  const addStorm = (charge: number): Storm => {
+    const storm = new Storm({
+      clouds: [
+        { at: new Vector3(-190, 60, 120), radius: 150, charge },
+        { at: new Vector3(260, -20, 260), radius: 140, charge: charge * 0.5 },
+      ],
+    });
+    world.hazards.push(storm);
+    return storm;
+  };
+  return {
+    clearHazards() {
+      for (const guest of guests) world.vanish(guest);
+      guests.length = 0;
+      world.telegraphs.cancelOwner(world, owner.id);
+      world.hazards = [];
+      world.visibility = null;
+    },
+    fog() {
+      world.visibility = new Visibility(world);
+      world.visibility.banks.push({ position: new Vector3(0, 0, 160), radius: 220 });
+    },
+    storm(chosen) {
+      addStorm(chosen.severity ?? 0.7);
+    },
+    strike() {
+      const storm = addStorm(0.9);
+      const [cloud] = storm.clouds;
+      if (cloud) storm.strikeFrom(world, cloud, null);
+    },
+    gust() {
+      const storm = addStorm(0.2);
+      storm.gusts = { calm: [3, 4], push: 0 };
+    },
+    discharge(chosen) {
+      const radius = chosen.size ?? 120;
+      world.events.emit('blast', { position: Vector3.Zero(), radius, damage: 'electric' });
+    },
+    searchlight(chosen) {
+      const watcher = invite(new Watcher([]), new Vector3(-220, 90, 260));
+      watcher.beam.direction.set(0.6, -0.25, -0.75).normalize();
+      watcher.suspicion = chosen.severity ?? 0;
+    },
+    breath() {
+      const origin = new Vector3(-260, 30, 160);
+      const direction = target.position.subtract(origin).normalize();
+      world.hazards.push(new ColdBreath(origin, direction, 520, 0.3, 0.9));
+    },
+    ice() {
+      for (const x of [-5, 0, 5]) invite(new IceClamp(target, new Vector3(x, 1, -1), 4, 50), REST);
+    },
+    moltenWall() {
+      const origin = new Vector3(-120, 40, 620);
+      const direction = new Vector3(0.05, -0.02, -1).normalize();
+      const shape = { kind: 'corridor', origin, direction, length: 900, radius: 175 } as const;
+      world.hazards.push(new MoltenWall(world, owner, { ...shape }, 0));
+    },
+    lightBeam() {
+      const lamp = new Vector3(-420, 40, 60);
+      const place = new Vector3(60, 10, 220);
+      const attitude = TurningMirror.between(place, lamp, new Vector3(200, 160, -500));
+      invite(new TurningMirror(place, attitude, 0), place).rotation.copyFrom(attitude);
+      world.hazards.push(new LightBeam(target, lamp, place.subtract(lamp).normalize()));
+    },
+    resonance() {
+      const crystal = invite(new ResonantCrystal(), new Vector3(0, 0, 120));
+      world.destroy(crystal);
+    },
+    gate() {
+      invite(new StormGate(REST, new Vector3(0.2, 0, 1)), new Vector3(20, 0, 60));
+    },
+    blink() {
+      const ship = invite(new Blinker(), new Vector3(-60, 10, 40));
+      ship.arrival = new Vector3(40, 5, 20);
+    },
+  };
+}
+
+const REST = Vector3.Zero();
 
 /** The arsenal of the player, and stand-ins for what aliens fire. */
 const WEAPONS: Readonly<Record<string, WeaponDef>> = {

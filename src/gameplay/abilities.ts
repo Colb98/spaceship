@@ -15,7 +15,7 @@ interface AbilityDef {
   use: (world: World, ship: PlayerShip) => void;
 }
 
-const EMP_RADIUS = 480;
+export const EMP_RADIUS = 480;
 const EMP_SECONDS = 3.4;
 
 export const ABILITIES: Readonly<Record<AbilityId, AbilityDef>> = {

@@ -19,7 +19,7 @@ import { box, capsule, sphere } from './shapes';
 import { isPassing } from './ThrownBlock';
 
 export const PLATES = ['plate_1', 'plate_2', 'plate_3', 'plate_4'] as const;
-type Plate = (typeof PLATES)[number];
+export type Plate = (typeof PLATES)[number];
 
 /** Centres of the armour plates: chest left and right, shoulders left and right. */
 const PLATE_PLACES: Readonly<Record<Plate, Vector3>> = {
@@ -185,6 +185,11 @@ export class ForgeTitan extends Boss {
 
   constructor() {
     super('boss_forge_titan');
+  }
+
+  /** The plate is soft because it glows: it is being mended, or a core burst next to it. */
+  isGlowing(plate: Plate): boolean {
+    return plate === this.heated || (this.scorched.get(plate) ?? 0) > 0;
   }
 
   override step(world: World, dt: number): void {

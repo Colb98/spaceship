@@ -7,6 +7,7 @@ import type { Distortion } from './Distortion';
 import type { Flipbooks } from './flipbooks';
 import { Glows } from './Glows';
 import { LightPool } from './LightPool';
+import { Lightning } from './Lightning';
 import type { ParticleBatch } from './ParticleBatch';
 import { Puffs } from './Puffs';
 import { Ribbons } from './Ribbons';
@@ -20,6 +21,7 @@ export class EffectKit {
   readonly glows: Glows;
   readonly puffs: Puffs;
   readonly ribbons: Ribbons;
+  readonly lightning: Lightning;
   readonly lights: LightPool;
   readonly debris: Readonly<Record<DebrisKind, Debris>>;
   private readonly batches: readonly ParticleBatch<never>[];
@@ -38,6 +40,7 @@ export class EffectKit {
     this.glows = new Glows(frame, 1024);
     this.puffs = new Puffs(frame, 2048, flipbooks);
     this.ribbons = new Ribbons(frame, 3072);
+    this.lightning = new Lightning(frame, 128);
     this.lights = new LightPool(frame);
     this.debris = {
       [DebrisKind.Metal]: new Debris(frame, DebrisKind.Metal, 640, depth),
@@ -51,6 +54,7 @@ export class EffectKit {
       this.glows.batch,
       this.puffs.batch,
       this.ribbons.batch,
+      this.lightning.batch,
       ...Object.values(this.debris).map((debris) => debris.batch),
     ];
   }

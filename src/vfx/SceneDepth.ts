@@ -16,6 +16,10 @@ export class SceneDepth {
   readonly texture: RenderTargetTexture;
   private readonly hidden: Material[] = [];
   private readonly stop: () => void;
+  /** Meshes whose shader places the vertices itself, with a material that does the same here. */
+  private readonly shaped = new Set<AbstractMesh>();
+  /** Only while something needs them: rocks in fog. They cost a draw call per shape. */
+  hasShaped = false;
 
   constructor(
     scene: Scene,
@@ -35,7 +39,10 @@ export class SceneDepth {
       true,
     );
     this.texture = this.renderer.getDepthMap();
-    if (isSolid) this.texture.renderListPredicate = isSolid;
+    if (isSolid) {
+      this.texture.renderListPredicate = (mesh) =>
+        this.shaped.has(mesh) ? this.hasShaped : isSolid(mesh);
+    }
     const resized = engine.onResizeObservable.add(() => {
       this.texture.resize({ width: engine.getRenderWidth(), height: engine.getRenderHeight() });
     });
@@ -51,6 +58,15 @@ export class SceneDepth {
       this.texture.onBeforeRenderObservable.remove(before);
       this.texture.onAfterRenderObservable.remove(after);
     };
+  }
+
+  /**
+   * Takes in meshes that `isSolid` has to leave out because their shader moves the vertices.
+   * `material` has to put them in the same places and write the distance along the view axis.
+   */
+  addShaped(meshes: readonly AbstractMesh[], material: Material): void {
+    for (const mesh of meshes) this.shaped.add(mesh);
+    this.renderer.setMaterialForRendering([...meshes], material);
   }
 
   /** Leaves out an opaque material whose shader moves the vertices itself. */

@@ -2,13 +2,14 @@ import { Constants } from '@babylonjs/core/Engines/constants';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 
-import { FIRE_GLSL, FRAME_GLSL, MATH_GLSL } from './glsl';
+import { FIRE_GLSL, FRAME_GLSL, MATH_GLSL, VEIL_GLSL } from './glsl';
 import { ParticleBatch } from './ParticleBatch';
 import { EFFECT_GROUP, EFFECT_ORDER } from './VfxFrame';
 import type { VfxFrame } from './VfxFrame';
 
 const vertexSource = `
 ${FRAME_GLSL}
+${VEIL_GLSL}
 ${MATH_GLSL}
 ${FIRE_GLSL}
 attribute vec3 position;
@@ -67,7 +68,7 @@ void main() {
   float kept = pow(clamp(base / width, 0.0, 1.0), 0.8);
   float spread = 1.0 / (1.0 + 0.25 * len / (width * 6.0));
   vColor = mix(fire, plain, tint.a) * twinkle * kept * mix(1.0, spread, 0.6)
-    * smoothstep(0.6, 3.0, far);
+    * smoothstep(0.6, 3.0, far) * clearTo(head);
 }`;
 
 const fragmentSource = `
@@ -117,6 +118,7 @@ export class Sparks {
       fragmentSource,
       attributes: ['position', 'origin', 'velocity', 'drift', 'look', 'tint'],
       alphaMode: Constants.ALPHA_ONEONE,
+      isVeiled: true,
     });
     this.batch = new ParticleBatch(
       'sparks',

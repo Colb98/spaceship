@@ -3,13 +3,14 @@ import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 
-import { DEPTH_GLSL, FRAME_GLSL } from './glsl';
+import { DEPTH_GLSL, FRAME_GLSL, VEIL_GLSL } from './glsl';
 import { InstancedQuads } from './InstancedQuads';
 import { EFFECT_GROUP } from './VfxFrame';
 import type { VfxFrame } from './VfxFrame';
 
 const vertexSource = `
 ${FRAME_GLSL}
+${VEIL_GLSL}
 attribute vec3 position;
 attribute vec4 origin;
 attribute vec4 axis;
@@ -25,8 +26,10 @@ varying vec4 vExtent;
 varying vec4 vTint;
 varying vec4 vState;
 varying float vSeed;
+varying float vClear;
 void main() {
   gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+  vClear = 1.0;
   vRay = vEye = vSide = vUp = vAxis = vec3(0.0);
   vExtent = vTint = vState = vec4(0.0);
   vSeed = 0.0;
@@ -44,7 +47,19 @@ void main() {
   vTint = tint;
   vState = state;
   vSeed = axis.w;
+  vClear = clearTo(origin.xyz);
   gl_Position = viewProjection * vec4(p, 1.0);
+#if defined(BALL) && defined(SCENE_DEPTH)
+  // The box takes the depth of its nearest point: the hardware then skips every pixel in which
+  // something solid stands in front of the volume, also things the depth map leaves out.
+  float near = dot(origin.xyz - eye, eyeForward) - extent.x;
+  if (near > 4.0) {
+    vec4 front = viewProjection * vec4(eye + eyeForward * near, 1.0);
+    gl_Position.z = front.z / front.w * gl_Position.w;
+  } else {
+    gl_Position.z = -gl_Position.w * 0.9999;
+  }
+#endif
 }`;
 
 /**
@@ -66,6 +81,8 @@ varying vec4 vExtent;
 varying vec4 vTint;
 varying vec4 vState;
 varying float vSeed;
+/** Light that gets through the clouds between the eye and the origin of the volume. */
+varying float vClear;
 struct Ray { vec3 from; vec3 way; float end; };
 Ray volumeRay() {
   vec3 way = normalize(vRay);
@@ -76,6 +93,15 @@ Ray volumeRay() {
   return ray;
 }
 `;
+
+export interface VolumeOptions {
+  /** Textures of the pixel shader. Set them on `material`. */
+  samplers?: readonly string[];
+  uniforms?: readonly string[];
+  usesLights?: boolean;
+  /** The volume is round and centred on its origin: lets the hardware hide it early. */
+  isBall?: boolean;
+}
 
 /**
  * Boxes around volumes whose shape the pixel shader works out along the line of sight. They
@@ -94,6 +120,7 @@ export class VolumeBoxes {
     fragmentSource: string,
     alphaMode: number,
     order: number,
+    private readonly options: VolumeOptions = {},
   ) {
     this.material = this.createVolumeMaterial(name, fragmentSource, alphaMode);
     this.boxes = new InstancedQuads(
@@ -198,13 +225,18 @@ export class VolumeBoxes {
     fragmentSource: string,
     alphaMode: number,
   ): ShaderMaterial {
+    const { samplers = [], uniforms = [], usesLights = false, isBall = false } = this.options;
     const material = this.frame.createMaterial(name, {
-      vertexSource,
+      vertexSource: isBall ? `#define BALL\n${vertexSource}` : vertexSource,
       fragmentSource,
       attributes: ['position', 'origin', 'axis', 'extent', 'tint', 'state'],
+      samplers,
+      uniforms,
       alphaMode,
+      usesLights,
+      isVeiled: true,
       usesDepth: true,
-      ignoresDepthTest: true,
+      ignoresDepthTest: !isBall,
     });
     // Only the far sides are drawn: they are there even when the camera is inside.
     material.backFaceCulling = true;

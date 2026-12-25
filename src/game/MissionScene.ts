@@ -1,4 +1,4 @@
-import { Color4 } from '@babylonjs/core/Maths/math.color';
+import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
 
@@ -27,16 +27,19 @@ import { SpaceDust } from '@/vfx/SpaceDust';
 import { VfxDirector } from '@/vfx/VfxDirector';
 import { CameraRig } from '@/view/CameraRig';
 import { EntityViews } from '@/view/EntityViews';
+import { HazardViews } from '@/view/hazards/HazardViews';
+import { RockDepth } from '@/view/hazards/RockDepth';
 import { HullMaterial } from '@/view/materials/HullMaterial';
 import { LooseModels } from '@/view/LooseModels';
 import { ModelLibrary } from '@/view/ModelLibrary';
 import { PickupView } from '@/view/PickupView';
 import { ProjectileView } from '@/view/ProjectileView';
 import { ShipShadows } from '@/view/ShipShadows';
+import { FLASH_COUNT } from '@/world/render/glsl/obstacle';
 import { SystemView } from '@/world/render/SystemView';
 
 import { HudStateBuilder } from './HudStateBuilder';
-import { lookOf, modelsFor, PLAYER_PAINT } from './looks';
+import { lookOf, modelFor, modelsFor, PLAYER_PAINT } from './looks';
 import { createMissionWorld } from './missionWorld';
 import { paintShip } from './paintShip';
 import { ShipEffects } from './ShipEffects';
@@ -45,6 +48,8 @@ import { StormViews } from './StormViews';
 /** Aim assist cone at the middle of its slider. */
 const AIM_ASSIST = 0.022;
 const SKY_LIGHT = 2.1;
+/** Turns the light of an effect into what the shader of the rocks expects for the same picture. */
+const ROCK_LIGHT = 5.5;
 /** Real seconds between the end of the mission and the result screen. */
 const ENDING_SECONDS = { won: 3.2, lost: 3.4 } as const;
 
@@ -111,6 +116,7 @@ export class MissionScene {
     private readonly hologram: ShipHologram,
     private readonly hudBuilder: HudStateBuilder,
     private readonly sound: SoundDirector | null,
+    private readonly rockDepth: RockDepth | null,
   ) {
     this.loop = new FixedLoop(() => {
       this.step();
@@ -186,6 +192,12 @@ export class MissionScene {
     });
     vfx.frame.sunDirection.copyFrom(system.sunDirection);
     vfx.frame.sunColor.copyFrom(system.sunLight.diffuse);
+    // The director runs and disposes them as one of its layers.
+    new HazardViews(world, vfx, {
+      quality: settings.quality,
+      skyLight: system.environment,
+      hasModel: (kind) => modelFor(kind) !== null,
+    });
     const effects = new ShipEffects(world, vfx);
     const shadows = new ShipShadows(system.sunLight);
     for (const view of views.views.values()) {
@@ -242,6 +254,7 @@ export class MissionScene {
       hologram,
       new HudStateBuilder(mission, rig.camera, settings.language),
       sound,
+      vfx.depth ? new RockDepth(scene, vfx.depth) : null,
     );
     holder.current = mission3d;
     await mission3d.warmUp(onProgress);
@@ -282,6 +295,8 @@ export class MissionScene {
     if (this.sound) this.sound.storm = Math.max(storms.menace * 0.45, storms.heat);
     this.system.update(dt);
     this.vfx.update(blend);
+    this.rockDepth?.update(dt, this.vfx.frame);
+    this.lightRocks();
     this.pipeline.update(frameSeconds);
     this.updateHud(frameSeconds);
     if (isMoving) this.sound?.update(rig.camera, player.flight.aim, frameSeconds);
@@ -302,6 +317,7 @@ export class MissionScene {
     this.hud.dispose();
     this.hologram.dispose();
     this.effects.dispose();
+    this.rockDepth?.dispose();
     this.vfx.dispose();
     this.projectiles.dispose();
     this.dust.dispose();
@@ -358,6 +374,19 @@ export class MissionScene {
     this.hasEnded = true;
   }
 
+  /** Lightning and explosions shine on the rocks as they do on the ships. */
+  private lightRocks(): void {
+    const { lightPlaces, lightColors } = this.vfx.frame;
+    for (let i = 0; i < FLASH_COUNT; i++) {
+      const k = i * 4;
+      const [r, g, b] = [lightColors[k] ?? 0, lightColors[k + 1] ?? 0, lightColors[k + 2] ?? 0];
+      const power = Math.max(r, g, b);
+      rockLight.set(r, g, b).scaleToRef(ROCK_LIGHT / Math.max(power, 1e-3), rockLight);
+      lightPlace.set(lightPlaces[k] ?? 0, lightPlaces[k + 1] ?? 0, lightPlaces[k + 2] ?? 0);
+      this.system.setFlash(i, lightPlace, rockLight, power > 0 ? 3 * Math.sqrt(power) : 0);
+    }
+  }
+
   private get isHudVisible(): boolean {
     return this.player.isAlive && !this.hasEnded && !this.isPaused;
   }
@@ -398,3 +427,6 @@ export class MissionScene {
     });
   }
 }
+
+const rockLight = new Color3();
+const lightPlace = new Vector3();

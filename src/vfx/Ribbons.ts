@@ -2,13 +2,14 @@ import { Constants } from '@babylonjs/core/Engines/constants';
 import type { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 
-import { DEPTH_GLSL, FRAME_GLSL, MATH_GLSL } from './glsl';
+import { DEPTH_GLSL, FRAME_GLSL, MATH_GLSL, VEIL_GLSL } from './glsl';
 import { ParticleBatch } from './ParticleBatch';
 import { EFFECT_GROUP, EFFECT_ORDER } from './VfxFrame';
 import type { VfxFrame } from './VfxFrame';
 
 const vertexSource = `
 ${FRAME_GLSL}
+${VEIL_GLSL}
 attribute vec3 position;
 attribute vec4 head;
 attribute vec4 tail;
@@ -43,7 +44,7 @@ void main() {
   float left = 1.0 - x;
   vColor = tint.rgb * left * left * smoothstep(0.0, 0.07, now - place.w)
     * min(base / width, 1.0) * smoothstep(1.5, 9.0, far)
-    / (1.0 + tint.w * x * 0.6);
+    / (1.0 + tint.w * x * 0.6) * clearTo(place.xyz);
   vMetres = place.w;
   vView = dot(p - eye, eyeForward);
 }`;
@@ -73,6 +74,7 @@ export class Ribbons {
       fragmentSource,
       attributes: ['position', 'head', 'tail', 'headWay', 'tailWay', 'tint'],
       alphaMode: Constants.ALPHA_ONEONE,
+      isVeiled: true,
       usesDepth: true,
     });
     this.batch = new ParticleBatch(

@@ -79,7 +79,7 @@ void main() {
   // Along the jet the line of sight is long: keep that from burning out the picture.
   vec3 light = sum * dt * power * 2.0;
   light = light / (1.0 + max(light.r, max(light.g, light.b)) * 0.1);
-  gl_FragColor = vec4(light, 1.0);
+  gl_FragColor = vec4(light * vClear, 1.0);
 }`;
 
 export interface EngineTrailOptions {

@@ -37,6 +37,8 @@ export class ShipShadows {
   }
 
   add(view: EntityView): void {
+    // Light passes through an image: that is how the real one can be told.
+    if ('castsShadow' in view.entity && view.entity.castsShadow === false) return;
     this.casters.set(view, false);
   }
 

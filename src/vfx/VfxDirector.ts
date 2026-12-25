@@ -9,7 +9,7 @@ import type { Scene } from '@babylonjs/core/scene';
 
 import type { GameEvents } from '@/contracts/events';
 import { PartState } from '@/contracts/parts';
-import type { TelegraphShape } from '@/contracts/telegraph';
+import type { Telegraph, TelegraphShape } from '@/contracts/telegraph';
 import { STEP_SECONDS } from '@/core/FixedLoop';
 import type { Entity } from '@/gameplay/Entity';
 import { rotateToRef } from '@/gameplay/mathUtils';
@@ -20,6 +20,7 @@ import { Beams } from './Beams';
 import type { Beam } from './Beams';
 import { Distortion } from './Distortion';
 import { EffectKit } from './EffectKit';
+import { ELECTRIC, emitBolt, emitDischarge } from './electric';
 import { EngineTrails } from './EngineTrail';
 import type { EngineTrail, EngineTrailOptions } from './EngineTrail';
 import { chainSeconds, emitBreakup, emitExplosion, fireSeconds } from './explosions';
@@ -36,6 +37,7 @@ import { SceneDepth } from './SceneDepth';
 import { Shields } from './Shields';
 import { TelegraphView } from './TelegraphView';
 import { EFFECT_GROUP, VfxFrame } from './VfxFrame';
+import type { VfxLayer } from './VfxLayer';
 
 export interface VfxDirectorOptions {
   camera: Camera;
@@ -65,6 +67,16 @@ interface Task {
   run: () => void;
 }
 
+/**
+ * A heavy attack whose warning has just run out. The simulation tells in the same moment with a
+ * beam or a blast what it was made of; until then nothing is drawn.
+ */
+interface Landing {
+  shape: TelegraphShape;
+  ownerId: number;
+  birth: number;
+}
+
 /** Missiles whose explosion has to be shown wherever they end. */
 interface MissileTrack {
   wasActive: boolean;
@@ -86,11 +98,14 @@ const DENSITY: Readonly<Record<QualityLevel, number>> = { low: 0.45, medium: 0.7
  */
 export class VfxDirector {
   readonly frame: VfxFrame;
-  private readonly kit: EffectKit;
-  private readonly depth: SceneDepth | null;
+  /** Building blocks for effects that live outside of this class, see `addLayer`. */
+  readonly kit: EffectKit;
+  readonly depth: SceneDepth | null;
   private readonly distortion: Distortion | null;
   private readonly beams: Beams;
-  private readonly shields: Shields;
+  readonly shields: Shields;
+  private readonly layers: VfxLayer[] = [];
+  private readonly landings: Landing[] = [];
   private readonly telegraphs: TelegraphView;
   private readonly trails: EngineTrails;
   private readonly emitters: PartEmitters;
@@ -139,7 +154,7 @@ export class VfxDirector {
   }
 
   /** Simulation time at which new effects start. */
-  private get birth(): number {
+  get birth(): number {
     // The picture shows the time between the last two steps: anything later would appear late.
     return this.world.time - STEP_SECONDS;
   }
@@ -152,7 +167,10 @@ export class VfxDirector {
     this.frame.update(this.options.camera, now, dt);
     this.runTasks(now);
     this.trackMissiles(dt);
+    this.settleLandings();
     this.distortion?.beginHaze();
+    this.shields.begin();
+    for (const layer of this.layers) layer.update(blend, dt);
     this.beams.update();
     for (const beam of this.beams.active) {
       if (!beam.isActive) continue;
@@ -181,6 +199,18 @@ export class VfxDirector {
   /** True once every shader is compiled. Show the first picture of a mission after that. */
   get isReady(): boolean {
     return this.warmFrames === 0;
+  }
+
+  /** Runs a group of effects inside of every frame. The director disposes it. */
+  addLayer(layer: VfxLayer): void {
+    this.layers.push(layer);
+    this.warmFrames = WARM_FRAMES;
+    layer.warmUp();
+  }
+
+  /** The hull of a dead entity goes away now. Only for layers that drew its death themselves. */
+  burstHull(entityId: number): void {
+    this.options.onHullBurst?.(entityId);
   }
 
   /** Flame and band for an engine nozzle. */
@@ -251,6 +281,7 @@ export class VfxDirector {
     this.shields.clear();
     this.telegraphs.clear();
     this.tasks.length = 0;
+    this.landings.length = 0;
     this.missiles.clear();
   }
 
@@ -261,6 +292,8 @@ export class VfxDirector {
     for (const ghost of this.ghosts.values()) ghost.dispose();
     this.ghosts.clear();
     this.vapours.length = 0;
+    for (const layer of this.layers) layer.dispose();
+    this.layers.length = 0;
     this.emitters.dispose();
     this.trails.dispose();
     this.telegraphs.dispose();
@@ -279,6 +312,7 @@ export class VfxDirector {
     this.shields.warmUp();
     this.telegraphs.warmUp();
     this.trails.warmUp();
+    for (const layer of this.layers) layer.warmUp();
   }
 
   private keepWarm(): void {
@@ -337,19 +371,19 @@ export class VfxDirector {
       events.on('boostChanged', ({ entityId, isOn }) => {
         this.onBoost(entityId, isOn);
       }),
-      events.on('beamFired', ({ origin, end, radius, seconds }) => {
-        // Heavy beams are drawn when their telegraph lands; these are the short arcs.
-        if (seconds >= 0.2) return;
-        end.subtractToRef(origin, at);
-        const length = at.length();
-        if (length > 0) this.fireBeam(origin, at.scale(1 / length), length, radius, ARC, seconds);
+      events.on('beamFired', (event) => {
+        this.onBeam(event);
+      }),
+      events.on('blast', (event) => {
+        this.onBlast(event);
       }),
       events.on('telegraphStarted', ({ telegraph }) => {
         this.telegraphs.start(telegraph);
       }),
       events.on('telegraphEnded', ({ telegraph, wasCancelled }) => {
         this.telegraphs.end(telegraph, wasCancelled);
-        if (!wasCancelled) this.onHeavyAttack(telegraph.shape, telegraph.ownerId);
+        const isShown = this.layers.some((layer) => !wasCancelled && layer.onLanding?.(telegraph));
+        if (!wasCancelled && !isShown) this.onLanding(telegraph);
       }),
     ];
   }
@@ -394,6 +428,7 @@ export class VfxDirector {
   }
 
   private onExplosion(event: GameEvents['explosion']): void {
+    if (this.layers.some((layer) => layer.onExplosion?.(event))) return;
     const { entityId, position, velocity, size, surface } = event;
     const wait = chainSeconds(size);
     if (wait === 0) {
@@ -472,7 +507,7 @@ export class VfxDirector {
   }
 
   /** Shake, colour fringes and glare of an explosion, by its size and distance. */
-  private feelBlast(position: Vector3, size: number, strength: number): void {
+  feelBlast(position: Vector3, size: number, strength: number): void {
     const near = this.nearness(position, 60 + size * 16) * strength;
     if (near <= 0.01) return;
     this.frame.eye.subtractToRef(position, scratch).normalize();
@@ -631,6 +666,59 @@ export class VfxDirector {
     this.options.pipeline?.pulseRush(1);
     this.options.shake?.(0.35);
     this.options.aberration?.(0.35);
+  }
+
+  private onLanding({ shape, ownerId }: Telegraph): void {
+    this.landings.push({ shape, ownerId, birth: this.birth });
+  }
+
+  /** Attacks that no beam or blast has claimed: charges, cones, and whatever has no event. */
+  private settleLandings(): void {
+    for (const { shape, ownerId } of this.landings) this.onHeavyAttack(shape, ownerId);
+    this.landings.length = 0;
+  }
+
+  /** Finds the warning that ended at this place a moment ago. */
+  private takeLanding(kind: 'beam' | 'sphere', place: Vector3): Landing | null {
+    const index = this.landings.findIndex(({ shape }) => {
+      if (shape.kind === 'beam' && kind === 'beam') return isAt(shape.origin, place);
+      return shape.kind === 'sphere' && kind === 'sphere' && isAt(shape.center, place);
+    });
+    return this.landings.splice(index, index < 0 ? 0 : 1)[0] ?? null;
+  }
+
+  private onBeam({ ownerId, damage, origin, end, radius, seconds }: GameEvents['beamFired']): void {
+    this.takeLanding('beam', origin);
+    const direction = end.subtract(origin);
+    const length = direction.length();
+    if (length < 0.5) return;
+    direction.scaleInPlace(1 / length);
+    const { kit, birth } = this;
+    const isHeavy = seconds >= 0.2;
+    if (damage === 'electric') {
+      emitBolt(kit, birth, origin, end, radius, seconds);
+      if (isHeavy) this.feelBeam(origin, direction, length, radius);
+      return;
+    }
+    const owner = this.world.entity(ownerId);
+    const color = ownerId === 0 ? LIGHTHOUSE : owner?.surface === 'crystal' ? PRISM : BEAM;
+    this.fireBeam(origin, direction, length, radius, color, seconds);
+    if (!isHeavy) return;
+    // Crystals already flare where a beam bends on them.
+    const glare = color === BEAM ? 5 : 3;
+    flash(kit, birth, origin, owner?.velocity ?? REST, radius * glare, color, 9, 0.22);
+    kit.lights.flash(birth, origin, REST, color, 600 * radius * radius, 0.6);
+    this.feelBeam(origin, direction, length, radius);
+  }
+
+  private onBlast({ position, radius, damage }: GameEvents['blast']): void {
+    const landing = this.takeLanding('sphere', position);
+    if (damage === 'electric') {
+      emitDischarge(this.kit, this.birth, position, radius, REST, ELECTRIC);
+      this.feelBlast(position, radius * 0.35, 0.8);
+      return;
+    }
+    if (landing) this.onHeavyAttack(landing.shape, landing.ownerId);
   }
 
   /** What lands when a red warning runs out. */
@@ -832,7 +920,14 @@ const REST = new Vector3();
 const VAPOUR = SHIELD_COLORS.neutral.scale(0.4).add(surfaceColor('ice').scale(0.6));
 /** Heavy enemy lasers: hot magenta, far enough from the red of the warnings. */
 const BEAM = FACTION_COLORS.alien;
-const ARC = new Color3(0.35, 0.75, 1);
+/** Light that was gathered in crystal: nearly white, with a breath of violet. */
+const PRISM = new Color3(0.72, 0.56, 1);
+/** The lamp of the lighthouse at full power. */
+const LIGHTHOUSE = new Color3(1, 0.8, 0.46);
+/** Metres within which a blast belongs to a warning. */
+const SAME_PLACE = 2;
+const isAt = (a: Vector3, b: Vector3): boolean =>
+  Vector3.DistanceSquared(a, b) < SAME_PLACE * SAME_PLACE;
 const scratch = new Vector3();
 const at = new Vector3();
 const impact: Impact = {

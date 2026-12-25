@@ -90,7 +90,8 @@ const PROBES: readonly { part: ShipPartId; offset: Vector3; radius: number }[] =
   { part: 'engineR', offset: new Vector3(2.1, 0.1, -5.4), radius: 1.2 },
 ];
 
-const MUZZLES: readonly { part: ShipPartId; offset: Vector3 }[] = [
+/** Where the wing guns fire from, and the part that carries each of them. */
+export const MUZZLES: readonly { part: ShipPartId; offset: Vector3 }[] = [
   { part: 'wingL', offset: new Vector3(-3.9, -0.45, 2.2) },
   { part: 'wingR', offset: new Vector3(3.9, -0.45, 2.2) },
 ];

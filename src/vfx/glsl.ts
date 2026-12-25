@@ -16,6 +16,42 @@ uniform vec3 sunColor;
 uniform vec3 ambientColor;
 `;
 
+/** Balls of dense gas that hide what lies in or behind them. */
+export const VEIL_COUNT = 8;
+
+/**
+ * Share of the light from a place that gets through the clouds in between. Sparks and flames are
+ * drawn over the finished picture, so they have to dim themselves, or fog would hide nothing.
+ */
+export const VEIL_GLSL = `
+/** centre and radius */
+uniform vec4 veils[${String(VEIL_COUNT)}];
+uniform float veilDensity;
+float clearTo(vec3 p) {
+  if (veilDensity <= 0.0) return 1.0;
+  vec3 d = p - eye;
+  float len = max(length(d), 1e-3);
+  vec3 w = d / len;
+  float thick = 0.0;
+  for (int i = 0; i < ${String(VEIL_COUNT)}; i++) {
+    if (veils[i].w <= 0.0) break;
+    vec3 q = eye - veils[i].xyz;
+    float b = dot(q, w);
+    float h = b * b - dot(q, q) + veils[i].w * veils[i].w;
+    if (h <= 0.0) continue;
+    h = sqrt(h);
+    // The first metres stay clear, as in the clouds themselves.
+    float from = max(-b - h, 30.0);
+    float to = min(-b + h, len);
+    // Thin at the rim: a grazing line meets little gas.
+    thick += max(to - from, 0.0) * min(h / veils[i].w, 1.0);
+  }
+  return exp(-thick * veilDensity);
+}
+`;
+
+export const VEIL_UNIFORMS = ['veils', 'veilDensity'] as const;
+
 export const FRAME_UNIFORMS = [
   'viewProjection',
   'now',

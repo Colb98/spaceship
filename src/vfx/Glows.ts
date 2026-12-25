@@ -2,7 +2,7 @@ import { Constants } from '@babylonjs/core/Engines/constants';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 
-import { DEPTH_GLSL, FIRE_GLSL, FRAME_GLSL, MATH_GLSL } from './glsl';
+import { DEPTH_GLSL, FIRE_GLSL, FRAME_GLSL, MATH_GLSL, VEIL_GLSL } from './glsl';
 import { ParticleBatch } from './ParticleBatch';
 import { EFFECT_GROUP, EFFECT_ORDER } from './VfxFrame';
 import type { VfxFrame } from './VfxFrame';
@@ -28,6 +28,7 @@ export type GlowKind = (typeof GlowKind)[keyof typeof GlowKind];
 
 const vertexSource = `
 ${FRAME_GLSL}
+${VEIL_GLSL}
 attribute vec3 position;
 attribute vec4 origin;
 attribute vec4 drift;
@@ -93,7 +94,7 @@ void main() {
   float apparent = size / max(far, 0.5);
   float near = smoothstep(0.0, 4.0, far)
     * (kind < 2.5 || kind > 5.5 ? 1.0 / (1.0 + 1.3 * apparent * apparent) : 1.0);
-  vColor = vec4(tint.rgb * envelope * near, tint.a);
+  vColor = vec4(tint.rgb * envelope * near * clearTo(center), tint.a);
 }`;
 
 const fragmentSource = `
@@ -202,6 +203,7 @@ export class Glows {
       fragmentSource,
       attributes: ['position', 'origin', 'drift', 'axis', 'look', 'tint'],
       alphaMode: Constants.ALPHA_ONEONE,
+      isVeiled: true,
       usesDepth: true,
       ignoresDepthTest: true,
     });
