@@ -9,8 +9,6 @@ export const PLAYER_PAINT = 'player';
 
 /** Models that stand in while the real one is not in the build. */
 const STAND_INS: Readonly<Record<string, ModelName>> = {
-  player_gunship: 'player_interceptor',
-  player_vanguard: 'player_interceptor',
   escort_drone: 'player_interceptor',
   decoy: 'player_interceptor',
 };

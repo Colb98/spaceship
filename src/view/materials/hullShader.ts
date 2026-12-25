@@ -47,6 +47,7 @@ float hullCoat = 0.;
 float hullOcclusion = 1.;
 vec3 hullCoatNormal = vec3(0., 1., 0.);
 vec3 hullEmission = vec3(0.);
+float hullCloakSeam = 0.;
 
 float hullHash(vec3 p) {
   p = fract(p * vec3(.1031, .1030, .0973));
@@ -90,6 +91,15 @@ export const HULL_FRAGMENT_SURFACE = /* glsl */ `
   bool isDecal = !isLight && (code == 7. || code == 8. || code == 13.);
   float bakedOcclusion = mix(.16, 1., pow(vHullMask.r, .85));
   float edge = vHullMask.g;
+  // A negative engine level means cloaked: the hull dissolves into flakes with a bright seam.
+  float cloak = clamp(-vHullState.w, 0., .985);
+  if (cloak > .001) {
+    float flake = fract(sin(dot(floor(vHullPosition * 3.), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+    float veil = mix(flake, dither, .45) - cloak;
+    if (veil < 0.) discard;
+    hullCloakSeam = smoothstep(.09, 0., veil) * (1. - cloak * .75);
+  }
   float damage = vHullState.x;
 
   vec2 uv = vMainUV1 * hullLook.z;
@@ -106,7 +116,7 @@ export const HULL_FRAGMENT_SURFACE = /* glsl */ `
     // Switched off, a strip is dark glass.
     rough = .22;
     vec3 light = code < .5 ? hullStrip.rgb * hullStrip.a * vHullState.z
-      : code < 1.5 ? hullEngine.rgb * hullEngine.a * vHullState.w
+      : code < 1.5 ? hullEngine.rgb * hullEngine.a * max(vHullState.w, 0.)
       : code < 2.5 ? hullLamp.rgb * hullLamp.a
       : code < 3.5 ? hullSignal.rgb * hullSignal.a : vec3(0.);
     // Signal lamps flash, each ship and station in its own rhythm.

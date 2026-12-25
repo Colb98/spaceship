@@ -151,6 +151,10 @@ export class ModelLibrary {
     return promise;
   }
 
+  isLoaded(name: ModelName): boolean {
+    return this.sources.has(name);
+  }
+
   /** Places a copy of a loaded model in the scene, in its own livery or in the given paint. */
   create(name: ModelName, paint: string = MODELS[name].paint): ModelInstance {
     const source = this.sources.get(name);
@@ -326,6 +330,8 @@ export class ModelPart {
     private readonly state: Vector4,
   ) {}
 
+  private engineGlow = 1;
+
   get damage(): number {
     return this.state.x;
   }
@@ -345,7 +351,14 @@ export class ModelPart {
 
   /** Brightness of engine faces: 0 off, 1 cruise, about 1.8 boost. */
   setEngineGlow(level: number): void {
-    this.state.w = level;
+    this.engineGlow = level;
+    if (this.state.w >= 0) this.state.w = level;
+  }
+
+  /** Dissolves the part: 0 is solid, 1 invisible but for a few sparks. */
+  setCloak(amount: number): void {
+    // The shader reads a negative engine level as the cloak, which saves a vertex attribute.
+    this.state.w = amount > 0.01 ? -Math.min(1, amount) : this.engineGlow;
   }
 
   setVisible(isVisible: boolean): void {

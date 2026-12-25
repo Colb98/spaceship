@@ -243,7 +243,8 @@ class HullPlugin extends HullInputsPlugin {
       CUSTOM_FRAGMENT_UPDATE_ALPHA: HULL_FRAGMENT_SURFACE,
       CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS:
         'metallicRoughness = vec2(hullMetallic, hullRoughness);',
-      CUSTOM_FRAGMENT_BEFORE_FOG: 'finalColor.rgb += hullEmission;',
+      CUSTOM_FRAGMENT_BEFORE_FOG:
+        'finalColor.rgb += hullEmission + hullCloakSeam * hullStrip.rgb * hullStrip.a * .5;',
       // No hook exists for these two, so the calls themselves are extended.
       '!(aoOut=ambientOcclusionBlock\\([\\s\\S]*?\\);)':
         '$1\naoOut.ambientOcclusionColor *= hullOcclusion;',

@@ -2,6 +2,7 @@ import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 
 import { PartState } from '@/contracts/parts';
 import { Frigate, TURRET_IDS } from '@/gameplay/enemies/Frigate';
+import { Phantom } from '@/gameplay/enemies/Phantom';
 import { clamp, damp, dampFactor, unrotateToRef } from '@/gameplay/mathUtils';
 import type { Entity } from '@/gameplay/Entity';
 import { PlayerShip } from '@/gameplay/PlayerShip';
@@ -61,6 +62,7 @@ export class EntityViews {
   /** Dead hulls that are still burning; the effects say when they are torn apart. */
   private readonly dying = new Map<number, EntityView>();
   private readonly unsubscribe: (() => void)[];
+  private isDisposed = false;
 
   constructor(
     private readonly world: World,
@@ -131,6 +133,7 @@ export class EntityViews {
   }
 
   dispose(): void {
+    this.isDisposed = true;
     for (const off of this.unsubscribe) off();
     for (const id of [...this.views.keys()]) this.remove(id);
     for (const id of [...this.dying.keys()]) this.burst(id);
@@ -140,7 +143,14 @@ export class EntityViews {
 
   private create(entity: Entity): void {
     const look = this.lookOf(entity);
-    if (!look || this.views.has(entity.id)) return;
+    if (!look || this.views.has(entity.id) || !entity.isAlive) return;
+    if (!this.library.isLoaded(look.model)) {
+      // Missions announce their enemies, so this is a late guest: it appears once it is loaded.
+      void this.library.load(look.model).then(() => {
+        if (!this.isDisposed) this.create(entity);
+      });
+      return;
+    }
     const model = this.library.create(look.model, look.paint);
     model.root.position.copyFrom(entity.position);
     model.root.rotationQuaternion ??= new Quaternion();
@@ -166,6 +176,13 @@ export class EntityViews {
       if (!part) continue;
       const damage = 1 - parts.conditionOf(id);
       part.setDamage(damp(part.damage, damage, DAMAGE_RESPONSE, dt));
+    }
+    if (entity instanceof Phantom) {
+      for (const part of model.parts.values()) {
+        part.setCloak(entity.cloak);
+        // Nearly dark while it hunts; the blades light up for the strike.
+        part.setStripGlow(1 + 3 * (1 - entity.cloak));
+      }
     }
     if (entity instanceof Frigate) this.moveFrigate(entity, model, dt);
     if (!(entity instanceof PlayerShip)) return;

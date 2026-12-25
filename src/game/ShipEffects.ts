@@ -4,6 +4,7 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { PartState, SHIP_PART_NODES } from '@/contracts/parts';
 import type { ShipPartId } from '@/contracts/parts';
 import { damp } from '@/gameplay/mathUtils';
+import { Phantom } from '@/gameplay/enemies/Phantom';
 import { PlayerShip } from '@/gameplay/PlayerShip';
 import type { World } from '@/gameplay/World';
 import type { EntityView } from '@/view/EntityViews';
@@ -24,6 +25,12 @@ const LEAKS: Readonly<
   hull: [['arcs', 'plasma'], ['fire']],
 };
 const ALIEN_FLAME = new Color3(0.62, 0.16, 1);
+/** Aliens whose light is not violet. */
+const FLAMES: Readonly<Record<string, Color3>> = {
+  alien_minelayer: new Color3(0.22, 1, 0.3),
+  alien_stormcaller: new Color3(0.4, 0.55, 1),
+  alien_ace: new Color3(1, 0.42, 0.62),
+};
 const PLAYER_FLAME = new Color3(0.16, 0.5, 1);
 const FUEL_FLAME = new Color3(1, 0.45, 0.12);
 const MAX_ALIEN_LEAKS = 3;
@@ -56,7 +63,9 @@ export class ShipEffects {
     for (const [name, node] of model.points) {
       if (!name.startsWith('exhaust')) continue;
       const trail = this.vfx.createEngineTrail(node, {
-        color: entity.faction === 'alien' ? ALIEN_FLAME : isPlayer ? PLAYER_FLAME : FUEL_FLAME,
+        color:
+          FLAMES[entity.kind] ??
+          (entity.faction === 'alien' ? ALIEN_FLAME : isPlayer ? PLAYER_FLAME : FUEL_FLAME),
         // Bands behind a whole swarm would hide the swarm.
         hasRibbon: isPlayer || entity.boundingRadius > 7,
       });
@@ -99,7 +108,8 @@ export class ShipEffects {
       for (const { trail, part } of trails) {
         const id = isPlayer ? (part === 'engine_l' ? 'engineL' : 'engineR') : part;
         const state = entity.parts.stateOf(id);
-        trail.isVisible = state !== PartState.Broken && entity.isAlive;
+        const isHidden = entity instanceof Phantom && entity.cloak > 0.4;
+        trail.isVisible = state !== PartState.Broken && entity.isAlive && !isHidden;
         trail.throttle = throttle;
         trail.boost = damp(trail.boost, boost, boost > trail.boost ? 0.07 : 0.22, dt);
         trail.damage = state === PartState.Critical ? 0.7 : state === PartState.Scratched ? 0.2 : 0;
