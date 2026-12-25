@@ -400,25 +400,63 @@ const COLOR_BODY: Readonly<Record<PlanetKind, string>> = {
 
 const CLOUD_BODY: Readonly<Partial<Record<PlanetKind, string>>> = {
   ocean: `
-  // Weather systems: each low pressure area winds the clouds up into a spiral.
+  // One to three storms per planet. Everything about them fades out smoothly: any cut in the
+  // wind field would tear the clouds along it.
   vec3 p = d;
-  for (int i = 0; i < 12; i++) {
+  float storm = 0.0;
+  float calm = 0.0;
+  int storms = 1 + int(hash3(ivec3(offset * 10.0)).x * 2.99);
+  for (int i = 0; i < 3; i++) {
+    if (i >= storms) break;
     vec3 h = hash3(ivec3(i, 3, 11) + ivec3(offset * 10.0));
     vec3 k = hash3(ivec3(i, 23, 1) + ivec3(offset * 10.0));
-    float y = (h.x > 0.5 ? 1.0 : -1.0) * mix(0.18, 0.75, h.z);
-    float phi = h.y * 6.2831853;
+    float side = (i == 1) != (h.x > 0.5) ? 1.0 : -1.0;
+    float y = side * mix(0.26, 0.62, h.z);
+    float phi = (h.y * 0.6 + float(i)) * 2.0943951;
     vec3 eye = vec3(cos(phi) * sqrt(1.0 - y * y), y, sin(phi) * sqrt(1.0 - y * y));
-    float x = length(d - eye) / mix(0.1, 0.27, k.x);
-    if (x > 3.0) continue;
-    float turn = exp(-x * 1.5) * (y > 0.0 ? -1.0 : 1.0) * 6.5;
+    float reach = mix(0.11, 0.21, k.x);
+    vec3 east = normalize(cross(vec3(0.0, 1.0, 0.0), eye));
+    vec3 north = cross(eye, east);
+    // Storms are never round: they lean and are drawn out along their path.
+    vec2 q = vec2(dot(d, east) * mix(0.82, 1.0, k.y), dot(d, north)) / reach;
+    float lean = k.z * 3.0;
+    q = mat2(cos(lean), sin(lean), -sin(lean), cos(lean)) * q;
+    q += 0.16 * vec2(fbm(d * 9.0 + offset, 4), fbm(d * 9.0 - offset, 4));
+    float x = length(q) + (dot(d, eye) < 0.0 ? 20.0 : 0.0);
+    float body = exp(-x * x * 0.62);
+    // Less than half a turn of wind-up. More would draw rings instead of a spiral.
+    float turn = -side * 2.5 * exp(-x * x * 0.85);
     p = p * cos(turn) + cross(eye, p) * sin(turn) + eye * dot(eye, p) * (1.0 - cos(turn));
+    // Two arms along a logarithmic spiral, broken up and frayed by noise.
+    float angle = atan(q.y, q.x);
+    float phase = 2.0 * (angle + side * 1.9 * log(x + 0.05)) + k.y * 6.28 + 2.2 * fbm(p * 7.0 + offset, 5);
+    float arms = 0.5 + 0.5 * cos(phase);
+    arms = mix(arms, 1.0, exp(-x * x * 9.0));
+    float dense = arms * smoothstep(2.1, 0.25, x) * (0.75 + 0.9 * fbm(p * 13.0 - offset, 6));
+    // The eye: a small dark hole with soft edges.
+    dense *= 1.0 - 0.9 * exp(-x * x * 700.0 * mix(0.6, 1.6, k.z));
+    storm = max(storm, dense * smoothstep(0.0, 0.5, body * 2.0));
+    // Sinking air around a storm keeps the sky clear there.
+    calm = max(calm, exp(-(x - 1.9) * (x - 1.9) * 2.2));
   }
-  vec3 s = vec3(p.x, p.y * 1.7, p.z) * 1.9 + offset;
-  vec3 v = warp3(s * 1.2, 5);
-  float wide = fbm(s + v * 1.05, 9);
-  float streaks = fbm(vec3(s.x, s.y * 2.4, s.z) * 2.6 + v * 2.2, 7);
-  float cover = wide * 0.75 + streaks * 0.45 + 0.1 * cos(latitude * 9.0);
-  cloud = 0.5 + cover * 1.5;`,
+  // Wind blows along the latitudes, so weather is longer than it is tall.
+  vec3 s = vec3(p.x, p.y * 1.55, p.z) * 1.7 + offset;
+  vec3 v = warp3(s * 1.1, 5);
+  vec3 u = s + v * 0.85;
+  float wide = fbm(u, 9);
+  // Fronts: long feathered bands, drawn out by a second, finer wind.
+  vec3 f = vec3(u.x, u.y * 1.7, u.z) * 1.9 + warp3(s * 3.1 + v, 4) * 0.55;
+  float fronts = ridged(f, 8) - 0.52;
+  // Small heaps of cloud, mostly over the warm belt.
+  float heaps = fbm(d * 17.0 + v * 2.0 + offset, 7);
+  float lat = latitude + 0.13 * wide;
+  float belts = 0.17 * exp(-lat * lat * 60.0) - 0.15 * exp(-pow((lat - 0.36) * 5.0, 2.0))
+    + 0.11 * exp(-pow((lat - 0.72) * 4.6, 2.0));
+  float cover = belts + wide * 0.62 + fronts * (0.26 + 0.3 * smoothstep(-0.1, 0.3, wide))
+    + heaps * (0.2 + 0.24 * exp(-lat * lat * 26.0));
+  cover -= calm * 0.12;
+  cloud = 0.47 + cover * 1.35;
+  cloud = mix(cloud, 0.36 + storm * 0.95, clamp(storm * 1.6, 0.0, 1.0) * 0.8);`,
   toxic: `
   vec3 s = vec3(d.x, d.y * 2.6, d.z) * 1.5 + offset;
   vec3 v = warp3(s, 5);
