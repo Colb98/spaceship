@@ -9,9 +9,13 @@ import {
   MISSIONS_PER_CHAPTER,
   upgradeCap,
 } from '@/campaign/campaign';
+import type { EndlessOutcome } from '@/campaign/endless';
 import type { SaveData } from '@/campaign/save';
+import { isEndlessOpen } from '@/campaign/endless';
 import { ABILITY_IDS, chapterOf, isForSale, priceOf } from '@/campaign/shop';
 import { ABILITIES } from '@/gameplay/abilities';
+import { BOONS } from '@/gameplay/endless/boons';
+import type { EndlessRun } from '@/gameplay/endless/EndlessRun';
 import type { MissionDef, MissionKind } from '@/gameplay/Mission';
 import {
   AMMO_IDS,
@@ -30,6 +34,8 @@ import type { WeaponDef } from '@/gameplay/weapons';
 import type {
   BriefingView,
   ColourOption,
+  EndlessOverView,
+  EndlessView,
   LoadoutView,
   MissionType,
   MissionView,
@@ -113,6 +119,7 @@ export function starMapView(save: SaveData, selectedChapter?: number): StarMapVi
     keyShards: Math.min(9, finished),
     systems,
     selectedChapter: selectedChapter ?? Math.min(CHAPTER_COUNT, finished + 1),
+    endless: isEndlessOpen(save) ? save.endless : null,
   };
 }
 
@@ -123,6 +130,33 @@ export function nextMission(save: SaveData): MissionDef | null {
     if (open) return open;
   }
   return null;
+}
+
+/** Before a run of the endless mode; `chapter` is the star system of its first jump. */
+export function endlessView(save: SaveData, chapter: number): EndlessView {
+  return {
+    systemId: systemId(chapter),
+    ...save.endless,
+    loadout: loadoutView(save.hangar),
+  };
+}
+
+/** After a run: what it was worth, and the gifts it was flown with. */
+export function endlessOverView(
+  run: EndlessRun,
+  outcome: EndlessOutcome,
+  chapter: number,
+): EndlessOverView {
+  const taken = [...new Set(run.boons)];
+  return {
+    systemId: systemId(chapter),
+    ...outcome,
+    boons: taken.map((id) => ({
+      name: BOONS[id].name,
+      glyph: BOONS[id].glyph,
+      count: run.count(id),
+    })),
+  };
 }
 
 export function loadoutView(hangar: Hangar): LoadoutView {

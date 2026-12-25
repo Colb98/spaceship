@@ -56,11 +56,14 @@ export interface StarMapView {
   systems: readonly SystemView[];
   /** Chapter shown first. */
   selectedChapter: number;
+  /** Records of the endless mode, or null while it is closed. */
+  endless?: { bestScore: number; bestWave: number } | null;
 }
 
 export interface StarMapActions {
   onOpenMission: (missionId: string) => void;
   onWorkshop: () => void;
+  onEndless?: () => void;
   onBack: () => void;
 }
 
@@ -268,7 +271,11 @@ export interface SettingsActions {
 export interface TitleView {
   /** The mission that Continue goes to, or null before the first campaign. */
   continueMission: { systemId: string; chapter: number; missionId: string } | null;
+  /** There is a campaign to lose, even when nothing is left to continue with. */
+  hasCampaign?: boolean;
   isEndlessOpen: boolean;
+  /** Records of the endless mode, once there are any. */
+  endlessBest?: { score: number; waves: number } | null;
   version: string;
 }
 
@@ -307,7 +314,7 @@ export interface ResultView {
   partsBroken: number;
   stars: readonly { goal: LocalText; isEarned: boolean }[];
   reward: Reward;
-  unlocks: readonly { kind: 'weapon' | 'ammo' | 'ability' | 'hull'; id: string }[];
+  unlocks: readonly { kind: 'weapon' | 'ammo' | 'ability' | 'hull' | 'mode'; id: string }[];
   hasNext: boolean;
 }
 
@@ -331,6 +338,67 @@ export interface GameOverView {
 export interface GameOverActions {
   onRetry: () => void;
   onRestart: () => void;
+  onWorkshop: () => void;
+  onStarMap: () => void;
+}
+
+// Endless mode ------------------------------------------------------------------------------
+
+/** One of the gifts on offer. */
+export interface BoonOption {
+  id: string;
+  name: LocalText;
+  effect: LocalText;
+  /** Icon that stands for it. */
+  glyph: string;
+  /** Times it was taken in this run, and how often it can be taken at all. */
+  taken: number;
+  most: number;
+}
+
+export interface BoonView {
+  /** Where the run is, for example "Wave 7 beaten". */
+  place: LocalText;
+  title: LocalText;
+  options: readonly BoonOption[];
+}
+
+export interface BoonActions {
+  onChoose: (id: string) => void;
+}
+
+export interface EndlessView {
+  /** Star system of the first jump. */
+  systemId: string;
+  bestScore: number;
+  bestWave: number;
+  runs: number;
+  lastScore: number;
+  lastWave: number;
+  loadout: LoadoutView;
+}
+
+export interface EndlessActions {
+  onLaunch: () => void;
+  onWorkshop: () => void;
+  onBack: () => void;
+}
+
+export interface EndlessOverView {
+  /** Star system the run ended in. */
+  systemId: string;
+  score: number;
+  waves: number;
+  kills: number;
+  seconds: number;
+  scrap: number;
+  isBestScore: boolean;
+  isBestWave: boolean;
+  boons: readonly { name: LocalText; glyph: string; count: number }[];
+}
+
+export interface EndlessOverActions {
+  onAgain: () => void;
   onWorkshop: () => void;
   onStarMap: () => void;
 }

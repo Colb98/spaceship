@@ -24,6 +24,9 @@ export const ENTITY_NAMES: Readonly<Record<string, Text>> = {
   forge_core: { vi: 'Lõi nổ', en: 'Forge core' },
   alien_anchor: { vi: 'Neo khe nứt', en: 'Rift anchor' },
   alien_turret: { vi: 'Tháp pháo', en: 'Gun tower' },
+  alien_crown_anchor: { vi: 'Neo vương miện', en: 'Crown anchor' },
+  burning_tank: { vi: 'Bồn đang nổ', en: 'Exploding tank' },
+  boss_eclipse: { vi: 'Eclipse', en: 'Eclipse' },
   alien_siege_gun: { vi: 'Pháo công thành', en: 'Siege gun' },
   alien_projector: { vi: 'Máy chiếu khiên', en: 'Shield projector' },
   alien_radar: { vi: 'Chảo radar', en: 'Radar dish' },
@@ -94,4 +97,6 @@ export const ZONE_NAMES: Readonly<Record<string, Text>> = {
   heart: { vi: 'Tim', en: 'Heart' },
   node: { vi: 'Nang', en: 'Node' },
   horn: { vi: 'Sừng sét', en: 'Arc horn' },
+  clamp: { vi: 'Ngàm', en: 'Clamp' },
+  generator: { vi: 'Máy phát khiên', en: 'Generator' },
 };

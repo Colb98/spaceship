@@ -216,6 +216,13 @@ export const en: Readonly<Record<keyof typeof vi, string>> = {
   'status.towing': 'Towing: no boost',
   'status.cold': 'Running cold',
   'status.hot': 'Leeches smell heat',
+  'status.slingshot': 'Slingshot',
+  'status.slowTime': 'Slow time around you',
+  'status.crushed': 'Inside the core',
+  'status.stream': 'In the open stream',
+  'status.lee': 'In the lee',
+  'status.hooking': 'Making the line fast',
+  'status.inTow': 'Ship in tow',
 
   'prompt.dock': 'Dock',
   'prompt.undock': 'Leave station',
@@ -381,6 +388,25 @@ export const en: Readonly<Record<keyof typeof vi, string>> = {
   'systemUnlock.citadelLine': 'Overdrive, level 5 upgrades',
   'systemUnlock.nullCrown': 'Endless mode, advanced replay',
 
+  'mode.endless': 'Endless mode',
+  'endless.record': 'Best: {score} points, wave {wave}',
+  'endless.firstJump': 'First jump: {name}',
+  'endless.story':
+    'Her swarms still drift through all ten systems, and nobody gives them orders any more. I keep a list. I pay by the head. The list has no end.',
+  'endless.ruleWaves':
+    'Wave after wave, each one harder. Every fifth is an old boss with new tricks.',
+  'endless.ruleBreaks': 'In the breaks: repair, refuel, and take one of three gifts for this run.',
+  'endless.ruleStreak': 'Every wave without a broken part raises the score multiplier.',
+  'endless.best': 'Best run',
+  'endless.last': 'Last run',
+  'endless.score': 'Score',
+  'endless.points': 'points',
+  'endless.waves': 'Waves beaten',
+  'endless.over': 'Held out for {n} waves',
+  'endless.boons': 'Gifts of this run',
+  'endless.again': 'Fly again',
+  'endless.boonHint': 'It lasts until the run is over',
+
   'missionType.patrol': 'Patrol',
   'missionType.chase': 'Chase',
   'missionType.defend': 'Defence',
@@ -448,4 +474,5 @@ export const en: Readonly<Record<keyof typeof vi, string>> = {
   'mission.10-3': 'Save the allied fleet',
   'mission.10-4': 'Break the three anchors',
   'mission.10-5': 'Eclipse',
+  'mission.endless': 'Endless mode',
 };

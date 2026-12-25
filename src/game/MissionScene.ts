@@ -5,9 +5,10 @@ import { Scene } from '@babylonjs/core/scene';
 
 import type { AudioEngine } from '@/audio/AudioEngine';
 import { SoundDirector } from '@/audio/SoundDirector';
-import { THEMES } from '@/audio/Music';
+import { ENDLESS_THEME, THEMES } from '@/audio/Music';
 import type { Music } from '@/audio/Music';
 import type { HudState } from '@/contracts/hud';
+import { isEndless } from '@/chapters/endless/sector';
 import type { GameEngine } from '@/core/createEngine';
 import { FixedLoop, STEP_SECONDS } from '@/core/FixedLoop';
 import type { InputController } from '@/core/InputController';
@@ -46,6 +47,7 @@ import { paintShip } from './paintShip';
 import { PlaceViews } from './PlaceViews';
 import { ShipEffects } from './ShipEffects';
 import { StormViews } from './StormViews';
+import { WellViews } from './WellViews';
 
 /** Aim assist cone at the middle of its slider. */
 const AIM_ASSIST = 0.022;
@@ -117,6 +119,7 @@ export class MissionScene {
     private readonly loose: LooseModels,
     private readonly storms: StormViews,
     private readonly places: PlaceViews,
+    private readonly wells: WellViews,
     private readonly hud: Hud,
     private readonly hologram: ShipHologram,
     private readonly hudBuilder: HudStateBuilder,
@@ -213,6 +216,7 @@ export class MissionScene {
       ...(def.chapter >= RIFT_CHAPTER && { window: system.createWindow() }),
       isSolid,
     });
+    const wells = new WellViews(world, scene, system, library, vfx);
     const effects = new ShipEffects(world, vfx);
     const shadows = new ShipShadows(system.sunLight);
     for (const view of views.views.values()) {
@@ -247,7 +251,7 @@ export class MissionScene {
 
     const { audio, music } = setup;
     const sound = audio && music ? new SoundDirector(world, audio, music) : null;
-    const theme = THEMES[def.chapter];
+    const theme = isEndless(def.id) ? ENDLESS_THEME : THEMES[def.chapter];
     if (music && theme) music.play(theme);
 
     const mission3d = new MissionScene(
@@ -271,6 +275,7 @@ export class MissionScene {
       new LooseModels(world, library, (name) => models.includes(name)),
       new StormViews(world, scene, system),
       places,
+      wells,
       hud,
       hologram,
       new HudStateBuilder(mission, rig.camera, settings.language),
@@ -315,9 +320,13 @@ export class MissionScene {
     storms.update(dt, player.position);
     if (storms.heat > 0.05) rig.shake(storms.heat * dt * 3.4);
     const { rumble, wind } = this.places;
+    const { roar } = this.wells;
     rig.carried = wind + this.hazards.rush;
     if (rumble > 0.05) rig.shake(rumble * dt * 3);
-    if (this.sound) this.sound.storm = Math.max(storms.menace * 0.45, storms.heat, rumble * 0.8);
+    if (roar > 0.05) rig.shake(roar * dt * 1.6);
+    if (this.sound) {
+      this.sound.storm = Math.max(...[storms.menace * 0.45, storms.heat, rumble * 0.8, roar * 0.6]);
+    }
     this.places.update(blend, dt, player.position);
     this.system.update(dt);
     this.vfx.update(blend);

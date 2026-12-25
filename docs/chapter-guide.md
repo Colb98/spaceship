@@ -34,3 +34,35 @@ A chapter is five missions: four with different tasks and a boss. Chapter 1
 - Rewards rise by chapter: about 60 to 320 scrap in chapter 1, 150 to 900 in chapter 10.
 - `VITE_BOT_LOG=1 npx vitest run src/chapters/<nn> --silent=false --reporter=verbose` prints how
   the bot did. `node scripts/play.mjs <id> --at 10,40` films it in the real game.
+
+## Gravity, slow time and the burning disc
+
+- `GravityField.of(world)` is the one field of a world; `open(plan)` adds a well. Wells pull ships
+  and alien shots, slow down time around them (never for the player) and fling a ship that passes
+  close by: `sling`, up to 260 m/s. A full pass also scoops up some fuel, and counts in
+  `field.passes` and `well.passes`. Create the field in `terrain`, so that its shaders are ready.
+- `World.slowTime` decides how fast time passes for an entity. An entity gets less `dt`, and its
+  `velocity` is the one seen from outside, so lead markers stay right. Timers that belong to an
+  enemy slow down with it; `world.time`, deadlines and telegraphs do not.
+- `AccretionStream` is the wind of the disc: it pushes and burns in the open and spares ships in
+  the lee of rocks of 45 metres and more. `leeOf(disc, rock)` is a good place for a marker.
+- `WellViews` draws wells, stream, tow lines and echoes from the simulation. Nothing to do for a
+  mission.
+- `mission.offer(choice, onChosen)` stops the game and lets the pilot take one of several things.
+
+## Endless mode
+
+`src/gameplay/endless/` holds the rules (pure, tested), `src/chapters/endless/` the missions. A run
+(`EndlessRun`) is a chain of sectors; `createSector(run)` makes the `MissionDef` of five waves in
+one star system, the fifth is a boss. The same seed always gives the same run.
+
+- **New enemy**: a line in `FOES` (cost, first wave, red warnings), at least one in `PAIRINGS`, how it
+  arrives in `chapters/endless/foes.ts`, and `HAZARD_BANS` if a hazard makes it unfair.
+- **New boss**: a line in `BOSSES` (the easier, the earlier) and an entry in `BOSS_DEFS` with its
+  models, a hint and `enter`. `bosses-*.test.ts` then checks that the bot can beat it in every
+  variant. Whatever a boss needs around it has to come from `enter`; rocks lie elsewhere in every
+  run, so nothing may depend on their places.
+- **New gift**: an entry in `BOONS`, and its effect in `withBoons` or in `Sector`.
+- What a group cannot spend of its budget goes into tougher ships, so every wave presses harder than
+  the last. After 100 seconds the last group tires (`wearinessOf`), so every wave ends.
+- `/?mission=endless&seed=abc` starts a run directly.

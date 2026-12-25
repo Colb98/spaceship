@@ -57,9 +57,12 @@ export class ProjectileSystem {
     for (const shot of this.pool) shot.isActive = false;
   }
 
-  step(world: World, dt: number): void {
+  step(world: World, step: number): void {
     for (const shot of this.pool) {
       if (!shot.isActive) continue;
+      // Near a gravity well shots hang in the air, except those of the player: the lead marker
+      // has to be right there as well.
+      const dt = shot.faction === 'player' ? step : step * world.paceAt(shot.position);
       shot.age += dt;
       if (shot.age >= shot.weapon.life) {
         shot.isActive = false;

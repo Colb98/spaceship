@@ -132,6 +132,9 @@ const theme = (travel: string, fight: string, boss: string): MusicTheme => ({
 /** Title, star map and workshop. */
 export const MENU_THEME = theme('arcanum', 'corrupted', 'eclipse');
 
+/** The endless mode: a calm that never lasts, and the hardest fights of the soundtrack. */
+export const ENDLESS_THEME = theme('temple', 'descent', 'final');
+
 /** Music of the ten chapters. */
 export const THEMES: Readonly<Record<number, MusicTheme>> = {
   1: theme('arrival', 'corrupted', 'eclipse'),

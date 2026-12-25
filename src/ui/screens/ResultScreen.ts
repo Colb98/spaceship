@@ -77,7 +77,7 @@ export class ResultScreen extends Screen {
             el(
               'div',
               'unlock',
-              kind === 'hull' ? glyph('hull') : itemPicture(id),
+              kind === 'hull' ? glyph('hull') : kind === 'mode' ? glyph('gate') : itemPicture(id),
               el('span', '', tId(kind, id)),
             ),
           ),

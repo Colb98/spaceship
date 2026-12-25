@@ -6,12 +6,15 @@ import { PartState, SHIP_PARTS } from '@/contracts/parts';
 import type { TelegraphShape } from '@/contracts/telegraph';
 import { STEP_SECONDS } from '@/core/FixedLoop';
 
+import { AdriftShip, BurningTank } from '../AdriftShip';
 import { leadPointToRef } from '../ballistics';
 import { closestOnSegmentToRef, Contact, sweepShapes } from '../collision';
 import { AbandonedStation, Turbine } from '../Derelict';
+import { Ace } from '../enemies/Ace';
 import { Bastion } from '../enemies/Bastion';
 import { Boss } from '../enemies/Boss';
 import { Cruiser } from '../enemies/Cruiser';
+import { Eclipse } from '../enemies/Eclipse';
 import { Emplacement } from '../enemies/Emplacement';
 import { EnemyShip } from '../enemies/EnemyShip';
 import { GunTower } from '../enemies/GunTower';
@@ -57,6 +60,7 @@ import { findErrand } from './errands';
 import type { Errand } from './errands';
 import { steerAboveDish, steerAround, steerBelowGuns } from './pathing';
 import { flyTrench } from './trench';
+import { WellSense } from './wells';
 
 /** Fastest hand movement of the bot, radians of aim per second. */
 const HAND_SPEED = 3.2;
@@ -92,6 +96,8 @@ export class Autopilot {
   private breakAway = 0;
   private readonly breakDirection = new Vector3();
   private waypointTime = 0;
+  /** Marker the ship is on its way to, and thus what `waypointTime` counts for. */
+  private waypoint: MissionMarker | null = null;
   private carryTime = 0;
   private lastLinkId = 0;
   private coilTime = 0;
@@ -107,6 +113,7 @@ export class Autopilot {
   private isInTrench = false;
   /** Slow, with the guns on something that sits on a wall. */
   private isAimingAtWall = false;
+  private readonly wells = new WellSense();
   /** Unsteady hand: the aim wanders around the target like that of a person. */
   private readonly tremor = new Vector3();
 
@@ -120,6 +127,7 @@ export class Autopilot {
     const { mission, command } = this;
     const { world, player } = mission;
     Object.assign(command, createPilotCommand());
+    if (mission.choice) mission.choose(world.rng.pick(mission.choice.options).id);
     if (!player.isAlive || player.docking) return command;
     this.isAimingAtWall = false;
 
@@ -161,6 +169,7 @@ export class Autopilot {
     this.leaveCoil(world, player);
     if (this.hasPassenger(world, dt)) command.dodge = true;
     this.avoidRocks(world, player);
+    if (this.wells.steerClear(world, player, wanted)) command.throttle = 1;
     this.isInTrench = false;
     this.avoidSpores(world, player);
     if (command.firePrimary && this.risksFriend(world, player)) command.firePrimary = false;
@@ -590,10 +599,15 @@ export class Autopilot {
 
   private neededService(world: World, player: PlayerShip): Station | null {
     const broken = SHIP_PARTS.filter((part) => player.parts.stateOf(part) >= PartState.Critical);
+    const { isResting } = this.mission;
+    const isScratched = SHIP_PARTS.some((part) => player.parts.stateOf(part) !== PartState.Intact);
     const wants =
-      player.parts.stateOf('hull') >= PartState.Critical || broken.length >= 3
+      player.parts.stateOf('hull') >= PartState.Critical ||
+      broken.length >= 3 ||
+      (isResting && isScratched)
         ? 'repair'
-        : player.flight.fuel < (this.needsBoost(world) ? 26 : 8) ||
+        : player.flight.fuel < (isResting ? 70 : this.needsBoost(world) ? 26 : 8) ||
+            (isResting && player.secondaryAmmo < player.loadout.secondaryAmmo / 2) ||
             (player.flight.fuel < 35 && this.isCalm(world, player))
           ? 'fuel'
           : null;
@@ -668,19 +682,20 @@ export class Autopilot {
       const distance = entity.boundingRadius > 40 ? Math.max(0, gap - 500) : gap;
       // Clear the small ships that press hard, but keep working on the big one.
       const isBusyWithEscort = Math.sin(world.time * 0.45) > 0.6;
-      const isSameLink = entity instanceof LeviathanSegment && entity.id === this.lastLinkId;
+      const isSameLink = isWornDown(entity) && entity.id === this.lastLinkId;
       const score =
         distance +
         (entity.boundingRadius > 40 && isBusyWithEscort ? 1500 : 0) -
-        (isSameLink ? 160 : 0) +
+        (isSameLink ? (entity instanceof Ace ? 420 : 160) : 0) +
         (isBehindCover ? 900 : 0) -
         priority;
       if (score >= bestScore) continue;
       bestScore = score;
       best = entity;
     }
-    // Links of a serpent slide past each other: stay on one joint.
-    this.lastLinkId = best instanceof LeviathanSegment ? best.id : 0;
+    // Links of a serpent slide past each other: stay on one joint. And an Ace left alone for a
+    // moment has its shield back.
+    this.lastLinkId = best && isWornDown(best) ? best.id : 0;
     return bestScore < TASK_FIRST_RANGE ? best : (this.nearestTask(player) ?? best);
   }
 
@@ -841,13 +856,17 @@ export class Autopilot {
   /** Whether a shot at a zone of a large ship would get there. */
   private canSee(player: PlayerShip, target: Entity, place: Vector3): boolean {
     if (!sweepShapes(player.position, place, 1, target.shapes, target, contact)) return true;
-    return Vector3.Distance(contact.point, place) < 18;
+    return contact.part === 'core' || Vector3.Distance(contact.point, place) < 18;
   }
 
   private fight(world: World, player: PlayerShip, target: Entity, dt: number): void {
     const { command } = this;
     if (target instanceof Bastion) {
       this.isInTrench = flyTrench(world, player, target, command, wanted);
+      return;
+    }
+    if (this.wells.lead(world, player, target, dt, wanted)) {
+      command.throttle = 1;
       return;
     }
     this.aimAt(target, player, goal);
@@ -872,6 +891,12 @@ export class Autopilot {
       // Its own hull hides the weak spot: round to the side where it lies open.
       goal.subtractToRef(target.position, away).normalize();
       goal.addToRef(away.scaleInPlace(420), wanted).subtractInPlace(player.position);
+      command.throttle = 1;
+      return;
+    }
+    if (target instanceof Eclipse && target.phase === 3 && !this.canSee(player, target, goal)) {
+      // The heart hides behind the black disc: round to her flank.
+      target.besideCoreToRef(player.position, wanted).subtractInPlace(player.position);
       command.throttle = 1;
       return;
     }
@@ -903,8 +928,16 @@ export class Autopilot {
     this.unsteady(world, distance, dt);
 
     const isLarge = target.boundingRadius > 40;
-    const keep = isLarge ? 330 : 130;
+    // Somebody who can hardly move is best shot at from a standstill.
+    const isCaught = !isLarge && this.wells.isCaught(world, target);
+    // Too close to a burning ship the tow line would catch it.
+    const isBurning = target instanceof BurningTank;
+    const keep = isLarge || isBurning ? 330 : isCaught ? 70 : 130;
     this.breakAway -= dt;
+    // Whoever comes flying out of a well is fast enough: no boost on top, and round again as
+    // soon as there is room.
+    const isFlung = this.wells.isFlung(world);
+    if (isFlung && distance > keep) this.breakAway = 0;
     if (this.breakAway <= 0 && distance < keep) {
       this.breakAway = isLarge ? 3.4 : 1.1;
       wanted.scaleToRef(-1 / distance, this.breakDirection);
@@ -914,7 +947,7 @@ export class Autopilot {
     if (this.breakAway > 0) {
       wanted.copyFrom(this.breakDirection);
       command.throttle = 1;
-      command.boost = isLarge && player.flight.fuel > 25;
+      command.boost = isLarge && !isFlung && player.flight.fuel > 25;
       return;
     }
     if (target.faction !== 'alien' && this.goAround(world, player, target)) return;
@@ -925,7 +958,8 @@ export class Autopilot {
     const cone = 0.035 + size / distance;
     command.firePrimary = angle < cone && distance < 1100 && !player.isOverheated;
     command.fireSecondary = player.targeting.lockProgress >= 1 && distance < 900 && angle < 0.25;
-    command.throttle = distance > 420 ? 1 : player.flight.throttle > 0.45 ? -1 : 0;
+    const pace = isCaught ? 0.12 : 0.45;
+    command.throttle = distance > 420 ? 1 : player.flight.throttle > pace ? -1 : 0;
     command.boost = distance > 1500 && angle < 0.3 && player.flight.fuel > 25;
     if (target instanceof Scavenger && target.hasLoot) {
       command.boost = distance > 330 && angle < 0.5 && player.flight.fuel > 5;
@@ -1009,6 +1043,8 @@ export class Autopilot {
       this.waypointTime = 0;
       return;
     }
+    if (marker !== this.waypoint) this.waypointTime = 0;
+    this.waypoint = marker;
     this.waypointTime += dt;
     const place = marker.target instanceof Vector3 ? marker.target : marker.target.position;
     place.subtractToRef(player.position, wanted);
@@ -1145,7 +1181,7 @@ export class Autopilot {
     let nearest = isAiming ? 520 : 1300;
     let gap = 0;
     for (const { position, radius, surface } of world.obstacles.near(player.position, nearest)) {
-      if (radius < CRASH_RADIUS + 15 || surface !== 'ice') continue;
+      if (radius < CRASH_RADIUS + 15 || (surface !== 'ice' && surface !== 'rock')) continue;
       if (Vector3.Distance(position, boss.position) > 1100) continue;
       const distance = Vector3.Distance(position, player.position) - radius;
       if (distance >= nearest) continue;
@@ -1276,6 +1312,8 @@ export class Autopilot {
     for (const entity of world.entities) {
       if (entity === player || !entity.isAlive || entity.boundingRadius < 40) continue;
       if (this.isInTrench && entity instanceof Bastion) continue;
+      // What hangs on the tow line follows, it does not stand in the way.
+      if (entity instanceof AdriftShip && entity.state === 'towed') continue;
       const reach = entity.boundingRadius + speed * 1.6 + 30;
       if (Vector3.DistanceSquared(entity.position, player.position) > reach * reach) continue;
       // Judge the way relative to the hull, which moves too.
@@ -1315,6 +1353,11 @@ export class Autopilot {
     this.command.aimYaw = clamp(turn.y * gain, -limit, limit);
     this.command.aimPitch = clamp(-turn.x * gain, -limit, limit);
   }
+}
+
+/** Worth staying with, because half the work on it would be lost. */
+function isWornDown(entity: Entity): boolean {
+  return entity instanceof LeviathanSegment || entity instanceof Ace;
 }
 
 /** Whether shots can do anything to it at the moment. */

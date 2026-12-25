@@ -695,6 +695,61 @@ Angles as above: radians, about the pivot of the part. `t` is the time in second
 - The legs of the Riftweaver, and the projectors, batteries, engines and the hangar of the Cruiser leave
   a finished socket behind when they are torn off.
 
+## Chapter 10: contract for the models to come
+
+Positions are in game space (x right, y up, z forward), metres, as in the collision shapes. A zone
+name is the name of its object.
+
+| File                 | Size (length x span x height, m) | Zones besides `hull`                                 |
+| -------------------- | -------------------------------- | ---------------------------------------------------- |
+| `boss_eclipse`       | 560 x 450 x 450                  | `core`, `generator_1` to `6`; also `shell_1` to `6`  |
+| `boss_eclipse_hulk`  | 560 x 450 x 450                  | none                                                 |
+| `alien_crown_anchor` | 50 x 285 x 285                   | `clamp_1` to `clamp_3`                               |
+| `burning_tank`       | 26 across                        | none; sits on the back of `ship_freighter`/`_tanker` |
+
+### Zones
+
+| Zone                                | Volume                                                                                                                                                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Eclipse `core`                      | Ball of radius 42 at (0, 0, -58), behind the disc                                                                                                                                          |
+| Eclipse disc (`hull`)               | About z 70, 24 thick, round, radius 158: the black face she turns to the player. The eye of the main gun at (0, 0, 96)                                                                     |
+| Eclipse `generator_1` to `6`        | Balls of radius 19 at (102, 178, 34), (205, 0, 34), (102, -178, 34), (-102, -178, 34), (-205, 0, 34), (-102, 178, 34), each on an arm of radius 8 from the disc                            |
+| Eclipse `shell_1` to `6`            | Not a zone of the simulation. One sixth of a barrel around the heart each: radius 120, 50 thick, z -150 to 46, 60 degrees wide, centred on the angle of the generator with the same number |
+| Eclipse stern (`hull`)              | Block 156 x 156 x 68 at z -196, spine of radius 36 from z -230 to -430, engines of radius 18 at x ±74, z -420 to -330                                                                      |
+| Crown anchor ring (`hull`)          | Radius 125 in the XY plane, tube of radius 8. The well sits in the middle, 40 across the core: leave the inside empty                                                                      |
+| Crown anchor `clamp_1` to `clamp_3` | Balls of radius 17 on the ring at (0, 125, 0), (108, -62, 0), (-108, -62, 0). Shots leave them at z 22                                                                                     |
+| Burning tank                        | Ball of radius 13 about the origin; it is drawn at (0, 21, -4) of the ship                                                                                                                 |
+
+### State for the rigs
+
+| Entity        | Field               | What it shows                                                                         |
+| ------------- | ------------------- | ------------------------------------------------------------------------------------- |
+| `Eclipse`     | `darkness`, 0 to 1  | The corona around the disc goes out while the main gun drinks. Strip glow, inverted   |
+|               | `isSegmentGone(i)`  | Hide `shell_<i+1>`; generator `i+1` is broken at the same moment                      |
+|               | `phase` 3           | All shells gone, the heart burns openly                                               |
+| `EclipseHulk` | `pace`, 1 down to 0 | Speed of her fires and sparks: they slow down with her and almost stand still         |
+| `CrownAnchor` | `isStrained`        | Clamps glow and gape for 18 seconds; otherwise shut and dark                          |
+|               | `isAsleep`          | No light at all                                                                       |
+| `AdriftShip`  | `fuse`, `tank`      | Fire at the tank; the shorter the fuse, the brighter                                  |
+| `Echo`        | `presence`, 0 to 1  | Drawn by `WellViews` with the model of the old boss, dissolved. Needs no model itself |
+
+### How they should look
+
+- **Eclipse**: a sun with a black disc in front of it. From the front one sees nothing but that disc,
+  smooth and utterly dark, and around its rim a burning corona. Six slender arms carry the
+  generators like the points of a crown. Only from the side does she show what she hides: a barrel of
+  six curved shells around a white heart, and behind it a long, thin stern like the handle of a
+  mirror. Old, calm and regal, nothing of an insect. Black and gold, light like the edge of an
+  eclipse.
+- **Her wreck**: the same, with all shells gone, the arms bent or torn off, the disc cracked, and light
+  leaking through the cracks.
+- **Crown anchor**: a ring as wide as a street around a captured well, thin enough for the well to be
+  the star of the picture. Three clamps like clenched fists hold it. Shut, they are blocks of dark
+  metal; strained, the fingers open and the inside glows. It has to read as "shut" or "open" from
+  600 metres away.
+- **Burning tank**: a round pressure tank of a human ship with hazard stripes, a cracked seam and fire
+  coming out of it. The thing to shoot, so it must stand out against the hull.
+
 ## Chapters 2 and 3 as built
 
 Sizes are length x span x height in metres, with spines, claws and icicles. Paints are in

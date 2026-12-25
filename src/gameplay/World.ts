@@ -39,6 +39,14 @@ export interface CelestialBody {
   radius: number;
 }
 
+/** Time that passes more slowly in some places, see `hazards/GravityField.ts`. */
+export interface SlowTime {
+  /** Share of its normal speed at which time passes there, from just above 0 to 1. */
+  paceAt(place: Vector3): number;
+  /** The same for a ship. Some keep to their own time wherever they are. */
+  paceOf(entity: Entity): number;
+}
+
 /** What a moving object ran into. The world reuses one instance: read it before the next query. */
 export class WorldHit {
   entity: Entity | null = null;
@@ -80,6 +88,8 @@ export class World {
   hazards: Hazard[] = [];
   /** Fog and radar pulses, in places where it is hard to see. Null in clear space. */
   visibility: Visibility | null = null;
+  /** Null where time runs as usual, which is nearly everywhere. */
+  slowTime: SlowTime | null = null;
   readonly rng: Rng;
   player: PlayerShip | null = null;
   time = 0;
@@ -88,6 +98,8 @@ export class World {
   private burns: { target: Entity; part: string; left: number; sourceId: number }[] = [];
   private burnClock = 0;
   private readonly byId = new Map<number, Entity>();
+  /** Pace of time at which ships in slow time lived through the last step, by id. */
+  private readonly paces = new Map<number, number>();
   private nextId = 1;
   private readonly hit = new WorldHit();
 
@@ -120,6 +132,15 @@ export class World {
     return this.byId.get(id);
   }
 
+  /** Share of its normal speed at which time passes at a place. */
+  paceAt(place: Vector3): number {
+    return this.slowTime?.paceAt(place) ?? 1;
+  }
+
+  /**
+   * One step of the simulation. Ships and shots in slow time live through less of it; the
+   * warnings and every clock of a mission always keep to the full step.
+   */
   step(command: Readonly<PilotCommand>): void {
     const dt = STEP_SECONDS;
     this.time += dt;
@@ -129,14 +150,22 @@ export class World {
     for (const entity of [...this.entities]) {
       if (!entity.isAlive) continue;
       entity.rememberState();
-      if (entity.parts.step(dt)) {
+      const pace = this.slowTime?.paceOf(entity) ?? 1;
+      const lived = dt * pace;
+      // Between two steps `velocity` is what everybody else sees. The ship itself knows nothing
+      // of slow time and flies as fast as ever.
+      const before = this.paces.get(entity.id) ?? 1;
+      if (before !== 1) entity.velocity.scaleInPlace(1 / before);
+      if (entity.parts.step(lived)) {
         this.events.emit('shieldChanged', {
           entityId: entity.id,
           isUp: true,
           position: entity.position.clone(),
         });
       }
-      entity.step(this, dt);
+      entity.step(this, lived);
+      if (pace !== 1) entity.velocity.scaleInPlace(pace);
+      if (pace !== before) this.paces.set(entity.id, pace);
       this.portals.carry(this, entity);
     }
     for (const hazard of this.hazards) hazard.step(this, dt);
@@ -486,6 +515,7 @@ export class World {
     this.entities.splice(0, this.entities.length, ...alive);
     for (const { id } of dead) {
       this.byId.delete(id);
+      this.paces.delete(id);
       this.events.emit('entityRemoved', { entityId: id });
     }
   }

@@ -2,22 +2,28 @@ import type { Scene } from '@babylonjs/core/scene';
 
 import { AudioEngine } from '@/audio/AudioEngine';
 import { MENU_THEME, Music } from '@/audio/Music';
+import { createSector, isEndless } from '@/chapters/endless/sector';
 import { CHAPTERS, findMission, settle } from '@/campaign/campaign';
 import type { MissionOutcome } from '@/campaign/campaign';
+import { isEndlessOpen, settleEndless } from '@/campaign/endless';
 import { createSave, exportSave, importSave, loadSave, storeSave } from '@/campaign/save';
 import type { SaveData } from '@/campaign/save';
 import { buyItem, equipItem } from '@/campaign/shop';
 import { SHIP_PARTS } from '@/contracts/parts';
 import type { PartState, ShipPartId } from '@/contracts/parts';
 import { InputController } from '@/core/InputController';
-import type { Mission, MissionDef } from '@/gameplay/Mission';
+import { EndlessRun } from '@/gameplay/endless/EndlessRun';
+import type { Mission, MissionChoice, MissionDef } from '@/gameplay/Mission';
 import { AMMO_IDS, buyUpgrade, HULLS, PRIMARY_IDS, SECONDARY_IDS } from '@/gameplay/progression';
 import type { Hangar } from '@/gameplay/progression';
 import { upgradeCap } from '@/campaign/campaign';
 import type { Page, PageContext } from '@/scenes/Page';
 import {
+  BoonScreen,
   BriefingScreen,
   CreditsScreen,
+  EndlessOverScreen,
+  EndlessScreen,
   GameOverScreen,
   LoadingScreen,
   PauseScreen,
@@ -35,6 +41,8 @@ import type { DefeatCause, GameSettings, Screen, ShopTarget } from '@/ui';
 import { FrameGovernor } from './FrameGovernor';
 import {
   briefingView,
+  endlessOverView,
+  endlessView,
   missionView,
   nextMission,
   STAR_GOALS,
@@ -60,6 +68,8 @@ export class GameApp implements Page {
   private mission: MissionScene | null = null;
   private workshop: WorkshopScreen | null = null;
   private isLoading = false;
+  /** The run through the endless mode that is under way. */
+  private run: EndlessRun | null = null;
   private readonly cleanup = new AbortController();
 
   private constructor(
@@ -114,8 +124,10 @@ export class GameApp implements Page {
     loading.dispose();
     const app = new GameApp(context, hangarScene);
     await hangarScene.show(app.save.hangar);
-    const direct = findMission(context.options.get('mission') ?? '');
+    const wanted = context.options.get('mission') ?? '';
+    const direct = findMission(wanted);
     if (direct) await app.launch(direct);
+    else if (isEndless(wanted)) await app.startRun(context.options.get('seed') ?? undefined);
     else app.showTitle();
     return app;
   }
@@ -130,9 +142,14 @@ export class GameApp implements Page {
   }
 
   update(frameSeconds: number): void {
-    if (this.mission) {
-      this.mission.update(frameSeconds);
+    const { mission } = this;
+    if (mission) {
+      mission.update(frameSeconds);
       if (!this.isLoading) this.governor.update(frameSeconds);
+      const { choice } = mission.mission;
+      // The mission may have ended in this very frame. And the autoplay bot answers for itself.
+      const isAsking = choice !== null && this.mission === mission && !mission.pilot;
+      if (isAsking && !mission.isPaused) this.showChoice(mission, choice);
       return;
     }
     this.hangarScene.frame(this.workshop ? this.workshop.shipArea.getBoundingClientRect() : null);
@@ -171,7 +188,12 @@ export class GameApp implements Page {
             hasPlayed && next
               ? { systemId: systemId(next.chapter), chapter: next.chapter, missionId: next.id }
               : null,
-          isEndlessOpen: false,
+          hasCampaign: hasPlayed,
+          isEndlessOpen: isEndlessOpen(this.save),
+          endlessBest:
+            this.save.endless.runs > 0
+              ? { score: this.save.endless.bestScore, waves: this.save.endless.bestWave }
+              : null,
           version: VERSION,
         },
         {
@@ -186,7 +208,11 @@ export class GameApp implements Page {
           onStarMap: () => {
             this.showStarMap();
           },
-          onEndless: () => undefined,
+          onEndless: () => {
+            this.showEndless(() => {
+              this.showTitle();
+            });
+          },
           onSettings: () => {
             this.showSettings(() => {
               this.showTitle();
@@ -216,9 +242,32 @@ export class GameApp implements Page {
             this.showStarMap(chapter);
           });
         },
+        onEndless: () => {
+          this.showEndless(() => {
+            this.showStarMap(chapter);
+          });
+        },
         onBack: () => {
           this.showTitle();
         },
+      }),
+    );
+  }
+
+  private showEndless(back: () => void, run = new EndlessRun(newSeed())): void {
+    this.open(
+      new EndlessScreen(endlessView(this.save, run.plan.chapter), {
+        onLaunch: () => {
+          this.input.capture();
+          void this.startRun(run.seed);
+        },
+        onWorkshop: () => {
+          // Back to the same run: the first jump was announced already.
+          this.showWorkshop(() => {
+            this.showEndless(back, run);
+          });
+        },
+        onBack: back,
       }),
     );
   }
@@ -335,7 +384,8 @@ export class GameApp implements Page {
         },
       });
       mission.onEnded = (ended) => {
-        this.finish(def, mission, ended);
+        if (this.run && isEndless(def.id)) this.finishSector(this.run, mission, ended);
+        else this.finish(def, mission, ended);
       };
       this.mission = mission;
       this.open(null);
@@ -343,6 +393,65 @@ export class GameApp implements Page {
       this.isLoading = false;
     }
     if (!this.input.isCaptured && !this.context.options.has('mission')) this.pause();
+  }
+
+  private async startRun(seed = newSeed()): Promise<void> {
+    this.run = new EndlessRun(seed);
+    await this.launch(createSector(this.run));
+  }
+
+  /** Five waves are over: on to the next system, or the run has come to its end. */
+  private finishSector(run: EndlessRun, scene: MissionScene, mission: Mission): void {
+    if (mission.status === 'won') void this.launch(createSector(run));
+    else this.endRun(run, scene, mission);
+  }
+
+  private endRun(run: EndlessRun, scene: MissionScene, { def, player, world }: Mission): void {
+    const outcome = settleEndless(this.save, run, { scrap: player.scrap, seconds: world.time });
+    this.store();
+    this.run = null;
+    if (scene === this.mission) this.leaveMission();
+    this.open(
+      new EndlessOverScreen(endlessOverView(run, outcome, def.chapter), {
+        onAgain: () => {
+          this.input.capture();
+          void this.startRun();
+        },
+        onWorkshop: () => {
+          this.showWorkshop(() => {
+            this.showStarMap();
+          });
+        },
+        onStarMap: () => {
+          this.showStarMap();
+        },
+      }),
+    );
+  }
+
+  /** The game stands still until the pilot has taken one of the things on offer. */
+  private showChoice(scene: MissionScene, choice: MissionChoice): void {
+    scene.isPaused = true;
+    this.input.release();
+    const wave = String(this.run?.wave ?? 0);
+    this.open(
+      new BoonScreen(
+        {
+          place: { vi: `Đã qua đợt ${wave}`, en: `Wave ${wave} beaten` },
+          title: choice.title,
+          options: choice.options,
+        },
+        {
+          onChoose: (id) => {
+            this.audio?.play('uiConfirm');
+            this.input.capture();
+            scene.mission.choose(id);
+            this.open(null);
+            scene.isPaused = false;
+          },
+        },
+      ),
+    );
   }
 
   private pause(): void {
@@ -360,7 +469,7 @@ export class GameApp implements Page {
     this.open(
       new PauseScreen(
         {
-          missionId: def.id,
+          missionId: isEndless(def.id) ? 'endless' : def.id,
           objective: mission.objective?.title ?? def.goal,
           detail: mission.objective?.detail ?? null,
           parts: partStates(mission),
@@ -373,7 +482,8 @@ export class GameApp implements Page {
           },
           onRestart: () => {
             this.input.capture();
-            void this.launch(def);
+            if (isEndless(def.id)) void this.startRun();
+            else void this.launch(def);
           },
           onSettings: () => {
             this.showSettings(() => {
@@ -381,6 +491,11 @@ export class GameApp implements Page {
             });
           },
           onLeave: () => {
+            // Whoever leaves a run keeps its score.
+            if (this.run && isEndless(def.id)) {
+              this.endRun(this.run, scene, mission);
+              return;
+            }
             this.leaveMission();
             this.showStarMap(def.chapter);
           },
@@ -399,6 +514,7 @@ export class GameApp implements Page {
 
   private finish(def: MissionDef, scene: MissionScene, mission: Mission): void {
     const isWon = mission.status === 'won';
+    const wasEndlessOpen = isEndlessOpen(this.save);
     const outcome = settle(this.save, mission);
     this.store();
     const parts = partStates(mission);
@@ -406,7 +522,8 @@ export class GameApp implements Page {
     const seconds = mission.world.time;
     const reason = mission.lossReason;
     this.leaveMission();
-    if (isWon) this.showResult(def, mission, stats, seconds, outcome);
+    const opensEndless = !wasEndlessOpen && isEndlessOpen(this.save);
+    if (isWon) this.showResult(def, mission, stats, seconds, outcome, opensEndless);
     else {
       const isShipLost = !mission.player.isAlive;
       const cause: DefeatCause = isShipLost
@@ -456,6 +573,7 @@ export class GameApp implements Page {
     stats: MissionScene['stats'],
     seconds: number,
     outcome: MissionOutcome,
+    opensEndless: boolean,
   ): void {
     const [chapter = 1, number = 1] = def.id.split('-').map(Number);
     const next = CHAPTERS[chapter]?.[number] ?? CHAPTERS[chapter + 1]?.[0] ?? null;
@@ -476,7 +594,10 @@ export class GameApp implements Page {
           isEarned: earned[i] ?? false,
         })),
         reward: { scrap: outcome.scrap + outcome.reward, cores: outcome.cores },
-        unlocks: outcome.unlocked.map((id) => ({ kind: unlockKind(id), id })),
+        unlocks: [
+          ...outcome.unlocked.map((id) => ({ kind: unlockKind(id), id })),
+          ...(opensEndless ? [{ kind: 'mode', id: 'endless' } as const] : []),
+        ],
         hasNext: next !== null,
       },
       {
@@ -529,6 +650,11 @@ export class GameApp implements Page {
   private store(): void {
     storeSave(this.save);
   }
+}
+
+/** A new seed for every run. Only the choice of the seed is up to chance, not the run. */
+function newSeed(): string {
+  return Math.floor(Math.random() * 36 ** 6).toString(36);
 }
 
 function partStates(mission: Mission): Record<ShipPartId, PartState> {

@@ -2,6 +2,7 @@ import './styles/base.css';
 import './styles/hud.css';
 import './styles/menu.css';
 import './styles/screens.css';
+import './styles/endless.css';
 
 export { portraitUrl, preloadPictures } from './art';
 export { ShipHologram } from './hologram/ShipHologram';
@@ -10,8 +11,10 @@ export type { HologramRect } from './hud/Hud';
 export { getLanguage, LANGUAGES, localize, onLanguageChange, setLanguage, t, tId } from './i18n';
 export type { Language, LocalText, TextGroup, TextKey } from './i18n';
 export { Screen } from './Screen';
+export { BoonScreen } from './screens/BoonScreen';
 export { BriefingScreen } from './screens/BriefingScreen';
 export { CreditsScreen } from './screens/CreditsScreen';
+export { EndlessOverScreen, EndlessScreen } from './screens/EndlessScreen';
 export { GameOverScreen } from './screens/GameOverScreen';
 export { LoadingScreen } from './screens/LoadingScreen';
 export { PauseScreen } from './screens/PauseScreen';

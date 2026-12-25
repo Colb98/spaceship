@@ -227,6 +227,13 @@ export const vi = {
   'status.towing': 'Đang kéo hàng: không tăng tốc',
   'status.cold': 'Tàu đang nguội',
   'status.hot': 'Leech ngửi thấy hơi nóng',
+  'status.slingshot': 'Đang lấy đà',
+  'status.slowTime': 'Thời gian quanh bạn chậm lại',
+  'status.crushed': 'Trong lõi giếng',
+  'status.stream': 'Giữa dòng vật chất',
+  'status.lee': 'Trong chỗ khuất',
+  'status.hooking': 'Đang móc dây kéo',
+  'status.inTow': 'Đang kéo tàu',
 
   'prompt.dock': 'Cập trạm',
   'prompt.undock': 'Rời trạm',
@@ -404,6 +411,26 @@ export const vi = {
   'systemUnlock.nullCrown': 'Chế độ vô tận, chơi lại nâng cao',
 
   // Mission types
+  'mode.endless': 'Chế độ vô tận',
+  'endless.record': 'Kỷ lục: {score} điểm, đợt {wave}',
+  'endless.firstJump': 'Điểm nhảy đầu tiên: {name}',
+  'endless.story':
+    'Bầy đàn của mụ vẫn lang thang khắp mười hệ sao, chẳng còn ai ra lệnh. Tôi giữ một danh sách. Tôi trả theo đầu con. Danh sách đó không có trang cuối.',
+  'endless.ruleWaves':
+    'Hết đợt này tới đợt khác, đợt sau khó hơn. Cứ năm đợt lại có một trùm cũ với trò mới.',
+  'endless.ruleBreaks':
+    'Giữa các đợt: sửa tàu, tiếp nhiên liệu và chọn một trong ba món quà cho cả lượt.',
+  'endless.ruleStreak': 'Mỗi đợt không hỏng bộ phận nào sẽ tăng hệ số điểm.',
+  'endless.best': 'Lượt tốt nhất',
+  'endless.last': 'Lượt gần nhất',
+  'endless.score': 'Điểm',
+  'endless.points': 'điểm',
+  'endless.waves': 'Số đợt đã qua',
+  'endless.over': 'Trụ được {n} đợt',
+  'endless.boons': 'Quà của lượt này',
+  'endless.again': 'Bay lượt nữa',
+  'endless.boonHint': 'Có tác dụng tới hết lượt bay',
+
   'missionType.patrol': 'Tuần tra',
   'missionType.chase': 'Truy đuổi',
   'missionType.defend': 'Phòng thủ',
@@ -472,4 +499,5 @@ export const vi = {
   'mission.10-3': 'Cứu hạm đội đồng minh',
   'mission.10-4': 'Phá ba neo trọng lực',
   'mission.10-5': 'Eclipse',
+  'mission.endless': 'Chế độ vô tận',
 } as const satisfies Record<string, string>;

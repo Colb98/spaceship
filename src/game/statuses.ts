@@ -1,7 +1,10 @@
 import type { HudStatus } from '@/contracts/hud';
+import { AdriftShip } from '@/gameplay/AdriftShip';
 import { BlackBox } from '@/gameplay/BlackBox';
+import { AccretionStream } from '@/gameplay/hazards/AccretionStream';
 import { GunFrost } from '@/gameplay/hazards/ColdBreath';
 import { FireWave } from '@/gameplay/hazards/FireWave';
+import { GravityField } from '@/gameplay/hazards/GravityField';
 import { LivingBody } from '@/gameplay/hazards/LivingBody';
 import { PulsarBeam } from '@/gameplay/hazards/PulsarBeam';
 import { SolarStorm } from '@/gameplay/hazards/SolarStorm';
@@ -63,10 +66,34 @@ export function statusesOf(world: World): HudStatus[] {
       if (!hazard.isPlayerInside || Math.abs(wind) < BREEZE) continue;
       const level = clamp(Math.abs(wind) / GALE, 0, 1);
       statuses.push({ id: wind > 0 ? 'breathOut' : 'breathIn', tone: 'info', level });
+    } else if (hazard instanceof GravityField) {
+      if (hazard.isCrushed) statuses.push({ id: 'crushed', tone: 'alert', level: null });
+      if (hazard.sling > 0.12) {
+        statuses.push({ id: 'slingshot', tone: 'good', level: hazard.sling });
+      }
+      if (hazard.slowness > 0.25) {
+        statuses.push({ id: 'slowTime', tone: 'info', level: hazard.slowness });
+      }
+    } else if (hazard instanceof AccretionStream) {
+      if (hazard.isInLee) statuses.push({ id: 'lee', tone: 'good', level: null });
+      else if (hazard.exposure > 0.15) {
+        statuses.push({ id: 'stream', tone: 'alert', level: hazard.exposure });
+      }
     }
   }
   if (world.entities.some((entity) => entity instanceof BlackBox && entity.isTowedBy(player))) {
     statuses.push({ id: 'towing', tone: 'info', level: null });
+  }
+  const load = world.entities.find(
+    (entity) => entity instanceof AdriftShip && entity.hook > 0 && entity.state !== 'safe',
+  );
+  if (load instanceof AdriftShip) {
+    const isFast = load.state === 'towed';
+    statuses.push(
+      isFast
+        ? { id: 'inTow', tone: 'info', level: null }
+        : { id: 'hooking', tone: 'good', level: load.hook },
+    );
   }
   if (visibility) {
     if (visibility.isConcealed) statuses.push({ id: 'hidden', tone: 'good', level: null });

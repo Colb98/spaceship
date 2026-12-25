@@ -88,6 +88,24 @@ export interface MissionMarker {
 
 export type MissionStatus = 'running' | 'won' | 'lost';
 
+/** One of the things a pilot may take, but only one. */
+export interface MissionOption {
+  id: string;
+  name: Text;
+  effect: Text;
+  /** Icon of the interface. */
+  glyph: string;
+  /** Times it was taken already, and how often it can be taken at all. */
+  taken: number;
+  most: number;
+}
+
+/** A question to the pilot. The game stops until it is answered. */
+export interface MissionChoice {
+  title: Text;
+  options: readonly MissionOption[];
+}
+
 /** One attempt at a mission: runs its script and keeps track of goals and messages. */
 export class Mission {
   status: MissionStatus = 'running';
@@ -105,6 +123,11 @@ export class Mission {
   kills = 0;
   /** The radio asked not to shoot yet: an ambush. Only a request, the guns still work. */
   holdsFire = false;
+  /** A break between two fights: time to dock, for nothing is coming. */
+  isResting = false;
+  /** Waits for an answer of the pilot. */
+  choice: MissionChoice | null = null;
+  private onChosen: ((id: string) => void) | null = null;
 
   private readonly runner = new ScriptRunner();
   private readonly guards: { isLost: () => boolean; reason: Text }[] = [];
@@ -184,6 +207,19 @@ export class Mission {
 
   goal(title: Text, detail: Text, progress: (() => number) | null = null): void {
     this.objective = { title, detail, progress };
+  }
+
+  /** Asks the pilot to take one of several things. Scripts wait until `choice` is null again. */
+  offer(choice: MissionChoice, onChosen: (id: string) => void): void {
+    this.choice = choice;
+    this.onChosen = onChosen;
+  }
+
+  /** The answer to `choice`. Ignores what was not on offer. */
+  choose(id: string): void {
+    if (!this.choice?.options.some((option) => option.id === id)) return;
+    this.choice = null;
+    this.onChosen?.(id);
   }
 
   /** The task is done: only the last words remain, without goals and markers. */

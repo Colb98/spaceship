@@ -1,7 +1,7 @@
 import { PICTURES } from '../art';
 import { button, confirmation } from '../controls';
 import { el } from '../dom';
-import { t, tId } from '../i18n';
+import { formatNumber, t, tId } from '../i18n';
 import { Screen } from '../Screen';
 import type { TitleActions, TitleView } from '../viewModels';
 
@@ -63,22 +63,32 @@ export class TitleScreen extends Screen {
           detail: place,
           isFirst: true,
         }),
-        menuItem('starMap', t('title.starMap'), actions.onStarMap),
       );
+    }
+    const hasCampaign = next !== null || view.hasCampaign === true;
+    if (hasCampaign) {
+      menu.append(menuItem('starMap', t('title.starMap'), actions.onStarMap, { isFirst: !next }));
     }
     menu.append(
       menuItem(
         'newGame',
         t('title.newGame'),
         () => {
-          if (next) this.ask();
+          if (hasCampaign) this.ask();
           else actions.onNewGame();
         },
-        { isFirst: !next },
+        { isFirst: !hasCampaign },
       ),
       menuItem('endless', t('title.endless'), actions.onEndless, {
         isDisabled: !view.isEndlessOpen,
-        ...(view.isEndlessOpen ? {} : { detail: t('title.endlessLocked') }),
+        ...(view.isEndlessOpen
+          ? view.endlessBest && {
+              detail: t('endless.record', {
+                score: formatNumber(view.endlessBest.score),
+                wave: view.endlessBest.waves,
+              }),
+            }
+          : { detail: t('title.endlessLocked') }),
       }),
       menuItem('settings', t('title.settings'), actions.onSettings),
       menuItem('credits', t('title.credits'), actions.onCredits),

@@ -3,7 +3,8 @@ import { createHangar } from '@/gameplay/progression';
 import type { Hangar } from '@/gameplay/progression';
 
 const STORAGE_KEY = 'spaceship.save';
-const VERSION = 1;
+/** 2: the endless mode keeps score and wave; before there was only the highest wave. */
+const VERSION = 2;
 
 /** Everything that survives closing the game, except the settings of this computer. */
 export interface SaveData {
@@ -12,12 +13,35 @@ export interface SaveData {
   hangar: Hangar;
   /** Best result by mission id. A mission is finished when it has at least one star. */
   stars: Record<string, number>;
-  /** Highest wave reached in the endless mode. */
-  endlessBest: number;
+  endless: EndlessRecord;
 }
 
+/** What the endless mode remembers. */
+export interface EndlessRecord {
+  bestScore: number;
+  /** Most waves beaten in one run. */
+  bestWave: number;
+  runs: number;
+  lastScore: number;
+  lastWave: number;
+}
+
+const NO_RECORD: Readonly<EndlessRecord> = {
+  bestScore: 0,
+  bestWave: 0,
+  runs: 0,
+  lastScore: 0,
+  lastWave: 0,
+};
+
 export function createSave(difficulty: Difficulty = 'normal'): SaveData {
-  return { version: VERSION, difficulty, hangar: createHangar(), stars: {}, endlessBest: 0 };
+  return {
+    version: VERSION,
+    difficulty,
+    hangar: createHangar(),
+    stars: {},
+    endless: { ...NO_RECORD },
+  };
 }
 
 export function loadSave(): SaveData | null {
@@ -56,9 +80,10 @@ export function importSave(code: string): SaveData | null {
 export function parseSave(text: string): SaveData | null {
   const data: unknown = JSON.parse(text);
   if (typeof data !== 'object' || data === null || !('hangar' in data)) return null;
-  const saved = data as Partial<SaveData>;
+  const { endlessBest = 0, ...saved } = data as Partial<SaveData> & { endlessBest?: number };
   const fresh = createSave();
   const hangar = { ...fresh.hangar, ...saved.hangar };
   hangar.upgrades = { ...fresh.hangar.upgrades, ...saved.hangar?.upgrades };
-  return { ...fresh, ...saved, version: VERSION, hangar };
+  const endless = { ...NO_RECORD, bestWave: endlessBest, ...saved.endless };
+  return { ...fresh, ...saved, version: VERSION, hangar, endless };
 }

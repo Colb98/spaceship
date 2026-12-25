@@ -7,6 +7,7 @@ import { CHAPTER_6 } from '@/chapters/06/missions';
 import { CHAPTER_7 } from '@/chapters/07/missions';
 import { CHAPTER_8 } from '@/chapters/08/missions';
 import { CHAPTER_9 } from '@/chapters/09/missions';
+import { CHAPTER_10 } from '@/chapters/10/missions';
 import type { Mission, MissionDef } from '@/gameplay/Mission';
 import { CHAPTER_UNLOCKS, levelCap } from '@/gameplay/progression';
 
@@ -23,6 +24,7 @@ export const CHAPTERS: Readonly<Record<number, readonly MissionDef[]>> = {
   7: CHAPTER_7,
   8: CHAPTER_8,
   9: CHAPTER_9,
+  10: CHAPTER_10,
 };
 
 export const CHAPTER_COUNT = 10;

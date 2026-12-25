@@ -176,11 +176,22 @@ export class StarMapScreen extends Screen {
             'mission-list',
             ...system.missions.map((mission) => this.buildMission(mission, mission === firstOpen)),
           ),
-      button([glyph('engine'), el('span', 'button-text', t('map.workshop'))], {
-        key: 'workshop',
-        className: 'button map-workshop',
-        onClick: this.actions.onWorkshop,
-      }),
+      el(
+        'div',
+        'map-workshop button-row',
+        button([glyph('engine'), el('span', 'button-text', t('map.workshop'))], {
+          key: 'workshop',
+          onClick: this.actions.onWorkshop,
+        }),
+        this.view.endless
+          ? button([glyph('gate'), el('span', 'button-text', t('title.endless'))], {
+              key: 'endless',
+              onClick: () => {
+                this.actions.onEndless?.();
+              },
+            })
+          : null,
+      ),
     );
   }
 

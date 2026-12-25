@@ -1,0 +1,199 @@
+/* Endless mode: gifts between the waves, records, the end of a run -------------------- */
+
+.screen-boons {
+  background: radial-gradient(rgb(4 9 14 / 62%), rgb(4 9 14 / 90%));
+}
+
+.boons-main {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+}
+
+.boons-place {
+  font-size: 1.1rem;
+  color: var(--amber);
+}
+
+.boons-title {
+  margin-bottom: 2.2rem;
+  font-size: 2.9rem;
+  font-weight: 600;
+  font-stretch: 116%;
+  line-height: 1.25;
+}
+
+.boons-row {
+  display: flex;
+  gap: 1.4rem;
+}
+
+.boon {
+  --cut: 1.3rem;
+
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto 1fr auto auto;
+  justify-items: center;
+  width: 17.5rem;
+  min-height: 21rem;
+  padding: 2rem 1.5rem 1.4rem;
+  background: rgb(12 25 36 / 92%);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%
+  );
+  text-align: center;
+  transition:
+    background 0.12s,
+    transform 0.2s var(--ease);
+}
+
+.is-entering .boon {
+  animation: boon-in 0.5s var(--ease) both;
+  animation-delay: calc(var(--order) * 0.08s);
+}
+
+@keyframes boon-in {
+  from {
+    opacity: 0;
+    transform: translateY(1.6rem);
+  }
+}
+
+.boon:focus {
+  background: rgb(26 60 78 / 96%);
+  transform: translateY(-0.4rem);
+}
+
+.boon-glyph {
+  width: 4.4rem;
+  height: 4.4rem;
+  margin-bottom: 1.1rem;
+  color: var(--cyan);
+}
+
+.boon-name {
+  font-size: 1.35rem;
+  font-weight: 620;
+  line-height: 1.3;
+}
+
+.boon-effect {
+  margin-top: 0.5rem;
+  color: #d3e4eb;
+  line-height: 1.45;
+}
+
+.boon-steps {
+  display: flex;
+  gap: 0.3rem;
+  margin: 1.2rem 0 1rem;
+}
+
+.boon-steps i {
+  width: 1.3rem;
+  height: 0.35rem;
+  background: rgb(168 220 236 / 20%);
+  transform: skewX(-24deg);
+}
+
+.boon-steps .is-taken {
+  background: var(--cyan);
+}
+
+.boon-steps .is-next {
+  background: var(--amber);
+}
+
+.boons-hint {
+  margin-top: 1.8rem;
+  color: var(--text-soft);
+}
+
+.endless-rules {
+  display: grid;
+  gap: 0.8rem;
+  font-size: 1.12rem;
+}
+
+.endless-rules li {
+  display: grid;
+  grid-template-columns: 1.7rem 1fr;
+  align-items: center;
+  gap: 1rem;
+}
+
+.endless-rules .glyph {
+  width: 1.7rem;
+  height: 1.7rem;
+  color: var(--amber);
+}
+
+.endless-record {
+  display: flex;
+  justify-content: space-between;
+  font-size: 1.12rem;
+}
+
+.endless-record b {
+  font-weight: 640;
+  font-variant-numeric: tabular-nums;
+}
+
+.endless-score {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  margin: 1.4rem 0 1.8rem;
+}
+
+.endless-score-value {
+  font-size: 4.6rem;
+  font-weight: 640;
+  font-stretch: 112%;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.endless-score-name {
+  font-size: 1.3rem;
+  color: var(--text-soft);
+}
+
+.endless-score-best {
+  font-size: 1.3rem;
+  font-weight: 600;
+  color: var(--amber);
+}
+
+.endless-scrap {
+  width: 3.4rem;
+  height: 3.4rem;
+  margin: 0.6rem 0;
+  color: var(--amber);
+}
+
+.endless-boons {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.endless-boons li {
+  display: grid;
+  grid-template-columns: 1.4rem 1fr auto;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.endless-boons .glyph {
+  width: 1.4rem;
+  height: 1.4rem;
+  color: var(--cyan);
+}

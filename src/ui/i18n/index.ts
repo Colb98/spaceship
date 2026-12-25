@@ -15,6 +15,7 @@ export type TextGroup =
   | 'hullInfo'
   | 'mission'
   | 'missionType'
+  | 'mode'
   | 'neon'
   | 'paint'
   | 'part'

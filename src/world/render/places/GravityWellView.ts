@@ -37,7 +37,8 @@ void main() {
   // Nearer than the sphere itself, or its front half would be cut off.
   float lead = min(size * 0.5, far * 0.5);
   vec3 middle = well.xyz - look * lead;
-  float grow = (far - lead) / far * 1.1;
+  // Up to the lines of sight that just touch the lens; from inside of it, all around.
+  float grow = (far - lead) / sqrt(max(far * far - size * size, size * size * 0.002)) * 1.1;
   vWorld = middle + (right * position.x + up * position.y) * size * grow;
   gl_Position = viewProjection * vec4(vWorld, 1.0);
 }`;
@@ -60,7 +61,8 @@ void main() {
   float b = length(near) / well.w;
   if (along < 0.0 || b > ${LENS.toFixed(1)}) discard;
   vec3 out_ = near / max(length(near), 1e-4);
-  float edge = smoothstep(${LENS.toFixed(1)}, ${(LENS * 0.62).toFixed(1)}, b);
+  // Next to the well nothing is bent any more, or a ship passing by would see a seam in the sky.
+  float edge = smoothstep(${LENS.toFixed(1)}, ${(LENS * 0.62).toFixed(1)}, b) * smoothstep(0.0, 0.55, along / length(to));
   // Light bends towards the core, so the sky behind it folds over into a ring.
   float bend = 1.35 / max(b - 0.55, 0.12) * edge;
   vec3 bent = normalize(d * cos(bend) - out_ * sin(bend));
