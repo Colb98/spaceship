@@ -67,6 +67,8 @@ export interface MissionDef {
   clearings: readonly { position: Vector3; radius: number }[];
   /** Added to what generation places. Keep a clearing around them. */
   landmarks?: readonly Landmark[];
+  /** Adds what the place needs beyond generation. Runs before anything is drawn. */
+  terrain?: (world: World) => void;
   script: (mission: Mission) => Script;
 }
 
@@ -96,6 +98,8 @@ export class Mission {
   /** A part of the ship broke at some point. */
   wasPartBroken = false;
   kills = 0;
+  /** The radio asked not to shoot yet: an ambush. Only a request, the guns still work. */
+  holdsFire = false;
 
   private readonly runner = new ScriptRunner();
   private readonly guards: { isLost: () => boolean; reason: Text }[] = [];
@@ -114,6 +118,7 @@ export class Mission {
       const station = world.spawn(new Station(plan.service, plan.position, rotation));
       this.stations.set(plan.id, station);
     }
+    def.terrain?.(world);
     player.place(def.start.position, Quaternion.RotationAxis(Vector3.UpReadOnly, def.start.yaw));
     world.events.on('explosion', ({ entityId }) => {
       if (world.entity(entityId)?.faction === 'alien') this.kills++;

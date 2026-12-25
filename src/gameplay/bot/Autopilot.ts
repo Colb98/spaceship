@@ -9,9 +9,11 @@ import { STEP_SECONDS } from '@/core/FixedLoop';
 import { leadPointToRef } from '../ballistics';
 import { closestOnSegmentToRef, Contact, sweepShapes } from '../collision';
 import { Boss } from '../enemies/Boss';
+import { EnemyShip } from '../enemies/EnemyShip';
 import { Leech } from '../enemies/Leech';
 import { CRASH_RADIUS, Leviathan } from '../enemies/Leviathan';
 import { LeviathanSegment } from '../enemies/LeviathanSegment';
+import { Mirage } from '../enemies/PrismWarden';
 import type { Entity } from '../Entity';
 import { FireWave } from '../hazards/FireWave';
 import { SolarStorm } from '../hazards/SolarStorm';
@@ -29,9 +31,12 @@ import type { Mission } from '../Mission';
 import type { PlayerShip } from '../PlayerShip';
 import { nearestShelter } from '../shade';
 import type { Shelter } from '../shade';
+import { isInTheClear } from '../reflection';
 import { Station } from '../Station';
 import { isHidden } from '../Visibility';
 import type { World } from '../World';
+import { findErrand } from './errands';
+import type { Errand } from './errands';
 
 /** Fastest hand movement of the bot, radians of aim per second. */
 const HAND_SPEED = 3.2;
@@ -43,6 +48,14 @@ const WALL_RADIUS = 120;
 const HAND_LAG = 0.08;
 /** Enemies closer than this come before what the mission wants shot. */
 const TASK_FIRST_RANGE = 700;
+/** Seconds between two looks at whether an enemy is hidden behind a crystal. */
+const SIGHT_SECONDS = 0.4;
+/** Enemies further away than this do not keep the bot from its errands. */
+const PRESSING_RANGE = 1300;
+/** Seconds it takes to tell the Prism Warden from its images. */
+const INSPECTION_SECONDS = 4.5;
+/** Enemies that far from the marked place are left alone. */
+const LEASH = 2600;
 
 /**
  * Plays missions through the same commands as a person, so tests can tell whether every
@@ -59,6 +72,10 @@ export class Autopilot {
   private coilTime = 0;
   private shelter: Shelter | null = null;
   private lookForShelterAt = 0;
+  /** Seconds spent waiting at one errand, and whether that was enough of it for now. */
+  private waited = 0;
+  private isBored = false;
+  private readonly sight = new Map<number, { at: number; isHidden: boolean }>();
   /** Unsteady hand: the aim wanders around the target like that of a person. */
   private readonly tremor = new Vector3();
 
@@ -78,9 +95,11 @@ export class Autopilot {
     // With a wall of fire behind it nobody stops to fight or to refuel.
     const fire = world.hazards.find((hazard) => hazard instanceof FireWave);
     const service = fire ? null : this.neededService(world, player);
-    const target = service || fire ? null : this.chooseTarget(world, player);
+    const target = service || fire || mission.holdsFire ? null : this.chooseTarget(world, player);
+    const errand = service || fire ? null : this.chooseErrand(player, target, dt);
 
     if (service) this.dockAt(player, service);
+    else if (errand) this.runErrand(player, errand);
     else if (target instanceof Boss && target.lane) this.enterLane(player, target, target.lane);
     else if (target) this.fight(world, player, target, dt);
     else this.travel(player, dt, fire);
@@ -145,10 +164,23 @@ export class Autopilot {
   private chooseTarget(world: World, player: PlayerShip): Entity | null {
     let best: Entity | null = null;
     let bestScore = Infinity;
+    // With a way to go, nobody runs after enemies behind a wall of crystal.
+    const hasWay = this.mission.markers.some(({ target }) => target instanceof Vector3);
+    const isHurried = hasWay && this.mission.deadline !== null;
+    const task = this.mission.markers.find(({ kind }) => kind === 'objective')?.target;
+    const post = task instanceof Vector3 ? task : task?.position;
     for (const entity of world.entities) {
       if (entity.faction !== 'alien' || !entity.isAlive || entity.isUntouchable) continue;
       if (isHidden(world, entity) || !hasSoftSpot(entity)) continue;
+      const priority = entity instanceof EnemyShip ? entity.priority : 0;
+      if (priority === -Infinity || this.seesThrough(world, entity)) continue;
+      const isBehindCover = this.isHidden(world, player, entity);
+      if (isBehindCover && hasWay) continue;
       const gap = Vector3.Distance(entity.position, player.position) - entity.boundingRadius;
+      // Nor does anybody follow a stray drone for miles while there is something to do.
+      if (post && Vector3.Distance(entity.position, post) > LEASH && gap > 700) continue;
+      // With the clock running, only what is right in front is worth a shot.
+      if (isHurried && gap > 220) continue;
       const distance = entity.boundingRadius > 40 ? Math.max(0, gap - 500) : gap;
       // Clear the small ships that press hard, but keep working on the big one.
       const isBusyWithEscort = Math.sin(world.time * 0.45) > 0.6;
@@ -156,7 +188,9 @@ export class Autopilot {
       const score =
         distance +
         (entity.boundingRadius > 40 && isBusyWithEscort ? 1500 : 0) -
-        (isSameLink ? 160 : 0);
+        (isSameLink ? 160 : 0) +
+        (isBehindCover ? 900 : 0) -
+        priority;
       if (score >= bestScore) continue;
       bestScore = score;
       best = entity;
@@ -180,6 +214,58 @@ export class Autopilot {
       }
     }
     return nearest;
+  }
+
+  /** After a good look at it: an image that turns the wrong way round. */
+  private seesThrough(world: World, entity: Entity): boolean {
+    return entity instanceof Mirage && world.time - entity.bornAt > INSPECTION_SECONDS;
+  }
+
+  /** Behind a large crystal. Looked up now and then, as a person would. */
+  private isHidden(world: World, player: PlayerShip, entity: Entity): boolean {
+    const known = this.sight.get(entity.id);
+    if (known && world.time - known.at < SIGHT_SECONDS) return known.isHidden;
+    const isHidden = !isInTheClear(world, player.position, entity.position);
+    this.sight.set(entity.id, { at: world.time, isHidden });
+    return isHidden;
+  }
+
+  private chooseErrand(player: PlayerShip, target: Entity | null, dt: number): Errand | null {
+    const errand = findErrand(this.mission);
+    const { patience } = errand ?? {};
+    if (patience === undefined || this.isBored) this.waited = Math.max(0, this.waited - dt);
+    else this.waited += dt;
+    if (this.waited === 0) this.isBored = false;
+    if (patience !== undefined) {
+      this.isBored ||= this.waited > patience;
+      if (this.isBored) return null;
+    }
+    if (!errand || errand.isUrgent || !target) return errand;
+    const gap = Vector3.Distance(target.position, player.position);
+    return gap < PRESSING_RANGE ? null : errand;
+  }
+
+  /** Shoots at a thing from a distance, or flies to a place. */
+  private runErrand(player: PlayerShip, { place, range, isPassing }: Errand): void {
+    const { command } = this;
+    place.subtractToRef(player.position, wanted);
+    const distance = Math.max(wanted.length(), 1);
+    forwardToRef(player.flight.aim, forward);
+    if (range === null) {
+      command.throttle = distance > 220 || isPassing ? 1 : player.flight.throttle > 0.4 ? -1 : 0;
+      const isLinedUp = Vector3.Dot(forward, wanted) > distance * 0.96;
+      // A narrow gate at an angle is easier at half speed.
+      if (isPassing && distance < 260 && !isLinedUp) {
+        command.throttle = player.flight.throttle > 0.4 ? -1 : 0;
+      }
+      command.boost = isPassing === true && isLinedUp && distance > 620 && player.flight.fuel > 15;
+      return;
+    }
+    const angle = Math.acos(clamp(Vector3.Dot(forward, wanted) / distance, -1, 1));
+    command.firePrimary = angle < 0.012 + 4 / distance && distance < 1250 && !player.isOverheated;
+    command.throttle = distance > range ? 1 : player.flight.throttle > 0.08 ? -1 : 0;
+    // Too close to hit a rim: swing out sideways and come back.
+    if (distance < range * 0.45) command.strafe = 1;
   }
 
   /** The part of a large ship worth shooting at, or its centre. */
@@ -321,12 +407,18 @@ export class Autopilot {
     const place = marker.target instanceof Vector3 ? marker.target : marker.target.position;
     place.subtractToRef(player.position, wanted);
     const distance = wanted.length();
-    command.throttle = distance > 250 ? 1 : -0.5;
+    // Slows down at the end, but never so far that it stops short of the place.
+    command.throttle = distance > 250 ? 1 : player.flight.throttle > 0.4 ? -0.5 : 0.2;
     command.boost = distance > 1200 && player.flight.fuel > 40;
     if (fire) {
       forwardToRef(player.flight.aim, forward);
       const isAhead = Vector3.Dot(forward, wanted) > distance * 0.9;
       command.boost = isAhead && distance > 300 && fire.leadOf(player.position) < 1000;
+    }
+    if (!(marker.target instanceof Vector3) && marker.kind === 'objective') {
+      // Solid things are looked at from beside them.
+      const reach = marker.target.boundingRadius + 70;
+      if (distance < reach) command.throttle = player.flight.throttle > 0 ? -1 : 0;
     }
     // Circling a waypoint at full speed happens to people too: slow down when it takes long.
     if (this.waypointTime > 40) command.throttle = player.flight.throttle > 0.35 ? -1 : 0;
@@ -467,8 +559,22 @@ export class Autopilot {
     this.command.boost = Vector3.Dot(forward, wanted) > 0.7 && player.flight.fuel > 0;
   }
 
+  /** Between walls on several sides nobody flies at full speed. */
+  private isConfined(world: World, player: PlayerShip): boolean {
+    let walls = 0;
+    for (const { position, radius } of world.obstacles.near(player.position, 150)) {
+      if (radius < 40 || Vector3.Distance(position, player.position) > radius + 150) continue;
+      walls++;
+    }
+    return walls >= 6;
+  }
+
   private avoidRocks(world: World, player: PlayerShip): void {
     const speed = player.velocity.length();
+    if (speed > 95 && this.isConfined(world, player)) {
+      this.command.boost = false;
+      this.command.throttle = -1;
+    }
     future.copyFrom(player.velocity).scaleInPlace(1.4).addInPlace(player.position);
     const rock = world.obstacles.sweep(player.position, future, 12, contact);
     if (rock) {

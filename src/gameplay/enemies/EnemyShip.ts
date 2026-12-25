@@ -33,6 +33,11 @@ export abstract class EnemyShip extends Entity {
   scrap = 4;
   /** Attack this entity rather than the player: a station, a convoy. 0 for none. */
   preferredPreyId = 0;
+  /**
+   * What a pilot would go for first: the target counts as this many metres nearer. Minus
+   * infinity for something that shots cannot harm.
+   */
+  priority = 0;
   /** Seconds left during which an EMP keeps the ship from thinking. */
   stunned = 0;
 

@@ -25,6 +25,7 @@ import { CombatDirector } from './CombatDirector';
 import type { Difficulty } from './CombatDirector';
 import { PickupSystem } from './PickupSystem';
 import { ProjectileSystem } from './ProjectileSystem';
+import { bounceShot, isMirror, isReflectiveObstacle } from './reflection';
 import { TelegraphSystem } from './TelegraphSystem';
 import type { Visibility } from './Visibility';
 
@@ -250,6 +251,9 @@ export class World {
       direction: direction.clone(),
       severity: clamp(amount / FULL_SEVERITY_DAMAGE, 0, 1),
     });
+    if (kind === 'laser' && hit.obstacle && isReflectiveObstacle(hit.obstacle)) {
+      bounceShot(this, hit.obstacle, at.point, at.normal, direction, amount, sourceId);
+    }
     if (hit.obstacle) this.damageObstacle(hit.obstacle, amount);
   }
 
@@ -264,6 +268,9 @@ export class World {
     sourceId: number,
   ): void {
     if (!entity.isAlive) return;
+    if (kind === 'laser' && isMirror(entity)) {
+      bounceShot(this, entity, position, surfaceNormal, direction, amount, sourceId);
+    }
     const ignoresShield = kind === 'collision' || kind === 'corrosive';
     const result = entity.parts.damage(part, amount, ignoresShield);
     const at = position.clone();
@@ -307,6 +314,16 @@ export class World {
     });
     entity.onDestroyed(this);
     if (entity === this.player) this.events.emit('playerDestroyed', { position, velocity });
+  }
+
+  /** Takes an entity away without a wreck: it warped out, or it was never really there. */
+  vanish(entity: Entity): void {
+    if (!entity.isAlive || !this.byId.delete(entity.id)) return;
+    this.telegraphs.cancelOwner(this, entity.id);
+    this.director.endAttack(entity.id);
+    this.entities.splice(this.entities.indexOf(entity), 1);
+    this.events.emit('entityRemoved', { entityId: entity.id });
+    entity.isAlive = false;
   }
 
   damageObstacle(obstacle: Obstacle, amount: number): void {
@@ -358,7 +375,8 @@ export class World {
 
   /**
    * Damages every enemy of `faction` inside a telegraph shape. Heavy attacks land through this
-   * method with the very shape they announced, so the warning can never lie.
+   * method with the very shape they announced, so the warning can never lie. Attacks made of
+   * several shapes share a `struck` set: nobody is hurt twice by them.
    */
   strike(
     shape: TelegraphShape,
@@ -366,10 +384,12 @@ export class World {
     kind: DamageKind,
     faction: Faction,
     sourceId: number,
+    struck?: Set<Entity>,
   ): number {
     let hits = 0;
     for (const entity of [...this.entities]) {
       if (!entity.isAlive || entity.isUntouchable || entity.faction === faction) continue;
+      if (struck?.has(entity) || (kind === 'laser' && isMirror(entity))) continue;
       let radius: number;
       if (shape.kind === 'sphere') {
         center.copyFrom(shape.center);
@@ -388,6 +408,7 @@ export class World {
       if (shape.kind === 'sphere') entity.position.subtractToRef(center, away).normalize();
       else away.copyFrom(shape.direction);
       hits++;
+      struck?.add(entity);
       this.damageEntity(
         entity,
         contact.part,
