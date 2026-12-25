@@ -1,4 +1,4 @@
-import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 
 import type { PartState } from './parts';
 import type { DamageKind, Faction, SurfaceKind } from './surfaces';
@@ -91,6 +91,38 @@ export interface GameEvents {
   undocked: { stationId: number };
   /** Boss entered a new phase, from 1. */
   phaseChanged: { entityId: number; phase: number };
+  /** A pair of openings appears or goes away; `world.portals` holds the pair itself. */
+  portalOpened: { portalId: number };
+  portalClosed: { portalId: number };
+  /**
+   * A ship went in at `from` and came out at `to`, all in one step. Everything that trails
+   * behind it (camera lag, engine trail) has to be turned by `turn` or cut.
+   */
+  portalPassed: {
+    entityId: number;
+    portalId: number;
+    from: Vector3;
+    to: Vector3;
+    turn: Quaternion;
+  };
+  /** The same for a shot. `direction` is its course after it came out. */
+  shotWarped: {
+    portalId: number;
+    faction: Faction;
+    from: Vector3;
+    to: Vector3;
+    direction: Vector3;
+  };
+  /** The pull of the place will turn. It eases over within `seconds`, starting at `startsAt`. */
+  gravityTurning: {
+    direction: Vector3;
+    /** Metres per second squared; a ship at full throttle still gets away from 85. */
+    strength: number;
+    startsAt: number;
+    seconds: number;
+    /** Point that everything will fall to, or null when it falls along `direction`. */
+    well: Vector3 | null;
+  };
   entitySpawned: { entityId: number };
   entityRemoved: { entityId: number };
   playerDestroyed: { position: Vector3; velocity: Vector3 };

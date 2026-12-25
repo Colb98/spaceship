@@ -16,6 +16,8 @@ export class Projectile {
   targetId = 0;
   damage = 0;
   age = 0;
+  /** Portals it went through. A trail has to be cut when this changes. */
+  hops = 0;
   readonly position = new Vector3();
   readonly previousPosition = new Vector3();
   readonly velocity = new Vector3();
@@ -45,6 +47,7 @@ export class ProjectileSystem {
     shot.targetId = targetId;
     shot.damage = damage;
     shot.age = 0;
+    shot.hops = 0;
     shot.position.copyFrom(position);
     shot.previousPosition.copyFrom(position);
     shot.velocity.copyFrom(velocity);
@@ -71,6 +74,7 @@ export class ProjectileSystem {
         shot.velocity.y * dt,
         shot.velocity.z * dt,
       );
+      world.portals.carryShot(world, shot);
       this.collide(world, shot);
     }
   }
@@ -141,6 +145,7 @@ export class ProjectileSystem {
 }
 
 function steer(world: World, shot: Projectile, dt: number): void {
+  if (world.portals.isHeadedIn(world, shot.position, shot.velocity)) return;
   const target = world.entity(shot.targetId);
   if (!target?.isAlive) {
     shot.targetId = 0;

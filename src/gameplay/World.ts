@@ -16,6 +16,7 @@ import {
   sweepSphere,
 } from './collision';
 import type { Entity } from './Entity';
+import { FoldedTelegraphs } from './FoldedTelegraphs';
 import { clamp } from './mathUtils';
 import type { Hazard } from './Hazard';
 import { ObstacleField } from './ObstacleField';
@@ -24,9 +25,11 @@ import type { PlayerShip } from './PlayerShip';
 import { CombatDirector } from './CombatDirector';
 import type { Difficulty } from './CombatDirector';
 import { PickupSystem } from './PickupSystem';
+import { PortalSystem } from './PortalSystem';
 import { ProjectileSystem } from './ProjectileSystem';
 import { bounceShot, isMirror, isReflectiveObstacle } from './reflection';
-import { TelegraphSystem } from './TelegraphSystem';
+import type { ShieldDome } from './ShieldDome';
+import type { TelegraphSystem } from './TelegraphSystem';
 import type { Visibility } from './Visibility';
 
 /** Planet, moon or star: a sphere that never moves during a mission. */
@@ -41,9 +44,11 @@ export class WorldHit {
   entity: Entity | null = null;
   obstacle: Obstacle | null = null;
   body: CelestialBody | null = null;
+  dome: ShieldDome | null = null;
   readonly contact = new Contact();
 
   get surface(): SurfaceKind {
+    if (this.dome) return 'shield';
     return this.entity?.surface ?? this.obstacle?.surface ?? 'planet';
   }
 
@@ -51,6 +56,7 @@ export class WorldHit {
     this.entity = null;
     this.obstacle = null;
     this.body = null;
+    this.dome = null;
   }
 }
 
@@ -63,7 +69,10 @@ export class World {
   readonly events = new EventBus<GameEvents>();
   readonly obstacles = new ObstacleField();
   readonly projectiles = new ProjectileSystem();
-  readonly telegraphs = new TelegraphSystem();
+  readonly telegraphs: TelegraphSystem = new FoldedTelegraphs();
+  readonly portals = new PortalSystem();
+  /** Shields that stop shots from outside, whoever fired them. */
+  readonly domes: ShieldDome[] = [];
   readonly pickups = new PickupSystem();
   readonly director: CombatDirector;
   readonly bodies: CelestialBody[] = [];
@@ -115,6 +124,7 @@ export class World {
     const dt = STEP_SECONDS;
     this.time += dt;
     this.player?.setCommand(command);
+    this.portals.step(this);
     // Entities may spawn others while stepping: the copy makes those start at the next step.
     for (const entity of [...this.entities]) {
       if (!entity.isAlive) continue;
@@ -127,6 +137,7 @@ export class World {
         });
       }
       entity.step(this, dt);
+      this.portals.carry(this, entity);
     }
     for (const hazard of this.hazards) hazard.step(this, dt);
     if (this.hazards.some(({ isActive }) => !isActive)) {
@@ -172,6 +183,17 @@ export class World {
       best = t;
       hit.clear();
       hit.body = body;
+      hit.contact.distance = t;
+      hit.contact.part = 'hull';
+      hit.contact.normal.copyFrom(normal);
+      Vector3.LerpToRef(start, end, t, hit.contact.point);
+    }
+    for (const dome of this.domes) {
+      const t = dome.sweep(start, end, normal);
+      if (t < 0 || t >= best) continue;
+      best = t;
+      hit.clear();
+      hit.dome = dome;
       hit.contact.distance = t;
       hit.contact.part = 'hull';
       hit.contact.normal.copyFrom(normal);
@@ -242,7 +264,7 @@ export class World {
       return;
     }
     this.events.emit('hit', {
-      targetId: hit.obstacle?.id ?? 0,
+      targetId: hit.obstacle?.id ?? hit.dome?.ownerId ?? 0,
       faction: 'neutral',
       surface: hit.surface,
       damage: kind,
@@ -250,6 +272,7 @@ export class World {
       normal: at.normal.clone(),
       direction: direction.clone(),
       severity: clamp(amount / FULL_SEVERITY_DAMAGE, 0, 1),
+      isDeflected: hit.dome !== null,
     });
     if (kind === 'laser' && hit.obstacle && isReflectiveObstacle(hit.obstacle)) {
       bounceShot(this, hit.obstacle, at.point, at.normal, direction, amount, sourceId);

@@ -79,6 +79,11 @@ export interface MissionMarker {
   label: Text | null;
   /** The pilot is meant to shoot at it, although it is no enemy. */
   isTarget?: boolean;
+  /**
+   * What the label asks for right now, ahead of any fight: fly there (through it, when it is
+   * a portal) or shoot at it. Guides the bot, which cannot read.
+   */
+  order?: 'fly' | 'shoot';
 }
 
 export type MissionStatus = 'running' | 'won' | 'lost';
@@ -197,8 +202,9 @@ export class Mission {
     target: Entity | Vector3,
     kind: HudMarker['kind'] = 'objective',
     label: Text | null = null,
+    order?: MissionMarker['order'],
   ): MissionMarker {
-    const marker: MissionMarker = { kind, target, label };
+    const marker: MissionMarker = { kind, target, label, ...(order && { order }) };
     this.markers.push(marker);
     return marker;
   }

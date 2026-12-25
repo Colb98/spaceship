@@ -8,14 +8,21 @@ import { STEP_SECONDS } from '@/core/FixedLoop';
 
 import { leadPointToRef } from '../ballistics';
 import { closestOnSegmentToRef, Contact, sweepShapes } from '../collision';
+import { Bastion } from '../enemies/Bastion';
 import { Boss } from '../enemies/Boss';
+import { Cruiser } from '../enemies/Cruiser';
+import { Emplacement } from '../enemies/Emplacement';
 import { EnemyShip } from '../enemies/EnemyShip';
+import { GunTower } from '../enemies/GunTower';
 import { Leech } from '../enemies/Leech';
 import { CRASH_RADIUS, Leviathan } from '../enemies/Leviathan';
 import { LeviathanSegment } from '../enemies/LeviathanSegment';
 import { Mirage } from '../enemies/PrismWarden';
+import { RadarDish } from '../enemies/RadarDish';
+import { RiftAnchor } from '../enemies/RiftAnchor';
 import type { Entity } from '../Entity';
 import { FireWave } from '../hazards/FireWave';
+import { isInGaze } from '../hazards/SearchNet';
 import { SolarStorm } from '../hazards/SolarStorm';
 import {
   clamp,
@@ -27,16 +34,20 @@ import {
   rotationErrorToRef,
   upToRef,
 } from '../mathUtils';
-import type { Mission } from '../Mission';
+import type { Mission, MissionMarker } from '../Mission';
 import type { PlayerShip } from '../PlayerShip';
 import { nearestShelter } from '../shade';
 import type { Shelter } from '../shade';
 import { isInTheClear } from '../reflection';
+import { mouthAt, steerThrough } from '../PortalSystem';
+import type { PortalMouth } from '../PortalSystem';
 import { Station } from '../Station';
 import { isHidden } from '../Visibility';
 import type { World } from '../World';
 import { findErrand } from './errands';
 import type { Errand } from './errands';
+import { steerAboveDish, steerAround, steerBelowGuns } from './pathing';
+import { flyTrench } from './trench';
 
 /** Fastest hand movement of the bot, radians of aim per second. */
 const HAND_SPEED = 3.2;
@@ -76,6 +87,8 @@ export class Autopilot {
   private waited = 0;
   private isBored = false;
   private readonly sight = new Map<number, { at: number; isHidden: boolean }>();
+  /** Between walls in this step: dodging means slipping sideways, not turning away. */
+  private isInTrench = false;
   /** Unsteady hand: the aim wanders around the target like that of a person. */
   private readonly tremor = new Vector3();
 
@@ -96,9 +109,16 @@ export class Autopilot {
     const fire = world.hazards.find((hazard) => hazard instanceof FireWave);
     const service = fire ? null : this.neededService(world, player);
     const target = service || fire || mission.holdsFire ? null : this.chooseTarget(world, player);
-    const errand = service || fire ? null : this.chooseErrand(player, target, dt);
+    const order = mission.markers.find(
+      (marker) => marker.order && (marker.target instanceof Vector3 || marker.target.isAlive),
+    );
+    const errand = service || fire || order ? null : this.chooseErrand(player, target, dt);
+
+    // Whoever is swarmed shakes off the swarm before going on with the task.
+    const isSwarmed = target !== null && order?.order === 'shoot' && this.isSwarmed(world, player);
 
     if (service) this.dockAt(player, service);
+    else if (order && !isSwarmed) this.follow(world, player, order, dt);
     else if (errand) this.runErrand(player, errand);
     else if (target instanceof Boss && target.lane) this.enterLane(player, target, target.lane);
     else if (target) this.fight(world, player, target, dt);
@@ -108,7 +128,8 @@ export class Autopilot {
 
     if (!service) this.lureIntoIce(world, player);
     this.seekShade(world, player);
-    if (threat) this.escape(world, player, threat);
+    if (threat && !this.isInTrench) this.escape(world, player, threat);
+    if (!threat) this.keepOutOfLight(world, player);
     this.leaveCoil(world, player);
     // A roll shakes off whatever clings to the hull.
     const isCarrying = world.entities.some(
@@ -117,9 +138,104 @@ export class Autopilot {
     this.carryTime = isCarrying ? this.carryTime + dt : 0;
     if (this.carryTime > REACTION_SECONDS) command.dodge = true;
     this.avoidRocks(world, player);
+    this.isInTrench = false;
     this.look(player, dt);
     command.repairKit = player.repairKits > 0 && this.isBadlyHurt(player);
     return command;
+  }
+
+  private isSwarmed(world: World, player: PlayerShip): boolean {
+    const near = world.entities.filter(
+      (entity) =>
+        entity.faction === 'alien' &&
+        entity.boundingRadius < 15 &&
+        Vector3.Distance(entity.position, player.position) < 700,
+    );
+    return near.length >= 3;
+  }
+
+  /** Does what a marker asks for, and shoots at whatever happens to cross the sights. */
+  private follow(world: World, player: PlayerShip, marker: MissionMarker, dt: number): void {
+    const { target } = marker;
+    const isPlace = target instanceof Vector3;
+    if (marker.order === 'shoot') {
+      // Whoever came through a portal may find what it leads to right in front of the guns.
+      const near = this.chooseTarget(world, player);
+      const isFace =
+        near instanceof Emplacement && Vector3.Distance(near.position, player.position) < 600;
+      if (!isPlace) this.fight(world, player, target, dt);
+      else if (isFace) this.fight(world, player, near, dt);
+      else this.shootAt(world, player, target, dt);
+      return;
+    }
+    const place = isPlace ? target : target.position;
+    const found = mouthAt(world, place);
+    const short = found ? null : world.portals.shortcut(world, player.position, place);
+    if (found) this.flyThrough(player, found.mouth);
+    else if (short) this.flyThrough(player, short.entry);
+    else this.travel(player, dt, undefined, marker);
+    this.shootInPassing(world, player);
+  }
+
+  private flyThrough(player: PlayerShip, mouth: PortalMouth): void {
+    const { command } = this;
+    const isStraight = steerThrough(mouth, player.position, wanted);
+    const distance = wanted.length();
+    forwardToRef(player.flight.heading, forward);
+    const angle = Math.acos(clamp(Vector3.Dot(forward, wanted) / Math.max(distance, 1), -1, 1));
+    // Turn first when it lies to the side: at full speed the ship would circle around it.
+    const canRush = angle < 0.35 || distance > 700;
+    command.throttle = canRush ? 1 : player.flight.throttle > 0.4 ? -1 : 0;
+    command.boost = isStraight && angle < 0.2 && distance > 350 && player.flight.fuel > 20;
+  }
+
+  private shootInPassing(world: World, player: PlayerShip): void {
+    forwardToRef(player.flight.aim, forward);
+    for (const entity of world.entities) {
+      if (entity.faction !== 'alien' || !entity.isAlive) continue;
+      entity.position.subtractToRef(player.position, scratch);
+      const distance = scratch.length();
+      if (distance > 900) continue;
+      const angle = Math.acos(clamp(Vector3.Dot(scratch, forward) / Math.max(distance, 1), -1, 1));
+      if (angle < 0.03 + entity.boundingRadius / Math.max(distance, 1)) {
+        this.command.firePrimary = !player.isOverheated;
+      }
+    }
+  }
+
+  /** Fires at a place rather than a ship: into the mouth of a portal, for example. */
+  private shootAt(
+    world: World,
+    player: PlayerShip,
+    place: Vector3,
+    dt: number,
+    closest = 130,
+  ): void {
+    const { command } = this;
+    place.subtractToRef(player.position, wanted);
+    const distance = Math.max(wanted.length(), 1);
+    this.breakAway -= dt;
+    if (this.breakAway <= 0 && distance < closest) {
+      this.breakAway = closest / 60;
+      wanted.scaleToRef(-1 / distance, this.breakDirection);
+    }
+    if (this.breakAway > 0) {
+      wanted.copyFrom(this.breakDirection);
+      command.throttle = 1;
+      return;
+    }
+    this.unsteady(world, distance, dt);
+    forwardToRef(player.flight.aim, forward);
+    const angle = Math.acos(clamp(Vector3.Dot(forward, wanted) / distance, -1, 1));
+    const cone = 0.02 + 24 / distance;
+    command.firePrimary = angle < cone && distance < 1000 && !player.isOverheated;
+    command.fireSecondary = angle < cone * 0.7 && distance < 700;
+    // Slow while the shots go in, so that the time in front of it lasts.
+    const pace = distance > 800 ? 0.9 : distance > 420 ? 0.35 : 0;
+    const excess = player.flight.throttle - pace;
+    command.throttle = Math.abs(excess) < 0.05 ? 0 : excess > 0 ? -1 : 1;
+    command.boost = distance > 1300 && angle < 0.3 && player.flight.fuel > 25;
+    command.strafe = Math.sin(world.time * 0.9) > 0 ? 0.5 : -0.5;
   }
 
   private isBadlyHurt(player: PlayerShip): boolean {
@@ -134,7 +250,7 @@ export class Autopilot {
     const wants =
       player.parts.stateOf('hull') >= PartState.Critical || broken.length >= 3
         ? 'repair'
-        : player.flight.fuel < 8
+        : player.flight.fuel < 8 || (player.flight.fuel < 35 && this.isCalm(world, player))
           ? 'fuel'
           : null;
     const mustReturn = this.mission.markers.length > 0 && this.isOnlyGoalAStation(world);
@@ -151,6 +267,20 @@ export class Autopilot {
       }
     }
     return nearest;
+  }
+
+  /** Nobody near, no clock running, and a pump just round the corner. */
+  private isCalm(world: World, player: PlayerShip): boolean {
+    if (this.mission.deadline !== null) return false;
+    let hasPump = false;
+    for (const entity of world.entities) {
+      const distance = Vector3.Distance(entity.position, player.position);
+      if (entity.faction === 'alien' && !(entity instanceof RiftAnchor) && distance < 1500) {
+        return false;
+      }
+      hasPump ||= entity instanceof Station && entity.service === 'fuel' && distance < 1800;
+    }
+    return hasPump;
   }
 
   private isOnlyGoalAStation(world: World): boolean {
@@ -176,6 +306,9 @@ export class Autopilot {
       if (priority === -Infinity || this.seesThrough(world, entity)) continue;
       const isBehindCover = this.isHidden(world, player, entity);
       if (isBehindCover && hasWay) continue;
+      // Closed claws and sleeping guns are not worth a shot.
+      if (entity instanceof RiftAnchor && !entity.isOpen) continue;
+      if (entity instanceof GunTower && !entity.isAwake) continue;
       const gap = Vector3.Distance(entity.position, player.position) - entity.boundingRadius;
       // Nor does anybody follow a stray drone for miles while there is something to do.
       if (post && Vector3.Distance(entity.position, post) > LEASH && gap > 700) continue;
@@ -271,6 +404,14 @@ export class Autopilot {
   /** The part of a large ship worth shooting at, or its centre. */
   private aimAt(target: Entity, player: PlayerShip, out: Vector3): void {
     out.copyFrom(target.position);
+    if (target instanceof Emplacement) {
+      out.addInPlace(target.up.scaleInPlace(12));
+      for (const shape of target.shapes) {
+        if (shape.kind !== 'sphere' || target.parts.armourOf(shape.part) > 0.5) continue;
+        rotateToRef(shape.center, target.rotation, out).addInPlace(target.position);
+      }
+      return;
+    }
     if (target.boundingRadius < 40) return;
     let best = Infinity;
     for (const shape of target.shapes) {
@@ -279,18 +420,72 @@ export class Autopilot {
       const armour = target.parts.armourOf(shape.part);
       if (armour >= 0.9) continue;
       rotateToRef(shape.center, target.rotation, zone).addInPlace(target.position);
-      const isCore = shape.part === 'core';
+      // The core before all else, and the engines of whoever runs away.
+      const isFirst =
+        shape.part === 'core' ||
+        shape.part === 'loom' ||
+        (target instanceof Cruiser && target.destination && shape.part.startsWith('engine'));
       // What glows and lies open is worth a longer shot than what is merely close.
-      const distance = Vector3.Distance(zone, player.position) + armour * 900 - (isCore ? 5000 : 0);
+      const distance =
+        Vector3.Distance(zone, player.position) + armour * 900 - (isFirst ? 5000 : 0);
       if (distance >= best) continue;
       best = distance;
       out.copyFrom(zone);
     }
   }
 
+  /** Whether a shot at a zone of a large ship would get there. */
+  private canSee(player: PlayerShip, target: Entity, place: Vector3): boolean {
+    if (!sweepShapes(player.position, place, 1, target.shapes, target, contact)) return true;
+    return Vector3.Distance(contact.point, place) < 18;
+  }
+
   private fight(world: World, player: PlayerShip, target: Entity, dt: number): void {
     const { command } = this;
+    if (target instanceof Bastion) {
+      this.isInTrench = flyTrench(world, player, target, command, wanted);
+      return;
+    }
     this.aimAt(target, player, goal);
+    const short = world.portals.shortcut(world, player.position, goal);
+    if (short && Vector3.Distance(player.position, goal) > 500) {
+      this.flyThrough(player, short.entry);
+      return;
+    }
+    // A dome swallows every shot from outside: get in first.
+    if (world.domes.some((dome) => dome.contains(goal) && !dome.contains(player.position))) {
+      goal.subtractToRef(player.position, wanted);
+      command.throttle = 1;
+      command.boost = wanted.length() > 500 && player.flight.fuel > 25;
+      return;
+    }
+    // A plate of the fortress in between: round its edge.
+    if (steerAround(world, player.position, goal, wanted)) {
+      command.throttle = 1;
+      return;
+    }
+    if (target instanceof Cruiser && !this.canSee(player, target, goal)) {
+      // Its own hull hides the weak spot: round to the side where it lies open.
+      goal.subtractToRef(target.position, away).normalize();
+      goal.addToRef(away.scaleInPlace(420), wanted).subtractInPlace(player.position);
+      command.throttle = 1;
+      return;
+    }
+    if (target instanceof GunTower && steerBelowGuns(target, player.position, wanted)) {
+      command.throttle = 1;
+      command.boost = player.flight.fuel > 40;
+      return;
+    }
+    if (target instanceof RadarDish && steerAboveDish(target, player.position, wanted)) {
+      command.throttle = 1;
+      command.boost = wanted.length() > 700 && player.flight.fuel > 40;
+      return;
+    }
+    if (target instanceof Emplacement && !(target instanceof GunTower)) {
+      // It does not move, so neither does the ship: hover and aim.
+      this.shootAt(world, player, goal, dt, 70);
+      return;
+    }
     const weapon = player.loadout.primary;
     if (!leadPointToRef(player.position, weapon.speed, goal, target.velocity, lead)) {
       lead.copyFrom(goal);
@@ -392,11 +587,15 @@ export class Autopilot {
     }
   }
 
-  private travel(player: PlayerShip, dt: number, fire?: FireWave): void {
-    const { command } = this;
-    const marker = this.mission.markers.find(
+  private travel(
+    player: PlayerShip,
+    dt: number,
+    fire?: FireWave,
+    marker = this.mission.markers.find(
       ({ kind, target }) => kind !== 'station' && (target instanceof Vector3 || target.isAlive),
-    );
+    ),
+  ): void {
+    const { command } = this;
     if (!marker) {
       forwardToRef(player.flight.heading, wanted);
       command.throttle = player.flight.throttle > 0.4 ? -1 : 0;
@@ -407,6 +606,17 @@ export class Autopilot {
     const place = marker.target instanceof Vector3 ? marker.target : marker.target.position;
     place.subtractToRef(player.position, wanted);
     const distance = wanted.length();
+    if (!(marker.target instanceof Vector3) && (marker.order || marker.kind !== 'objective')) {
+      // Something to stay close to, not to run into: circle it.
+      const keep = marker.target.boundingRadius + 160;
+      if (distance < keep * 1.6) {
+        Vector3.CrossToRef(Vector3.UpReadOnly, wanted, scratch);
+        wanted.scaleInPlace(clamp((distance - keep) / keep, -1, 1) / Math.max(distance, 1));
+        wanted.addInPlace(scratch.normalize());
+        command.throttle = player.flight.throttle > 0.4 ? -1 : 0;
+        return;
+      }
+    }
     // Slows down at the end, but never so far that it stops short of the place.
     command.throttle = distance > 250 ? 1 : player.flight.throttle > 0.4 ? -0.5 : 0.2;
     command.boost = distance > 1200 && player.flight.fuel > 40;
@@ -453,6 +663,24 @@ export class Autopilot {
       threat = shape;
     }
     return threat;
+  }
+
+  /** Slips out of the light of the radar dishes, sideways and by the shorter way. */
+  private keepOutOfLight(world: World, player: PlayerShip): void {
+    for (const dish of world.entities) {
+      if (!(dish instanceof RadarDish) || !dish.isAlive) continue;
+      future.copyFrom(player.velocity).addInPlace(player.position);
+      if (!isInGaze(dish, future, 1.25) && !isInGaze(dish, player.position, 1.1)) continue;
+      player.position.subtractToRef(dish.head, away);
+      const along = Vector3.Dot(away, dish.gaze);
+      // Close to its foot there is no light to flee from.
+      if (along < 150) continue;
+      away.subtractInPlace(dish.gaze.scaleToRef(along, scratch));
+      if (away.lengthSquared() < 1) upToRef(player.flight.heading, away);
+      wanted.normalize().addInPlace(away.normalize().scaleInPlace(1.3));
+      this.command.throttle = 1;
+      return;
+    }
   }
 
   private escape(world: World, player: PlayerShip, shape: TelegraphShape): void {
@@ -614,6 +842,7 @@ export class Autopilot {
     // Hulls of stations and warships are solid too.
     for (const entity of world.entities) {
       if (entity === player || !entity.isAlive || entity.boundingRadius < 40) continue;
+      if (this.isInTrench && entity instanceof Bastion) continue;
       const reach = entity.boundingRadius + speed * 1.6 + 30;
       if (Vector3.DistanceSquared(entity.position, player.position) > reach * reach) continue;
       // Judge the way relative to the hull, which moves too.

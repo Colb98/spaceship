@@ -11,6 +11,7 @@ import {
   lookRotationToRef,
   rotateToRef,
 } from '../mathUtils';
+import { steerThrough } from '../PortalSystem';
 import type { WeaponDef } from '../weapons';
 import type { World } from '../World';
 
@@ -26,6 +27,8 @@ export interface EnemyFlight {
 /** Steps between two looks around for obstacles and neighbours, spread over the entities. */
 const SENSE_INTERVAL = 6;
 const LOOK_AHEAD_SECONDS = 1.7;
+/** Closer than this nobody bothers to look for a portal, metres. */
+const SHORTCUT_RANGE = 900;
 
 /** Common flying, dodging of obstacles and shooting of all alien ships. */
 export abstract class EnemyShip extends Entity {
@@ -40,6 +43,9 @@ export abstract class EnemyShip extends Entity {
   priority = 0;
   /** Seconds left during which an EMP keeps the ship from thinking. */
   stunned = 0;
+
+  /** Takes portals to get to a prey that is far away. Off for ships that flee through them. */
+  protected readonly followsThroughPortals: boolean = true;
 
   /** Share of a stun that works on this ship. Bosses shrug most of it off. */
   readonly stunFactor: number = 1;
@@ -87,7 +93,9 @@ export abstract class EnemyShip extends Entity {
       this.senseCountdown = SENSE_INTERVAL;
       this.sense(world);
     }
-    wanted.copyFrom(direction).normalize().addInPlace(this.avoid);
+    wanted.copyFrom(direction);
+    this.takeShortcut(world, wanted);
+    wanted.normalize().addInPlace(this.avoid);
     if (wanted.lengthSquared() < 1e-4) forwardToRef(this.rotation, wanted);
     wanted.normalize();
 
@@ -117,6 +125,17 @@ export abstract class EnemyShip extends Entity {
       (this.velocity.y - nose.y * current) * slide + nose.y * next,
       (this.velocity.z - nose.z * current) * slide + nose.z * next,
     );
+  }
+
+  /** Heads for a portal instead when that is the shorter way to the prey. */
+  private takeShortcut(world: World, course: Vector3): void {
+    if (world.portals.active.length === 0 || !this.followsThroughPortals) return;
+    const prey = this.findPrey(world);
+    if (!prey || Vector3.Distance(prey.position, this.position) < SHORTCUT_RANGE) return;
+    const way = world.portals.shortcut(world, this.position, prey.position);
+    if (way && this.boundingRadius < way.portal.radius * 0.7) {
+      steerThrough(way.entry, this.position, course);
+    }
   }
 
   /** Fires from `muzzle` (local space) at a target, leading it, with a spread by difficulty. */

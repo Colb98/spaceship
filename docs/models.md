@@ -355,3 +355,80 @@ Blackened metal and copper, coils and insulators, and light only where a charge 
 - `prop_storm_gate`: a course ring with ten segments, a lamp in each. The lamps are blue ahead of
   the ship, and white once `isPassed`.
 - `prop_relay`: a drum with a folded dish that unfolds when it is lit.
+
+## Chapters 8 and 9: contract for the models to come
+
+Positions are in game space (x right, y up, z forward), metres, as in the collision shapes. A zone
+name is the name of its object. `emplacement` means: the origin is the foot, +Y points away from
+the ground it stands on.
+
+| File               | Size (length x span x height, m) | Zones besides `hull`                                                               |
+| ------------------ | -------------------------------- | ---------------------------------------------------------------------------------- |
+| `alien_anchor`     | 40 x 40 x 60, emplacement        | `core`                                                                             |
+| `boss_riftweaver`  | 118 x 210 x 210                  | `loom`, `leg_1` to `leg_6`                                                         |
+| `alien_turret`     | 16 x 14 x 18, emplacement        | none                                                                               |
+| `alien_siege_gun`  | 65 x 22 x 32, emplacement        | `breech`                                                                           |
+| `alien_projector`  | 16 x 16 x 32, emplacement        | none                                                                               |
+| `alien_radar`      | 24 x 24 x 39, emplacement        | none                                                                               |
+| `alien_plate`      | 260 x 260 x 48                   | none                                                                               |
+| `ally_lander`      | 92 x 60 x 26                     | none                                                                               |
+| `alien_cruiser`    | 264 x 130 x 80                   | `projector_1` to `4`, `battery_1` to `6`, `engine_l`, `engine_r`, `hangar`, `core` |
+| `boss_bastion`     | 900 x 370 x 234                  | `reactor_1` to `3`, `cannon`                                                       |
+| `boulder` (a rock) | radius 12 to 17                  | none; one of the rock shapes of the system, scaled to `boundingRadius`             |
+
+### Zones
+
+| Zone                          | Volume                                                                                                                                                                                      |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Anchor `core`                 | Ball of radius 9 at (0, 14, 0)                                                                                                                                                              |
+| Anchor claws (`hull`)         | Stem of radius 7 from y -28 to -6; three arms from radius 9 at y -6 to radius 17 at y 16                                                                                                    |
+| Riftweaver `loom`             | Ball of radius 15 at (0, 0, -52), at her back                                                                                                                                               |
+| Riftweaver body               | Capsule of radius 24 from z -26 to 26; face shield 60 x 52 x 14 at z 44; eyes at (±14, 6, 53)                                                                                               |
+| Riftweaver `leg_1` to `leg_6` | At 30, 90, 150, 210, 270, 330 degrees from above, clockwise seen from behind. Knee (ball of radius 8.5) 60 out from the axis at z 22, tip 100 out at z -12                                  |
+| Turret                        | Base of radius 6.5 up to y 9, gun house of radius 6 at (0, 11, 1); barrels turn about (0, 11, 0)                                                                                            |
+| Siege gun `breech`            | Ball of radius 10 at (0, 21, -13); barrel of radius 4.5 from (0, 18, 4) to the muzzle (0, 23, 40)                                                                                           |
+| Projector                     | Mast of radius 5 up to y 16, emitter of radius 7.5 at y 24                                                                                                                                  |
+| Radar                         | Mast of radius 4.5 up to y 18, dish of radius 12 about (0, 26, 0)                                                                                                                           |
+| Plate                         | Slab 260 x 28 x 260 about the origin, keel 92 x 20 x 176 at y -24                                                                                                                           |
+| Cruiser `projector_1` to `4`  | Radius 9 at (-56, 10, 78), (56, 10, 78), (-56, 10, -66), (56, 10, -66), on outriggers                                                                                                       |
+| Cruiser `battery_1` to `3`    | Radius 10 at (-33, -2, 52), (-33, -2, 6), (-33, -2, -40); `4` to `6` the same at x 33                                                                                                       |
+| Cruiser, the rest             | `core` radius 13 at (0, 27, -14); `hangar` radius 15 at (0, -24, 26), ships leave at (0, -62, 40); engines radius 14 at (±19, 0, -120); bridge 20 x 32 x 30 at (0, 32, -58)                 |
+| Bastion trench                | Origin in the middle of its floor. 130 wide, 100 deep, 900 long, open above and at both ends                                                                                                |
+| Bastion `reactor_1` to `3`    | Radius 19 at (0, 22, -210), (0, 22, 60), (0, 22, 330)                                                                                                                                       |
+| Bastion, the rest             | Halves of 120 x 100 x 900 at x ±125, keel 370 x 64 x 900 below y 0; bridges over the trench, 28 long, from y 84 to 100 at z -75 and 195; `cannon` radius 20 at (-125, 150, -250) on a tower |
+
+The Bastion's twelve gun towers are entities of their own (`alien_turret`), at x ±92, y 100 and z -380,
+-120, 0, 130, 260, 390: leave flat ground there.
+
+### How they should look
+
+- **Rift anchor**: a stem of dark horn with three claws around an orb of folded space, all of it as
+  tall as a house. Closed, the claws lie over the orb and only a thin teal glow leaks out between
+  them; open, they spread like a flower (`RiftAnchor.isOpen`). Paint `alienRift`.
+- **Riftweaver**: a spider two hundred metres across, more machine than animal. A small armoured body
+  behind a smooth, blank face shield with two rows of eyes; six thin, long legs around it like the
+  spokes of a wheel, each with a glowing knee, and between them the first strands of a web of light.
+  At her back, well hidden from the front, the loom: a bright gland of living plasma in a ring of
+  spinnerets. A broken leg tears off at the body. Paint `alienRift`.
+- **Gun tower**: a squat drum with an armoured, turning house and two long barrels that visibly stop
+  short of the ground. It has to read as "can look up, cannot look down" from a kilometre away.
+  Paint for the whole chapter: black and bronze plates with ember-gold light, `alienCitadel`.
+- **Siege gun**: the big brother: a cradle, one barrel as long as a small ship, and behind it a loading
+  coil under two shutters. The shutters fold away while it loads (`SiegeGun.isLoading`) and the coil
+  glows brighter until the shot.
+- **Shield projector**: a slender mast with a many-sided crystal emitter in a cage of rings. The rings
+  spin while the dome stands and hang still while it is down.
+- **Radar dish**: a mast with a ribbed, open dish that follows `RadarDish.gaze`. The cone of light is
+  drawn by the view, in pale gold.
+- **Plate**: a square slab of the fortress ring. Smooth armour with gun sockets above; pipes, girders,
+  lit hatches and a heavy keel below: everybody hides there, so it is seen from close up.
+- **Landing ship**: a human transport, broad and blunt, with a ramp in the bow, two stub wings and
+  engines at their ends; the look of the stations (white and amber), not of the fighters.
+- **Cruiser**: a long, lean blade with a tall bridge near the stern. Four outriggers carry the shield
+  projectors away from the hull like the floats of a boat. Its batteries sit in open casemates along
+  both flanks; the core lies on the spine under a shutter that opens after four of them are gone
+  (`Cruiser.isCoreOpen`).
+- **Bastion**: a fortress like a ship's hull cut open lengthwise. Outside sheer, dark walls with rows
+  of small lights that give the scale; inside a trench full of pipes, ribs and catwalks that leads the
+  eye from reactor to reactor. The reactors are caged suns between two pylons; closed ones wear their
+  cage shut. The great cannon stands on a tower over the left edge, its lens shuttered until it loads.

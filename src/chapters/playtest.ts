@@ -41,13 +41,9 @@ export function play(
   seed: string,
   difficulty: Difficulty,
   limitMinutes = 14,
+  loadout: PlayerLoadout = loadoutOfChapter(def.chapter),
 ): Report {
-  const { world, player, mission } = createMissionWorld(
-    def,
-    loadoutOfChapter(def.chapter),
-    difficulty,
-    seed,
-  );
+  const { world, player, mission } = createMissionWorld(def, loadout, difficulty, seed);
   const pilot = new Autopilot(mission);
   let damageStates = 0;
   const sources: Record<string, number> = {};
@@ -86,14 +82,21 @@ export function play(
   };
 }
 
-/** The bot must win at least one of three attempts at each difficulty. */
+/**
+ * The bot must win at least one of three attempts at each difficulty, with the ship that a player
+ * has in that chapter unless another one is given. Returns the reports for further checks.
+ */
 export function expectWinnable(
   def: MissionDef,
   difficulties: readonly Difficulty[] = ['easy', 'normal'],
-): void {
+  loadout: PlayerLoadout = loadoutOfChapter(def.chapter),
+): Report[] {
+  const all: Report[] = [];
   for (const difficulty of difficulties) {
-    const reports = ['a', 'b', 'c'].map((seed) => play(def, seed, difficulty));
+    const reports = ['a', 'b', 'c'].map((seed) => play(def, seed, difficulty, 14, loadout));
     if (import.meta.env.VITE_BOT_LOG) console.warn(def.id, difficulty, reports);
     expect(reports.some(({ status }) => status === 'won')).toBe(true);
+    all.push(...reports);
   }
+  return all;
 }
