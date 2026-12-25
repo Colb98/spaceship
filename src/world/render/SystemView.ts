@@ -22,17 +22,19 @@ import { PlanetBaker } from './planetMaps';
 import { isWet, PlanetGrids, PlanetView } from './PlanetView';
 import { bakeNebula, createNebulaProgram, Sky } from './Sky';
 import { SkyWindow } from './SkyWindow';
-import { StarView } from './StarView';
+import { createStarProgram, StarView } from './StarView';
 import { SunGlare } from './SunGlare';
 import { sunShare } from './sunShare';
 import type { Shelter } from './places/PlaceView';
 import { ViewState } from './ViewState';
 
-/** Edge of the sky cube and share of the planet texture size at each quality level. */
-const QUALITY: Readonly<Record<QualityLevel, { sky: number; planets: number; banks: number }>> = {
-  low: { sky: 768, planets: 0.5, banks: 0.4 },
-  medium: { sky: 1024, planets: 1, banks: 0.7 },
-  high: { sky: 1536, planets: 1, banks: 1 },
+/** Edges of the sky and star cubes and share of the planet texture size at each quality level. */
+const QUALITY: Readonly<
+  Record<QualityLevel, { sky: number; planets: number; banks: number; stars: number }>
+> = {
+  low: { sky: 768, planets: 0.5, banks: 0.4, stars: 512 },
+  medium: { sky: 1024, planets: 1, banks: 0.7, stars: 1024 },
+  high: { sky: 1536, planets: 1, banks: 1, stars: 1024 },
 };
 const ENVIRONMENT_SIZE = 256;
 const DETAIL_SIZE = 1024;
@@ -56,7 +58,6 @@ export class SystemView {
   readonly sunLight: DirectionalLight;
 
   private readonly view = new ViewState();
-  private readonly stars: StarView[] = [];
   private readonly lights: DirectionalLight[] = [];
   private readonly fill: HemisphericLight;
   private readonly grids: PlanetGrids;
@@ -74,6 +75,7 @@ export class SystemView {
     private readonly nebula: BakedTexture,
     private readonly environmentCube: BakedTexture,
     private readonly sky: Sky,
+    private readonly stars: StarView[],
     private readonly planets: PlanetView[],
     private readonly obstacles: ObstacleView,
     private readonly banks: GasBanks | null,
@@ -85,11 +87,7 @@ export class SystemView {
     this.glare = star.kind === 'blackHole' ? null : new SunGlare(scene, star);
     this.sunLight = this.addLight(star, 'sun');
     this.sunDirection = this.sunLight.direction.negate();
-    if (star.kind !== 'blackHole') this.stars.push(new StarView(scene, star, star.kind));
-    if (star.companion) {
-      this.addLight(star.companion, 'companionSun');
-      this.stars.push(new StarView(scene, star.companion, 'blue'));
-    }
+    if (star.companion) this.addLight(star.companion, 'companionSun');
     this.fill = createFill(scene, description);
     this.fillTone = this.fill.diffuse.clone();
     // Runs after the camera has moved, whatever the order of the updates in the page.
@@ -113,6 +111,7 @@ export class SystemView {
     const nebulaProgram = createNebulaProgram(baker, description.nebula.rift !== null);
     const environmentProgram = createEnvironmentProgram(baker, hole !== null);
     const planetBaker = new PlanetBaker(baker, description);
+    const starProgram = createStarProgram(baker);
     const details = new Map<DetailKind, BakeProgram>();
     const materials = new Set(description.belts.map(({ material }) => material));
     const kinds: DetailKind[] = ['rock'];
@@ -194,6 +193,10 @@ export class SystemView {
         environment.texture,
       );
     }
+    const stars: StarView[] = [];
+    const starTools = { baker, program: starProgram, size: quality.stars };
+    if (star.kind !== 'blackHole') stars.push(new StarView(scene, star, star.kind, starTools));
+    if (star.companion) stars.push(new StarView(scene, star.companion, 'blue', starTools));
     baker.dispose();
     const sky = new Sky(
       scene,
@@ -212,6 +215,7 @@ export class SystemView {
       nebula,
       environment,
       sky,
+      stars,
       planets,
       obstacleView,
       banks,
