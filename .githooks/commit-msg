@@ -1,0 +1,25 @@
+#!/bin/sh
+# Enforces the commit message format described in docs/conventions.md:
+#   <type>(<optional scope>): <summary>
+subject=$(head -n 1 "$1")
+
+case "$subject" in
+  "Merge "* | "Revert "* | "fixup! "* | "squash! "*) exit 0 ;;
+esac
+
+pattern='^(feat|fix|chore|docs|refactor|perf|style|test|build|ci|asset|revert)(\([a-z0-9][a-z0-9-]*\))?!?: [^ ].*$'
+
+if ! printf '%s' "$subject" | grep -Eq "$pattern"; then
+  echo "Commit message rejected: \"$subject\"" >&2
+  echo "" >&2
+  echo "Expected: <type>(<optional scope>): <summary>" >&2
+  echo "Types:    feat fix chore docs refactor perf style test build ci asset revert" >&2
+  echo "Example:  feat(player): add double jump" >&2
+  echo "See docs/conventions.md" >&2
+  exit 1
+fi
+
+if [ "$(printf '%s' "$subject" | wc -m)" -gt 72 ]; then
+  echo "Commit subject is longer than 72 characters; shorten it and put detail in the body." >&2
+  exit 1
+fi
