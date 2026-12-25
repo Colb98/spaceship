@@ -45,6 +45,7 @@ import { RiftJumps } from './RiftJumps';
 import { RiftRunners } from './RiftRunners';
 import { Searchlights } from './Searchlights';
 import { StormMachines } from './StormMachines';
+import { Torpedoes } from './Torpedoes';
 import { WeaverViews } from './WeaverViews';
 import { Weather } from './Weather';
 
@@ -145,6 +146,7 @@ export class HazardViews implements VfxLayer {
       this.cruiser,
       this.eclipse,
       this.crown,
+      new Torpedoes(context),
       new Abilities(context, pulses),
       new HullMarks(context),
     ];
