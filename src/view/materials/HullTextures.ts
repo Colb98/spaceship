@@ -9,6 +9,8 @@ import machineryNormalUrl from '@assets/textures/hull/hull_machinery_normal.webp
 import panelsMaskUrl from '@assets/textures/hull/hull_panels_mask.webp?url';
 import panelsNormalUrl from '@assets/textures/hull/hull_panels_normal.webp?url';
 
+import { createHullNoise } from './hullNoise';
+
 /** The one texture set of every ship, boss and station. Made by make_hull_textures.py. */
 export class HullTextures {
   /** By the name of the sampler in the shader. */
@@ -31,6 +33,7 @@ export class HullTextures {
       hullAlienNormal: load(alienNormalUrl),
       hullDetail: load(detailUrl),
       hullDecals: load(decalsUrl),
+      hullNoise: createHullNoise(scene),
     };
   }
 

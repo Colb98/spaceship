@@ -202,7 +202,7 @@ class PlaceLightPlugin extends MaterialPluginBase {
     private readonly steps: number,
   ) {
     // After the plugin of the hull, whose results it reads.
-    super(material, 'PLACELIGHT', 220, { PLACELIGHT_ON: false }, true, true);
+    super(material, 'PLACELIGHT', 220, { PLACELIGHT_ON: false, HULL_WEATHERED: false }, true, true);
   }
 
   override getClassName(): string {
@@ -211,6 +211,8 @@ class PlaceLightPlugin extends MaterialPluginBase {
 
   override prepareDefines(defines: MaterialDefines): void {
     defines.PLACELIGHT_ON = true;
+    // See the damage in hullShader.ts.
+    defines.HULL_WEATHERED = true;
   }
 
   override isReadyForSubMesh(): boolean {

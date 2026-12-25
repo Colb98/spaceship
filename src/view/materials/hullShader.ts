@@ -1,3 +1,5 @@
+import { FRACTAL_PERIOD, NOISE_PERIOD } from './hullNoise';
+
 /**
  * GLSL of the hull material, injected into Babylon's PBR shader by `HullMaterial`.
  * Surface codes and vertex colours are described in docs/models.md; the codes are assigned in
@@ -39,6 +41,7 @@ uniform sampler2D hullMachineryNormal;
 uniform sampler2D hullAlienNormal;
 uniform sampler2D hullDetail;
 uniform sampler2D hullDecals;
+uniform highp sampler3D hullNoise;
 
 // Written in main, read inside Babylon's own blocks.
 float hullMetallic = 0.;
@@ -55,16 +58,10 @@ float hullHash(vec3 p) {
   return fract((p.x + p.y) * p.z);
 }
 float hullValueNoise(vec3 p) {
-  vec3 i = floor(p), f = fract(p);
-  f = f * f * (3. - 2. * f);
-  return mix(
-    mix(mix(hullHash(i), hullHash(i + vec3(1., 0., 0.)), f.x),
-        mix(hullHash(i + vec3(0., 1., 0.)), hullHash(i + vec3(1., 1., 0.)), f.x), f.y),
-    mix(mix(hullHash(i + vec3(0., 0., 1.)), hullHash(i + vec3(1., 0., 1.)), f.x),
-        mix(hullHash(i + vec3(0., 1., 1.)), hullHash(i + vec3(1., 1., 1.)), f.x), f.y), f.z);
+  return textureLod(hullNoise, p / ${NOISE_PERIOD.toFixed(1)}, 0.).r;
 }
 float hullFractal(vec3 p) {
-  return hullValueNoise(p) * .55 + hullValueNoise(p * 2.13 + 5.2) * .29 + hullValueNoise(p * 4.41 + 9.7) * .16;
+  return textureLod(hullNoise, p / ${FRACTAL_PERIOD.toFixed(1)}, 0.).g;
 }
 
 // Tangent frame from derivatives. Solved with the determinant, so it does not depend on the
@@ -293,12 +290,17 @@ export const HULL_FRAGMENT_SURFACE = /* glsl */ `
     vec3 q = seeded / CELL;
     vec3 first = floor(q - vec3(.5, 1., .2));
     float hole = 10.;
+#ifdef HULL_WEATHERED
+    // Old wrecks fill the whole screen: broad patches of soot instead of single hits.
+    burn = smoothstep(.56, .70, broad + (streaks - .5) * .3 + damage * .12) * .85;
+    bare = max(bare, smoothstep(.10, .02, abs(broad - .54)) * step(.5, fine) * .8);
+#else
     for (int i = 0; i < 12; i++) {
       vec3 cell = first + vec3(float(i & 1), float(i / 4), float((i >> 1) & 1));
-      vec3 pick = vec3(hullHash(cell + 1.7), hullHash(cell + 5.3), hullHash(cell + 11.9));
       float moment = hullHash(cell + 23.1) * .42 + (.64 - zone) * 1.15 - .16;
       float grown = clamp((damage - moment) / .22, 0., 1.);
       if (grown <= 0.) continue;
+      vec3 pick = vec3(hullHash(cell + 1.7), hullHash(cell + 5.3), hullHash(cell + 11.9));
       vec3 v = seeded - (cell + .15 + pick * .7) * CELL;
       float size = mix(.17, .46, pick.y * pick.y) * (.55 + .45 * grown) * (.85 + .4 * damage);
       float d = length(v) * (1. + (fine - .5) * .9);
@@ -311,6 +313,7 @@ export const HULL_FRAGMENT_SURFACE = /* glsl */ `
       bare = max(bare, (1. - smoothstep(.10, .26, abs(d / size - 1.3))) * step(.42, broad) * grown * .8);
       hole = min(hole, (d - size * .72 * smoothstep(.40, .75, damage) * step(.25, pick.z)) / size);
     }
+#endif
     // At the end whole plates burn away.
     float depth = hullFractal(seeded * 1.1 + 11.) * .8 + fine * .2;
     float gone = mix(.95, .60, smoothstep(.70, 1., damage));
