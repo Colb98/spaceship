@@ -35,3 +35,6 @@ art/audio/sources/yd/
 art/audio/sources/tozan/
 art/audio/sources/ruskerdax/
 art/audio/sources/iamoneabe/
+
+# Frames and sound of the trailer, see scripts/trailer
+.trailer/

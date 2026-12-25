@@ -40,7 +40,9 @@ export default defineConfig(({ mode }) => ({
     host: true, // reachable from phones on the same network
     port: 5173,
     // Only the worktrees below this folder: a server inside a worktree must see its own files.
-    watch: { ignored: [`${root}.claude/worktrees/**`, `${root}.shots/**`] },
+    watch: {
+      ignored: [`${root}.claude/worktrees/**`, `${root}.shots/**`, `${root}.trailer/**`],
+    },
     strictPort: false, // agents run several dev servers side by side
   },
   preview: {
