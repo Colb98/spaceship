@@ -55,6 +55,7 @@ Scripts in `art/scripts/` build every model from the shared kit, bake occlusion 
 | `forgekit.py`   | Cracked iron over embers, limbs with cast plates, chimneys, molten metal      |
 | `prismkit.py`   | Cut crystal with baked refraction, black glass, natural and jeweller's cuts   |
 | `stormkit.py`   | Insulators, windings, thick curved plates, horns, fins with rays              |
+| `citadelkit.py` | Black slabs with bronze edges, loopholes of light, storeys of lamps, tanks    |
 
 - Scripts work in **game space** (x right, y up, z forward); only `Model.finish` converts.
 - A body is a dark core (`skin`, `core`) under separate plates. Never leave the core out: holes
@@ -62,6 +63,9 @@ Scripts in `art/scripts/` build every model from the shared kit, bake occlusion 
 - The exporter writes 16-bit positions and texture coordinates and 8-bit normals
   (`KHR_mesh_quantization`), about 20 bytes per vertex. Models hold no textures.
 - UVs are in metres. The node's `extras.uvScale` says how many metres 1 stands for.
+- `Model.copy(name, source, matrix)` makes a part out of the geometry of another one: turned and moved,
+  never mirrored. The file holds that geometry once and the game draws all copies in one call. A copy
+  is a part like any other. Code poses it from no rotation, whatever way it is turned at rest.
 
 `python3 art/scripts/silhouettes.py` draws all enemies in black at one scale, and as they look at
 300 m. Every enemy has to be told apart there; add new ones to `FLEET`. With `--large` it draws the
@@ -510,6 +514,89 @@ The Bastion's twelve gun towers are entities of their own (`alien_turret`), at x
   of small lights that give the scale; inside a trench full of pipes, ribs and catwalks that leads the
   eye from reactor to reactor. The reactors are caged suns between two pylons; closed ones wear their
   cage shut. The great cannon stands on a tower over the left edge, its lens shuttered until it loads.
+
+## Chapters 8 and 9 as built
+
+Sizes are length x span x height in metres, with spines and masts. `Drawn` counts every copy of a
+part, `File` the geometry that is stored once.
+
+| File              | Size            | Drawn   | File   | Paint             | Script               |
+| ----------------- | --------------- | ------- | ------ | ----------------- | -------------------- |
+| `alien_anchor`    | 42 x 43 x 65    | 16,469  | 11,181 | `alienRiftAnchor` | `rift_props.py`      |
+| `prop_portal`     | radius 1        | 10,602  | 10,602 | `riftGate`        | `rift_props.py`      |
+| `boss_riftweaver` | 132 x 209 x 181 | 66,503  | 36,943 | `alienRiftLarge`  | `boss_riftweaver.py` |
+| `alien_turret`    | 24 x 16 x 21    | 7,872   | 7,872  | `alienCitadel`    | `citadel_guns.py`    |
+| `alien_siege_gun` | 64 x 23 x 33    | 14,894  | 14,894 | `alienCitadel`    | `citadel_guns.py`    |
+| `alien_projector` | 18 x 17 x 33    | 5,588   | 5,588  | `alienCitadel`    | `citadel_guns.py`    |
+| `alien_radar`     | 18 x 25 x 41    | 8,900   | 8,900  | `alienCitadel`    | `citadel_guns.py`    |
+| `alien_plate`     | 262 x 262 x 50  | 22,560  | 7,896  | `alienFortress`   | `citadel_plate.py`   |
+| `ally_lander`     | 93 x 65 x 36    | 16,548  | 16,548 | `lander`          | `ally_lander.py`     |
+| `alien_cruiser`   | 276 x 131 x 99  | 49,659  | 33,301 | `alienFortress`   | `alien_cruiser.py`   |
+| `boss_bastion`    | 908 x 374 x 238 | 159,265 | 37,031 | `alienFortress`   | `boss_bastion.py`    |
+
+- The paint of the contract, `alienRift`, is made for a ship of 18 m. `alienRiftLarge` has larger plates
+  and eyes of teal (lamps), `alienRiftAnchor` teal light instead of ultraviolet. In the same way
+  `alienFortress` is `alienCitadel` for things of a hundred metres and more.
+- `alien_anchor` stands open in the file. Its origin lies between stem and claws, not at the foot.
+- `prop_portal` is made for a mouth of radius 1: scale its root by `Portal.radius`. Its axis is z, and
+  nothing reaches further in than 1.009. The other mouths, cracks and holes, wear no ring.
+- `alien_plate` consists of `quarter_1` to `4` and of `hull` and `hull_b`, the two halves of its keel. The
+  deck is flat to within half a metre everywhere, and so is the middle of the keel (y -34, radius 14).
+- `ally_lander` has a lit gate behind its ramp.
+- `boss_bastion`: the trench is laid out in modules of 45 m, `wall_a` to `wall_g`, `wall_r` beside the
+  reactors, and `floor_a`, `floor_b`, `floor_r`; the rest are `side_*`, `deck_*`, `bottom_*`, `facade_*`,
+  `corner_*`, `bridge_*`, `mouth_*`. 141 parts share 28 geometries. Nothing stands more than 2.4 m out of
+  its walls or its floor, but for the sockets of the reactors (5 m). The slots between the ribs are deeper, but narrower than a ship. The order of
+  the modules is in `RIGHT` and `LEFT` of the script.
+- The ridges (6 m) and the four corner keeps on the deck of the Bastion have volumes of their own in
+  `Bastion.ts`.
+
+| File              | Attachment points                                                                                                                                                                                   |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `alien_anchor`    | `muzzle_orb`, `light_core`, `smoke_core`, `smoke_hull`                                                                                                                                              |
+| `prop_portal`     | `beacon_1` to `3`                                                                                                                                                                                   |
+| `boss_riftweaver` | `muzzle_eye_l/r`, `muzzle_loom`, `light_loom`, `smoke_loom`, `smoke_leg_1` to `6`, `smoke_hull`                                                                                                     |
+| `alien_turret`    | `muzzle_l/r` (they do not follow the barrels), `smoke_hull`                                                                                                                                         |
+| `alien_siege_gun` | `muzzle_barrel`, `light_breech`, `smoke_breech`, `smoke_hull`                                                                                                                                       |
+| `alien_projector` | `light_crystal`, `smoke_hull`                                                                                                                                                                       |
+| `alien_radar`     | `muzzle_beam` (does not follow the dish), `smoke_hull`                                                                                                                                              |
+| `alien_plate`     | `light_1` to `4`, all below                                                                                                                                                                         |
+| `ally_lander`     | `exhaust_l/r`, `light_bow_l/r`, `beacon_fin_l/r`, `smoke_engine_l/r`, `smoke_hull`                                                                                                                  |
+| `alien_cruiser`   | `exhaust_l/r`, `muzzle_battery_1` to `6`, `hangar_exit`, `light_core`, `beacon_bridge`, `smoke_projector_1` to `4`, `smoke_battery_1` to `6`, `smoke_engine_l/r`, `smoke_hangar`, `smoke_core`, ... |
+| `boss_bastion`    | `muzzle_cannon`, `light_cannon`, `smoke_cannon`, `light_reactor_1` to `3`, `smoke_reactor_1` to `3`, `beacon_1` to `4`, `mouth_front`, `mouth_rear`                                                 |
+
+### Parts of chapters 8 and 9 that code moves
+
+Angles as above: radians, about the pivot of the part. `t` is the time in seconds.
+
+| Model             | Part                         | Movement                                                                                                                             |
+| ----------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `alien_anchor`    | `claw_1`, `claw_2`, `claw_3` | Closed (`isOpen` false): pitch -0.35; pitch 0.175, roll 0.3; pitch 0.175, roll -0.3. Open: no rotation                               |
+|                   | `core`                       | `setStripGlow` 0.5 while it is closed                                                                                                |
+| `prop_portal`     | `rotor`                      | Open: roll `0.15 t`. Shut or opening: still, `setEngineGlow` 0.1, and `setStripGlow` 0.2 on `hull`                                   |
+| `boss_riftweaver` | `leg_1` to `leg_6`           | Flex by e, at most 0.05 either way: yaw `-e sin f`, pitch `e cos f`, where f is 30 degrees for `leg_1` and 60 more for each next one |
+|                   | `web_1` to `web_6`           | `web_n` hangs between `leg_n` and the next one (`web_6`: 6 and 1). Hide it when either of the two is gone                            |
+|                   | `loom`                       | `setStripGlow` 0.8 while it is guarded, 1.6 while it lies bare (`armourOf('loom')` is 0)                                             |
+| `alien_turret`    | `house`                      | yaw `atan2(barrels.x, barrels.z)`                                                                                                    |
+|                   | `barrels`                    | The same yaw, pitch `-asin(barrels.y)`. They are level in the file, and can rise to the zenith                                       |
+| `alien_siege_gun` | `shutter_r`, `shutter_l`     | Open (`isLoading`): roll -1.5 and 1.5. They slide under the coil                                                                     |
+|                   | `breech`                     | `setStripGlow` from 0.4 to 3 while it loads                                                                                          |
+|                   | `barrel`                     | May be raised with the beam: pitch 0 to -0.25. No yaw, it lies between the cheeks                                                    |
+| `alien_projector` | `ring_1`, `ring_2`, `ring_3` | While `dome.isUp`: yaw `0.9 t`; pitch `-1.2 t`; roll `1.6 t`. They hang still while it is down                                       |
+|                   | `crystal`                    | `setStripGlow` 0.15 while the dome is down. It may turn slowly: yaw `0.2 t`                                                          |
+| `alien_radar`     | `yoke`                       | yaw `atan2(x, z)` of `gaze` in the space of the dish                                                                                 |
+|                   | `dish`                       | The same yaw, pitch `-asin(y)`                                                                                                       |
+| `ally_lander`     | `ramp`                       | Down: pitch 1.35                                                                                                                     |
+| `alien_cruiser`   | `core_lid_r`, `core_lid_l`   | Open (`isCoreOpen`): roll -1.6 and 1.6                                                                                               |
+|                   | `ring_1` to `ring_4`         | yaw `1.3 t` while the projector of that number works. Hide it with the projector                                                     |
+| `boss_bastion`    | `cage_n_a`, `cage_n_b`       | Lids of `reactor_n`. Open (`armourOf` is 0): pitch -2.09 and 2.09. They slide into the cradle, one inside the other                  |
+|                   | `reactor_n`                  | Hide it and its lids when it is broken: the pit under it is finished                                                                 |
+|                   | `cannon_mount`               | yaw of the beam, or of the prey. At rest pi: it looks out over the front (-z)                                                        |
+|                   | `cannon`                     | The same yaw, pitch `-asin(y)`. `setEngineGlow` 0.3 at rest, up to 2 while it loads                                                  |
+|                   | `cannon_iris`                | Yaw and pitch of the cannon. Open (`cannonFiresAt` above 0): roll 0.52 (30 degrees)                                                  |
+
+- The legs of the Riftweaver, and the projectors, batteries, engines and the hangar of the Cruiser leave
+  a finished socket behind when they are torn off.
 
 ## Chapters 2 and 3 as built
 

@@ -21,6 +21,8 @@ FLEET = ["alien_drone", "alien_interceptor", "alien_courier", "alien_phantom", "
          "alien_blinker", "alien_ace", "alien_watcher"]  # fmt: skip
 # Large machines and crystals, drawn with --large at a smaller scale and seen at 5 km
 LARGE = ["alien_hauler", "alien_burning_glass", "alien_lightning_rod", "boss_prism_warden", "boss_tempest_gale", "boss_tempest_surge", "prism_mirror", "prism_echo", "prism_resonant"]
+# Things of chapter 9 that stand on the ground: python3 art/scripts/silhouettes.py --scale 2.2 machines
+MACHINES = ["alien_turret", "alien_projector", "alien_radar", "alien_siege_gun", "alien_anchor"]
 # As drawn in the game, see SCALES in src/game/looks.ts
 SCALES = {"alien_drone": 1.75, "alien_interceptor": 1.25, "alien_courier": 1.4}
 VIEWS = (("behind", 0, 0), ("front", 180, 0), ("side", 90, 0), ("above", 0, 90), ("turning", 35, 25))
@@ -44,8 +46,23 @@ def triangles(name):
             points = (points * node["scale"][0] + node["translation"]) * (-1, 1, 1)
             view = doc["bufferViews"][index["bufferView"]]
             kind = np.uint32 if index["componentType"] == 5125 else np.uint16
-            out.append(points[np.frombuffer(blob, kind, index["count"], view["byteOffset"]).reshape(-1, 3)])
+            tris = points[np.frombuffer(blob, kind, index["count"], view["byteOffset"]).reshape(-1, 3)]
+            out.append(tris)
+            for twin in doc["nodes"]:  # copies of this part, see Model.copy in shipkit
+                extras = twin.get("extras", {})
+                if extras.get("copyOf") == node["name"]:
+                    x, y, z = node.get("extras", {}).get("pivot", node["translation"])
+                    here, there = np.array([-x, y, z]), np.array(twin["translation"]) * (-1, 1, 1)
+                    out.append((tris - here) @ turned(extras["turn"]).T + there)
     return np.concatenate(out)
+
+
+def turned(q):
+    """Rotation matrix of a quaternion [x, y, z, w]."""
+    x, y, z, w = q
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])  # fmt: skip
 
 
 def shape(tris, yaw, pitch, scale, size, middle=True):
@@ -72,10 +89,14 @@ def main():
     parser.add_argument("models", nargs="*", default=FLEET)
     parser.add_argument("--out", default=os.path.join(ROOT, ".shots", "silhouettes.png"))
     parser.add_argument("--large", action="store_true", help="large models, at 0.6 pixels per metre and 5 km")
+    parser.add_argument("--scale", type=float, help="pixels per metre of the large views, default 7")
     options = parser.parse_args()
     scale, metres = (0.6, 5000) if options.large else (7.0, 300)
+    scale = options.scale or scale
     if options.large and options.models is FLEET:
         options.models = LARGE
+    if options.models == ["machines"]:
+        options.models = MACHINES
     cell, label, far = (250, 170), 150, 110
     sheet = Image.new("L", (label + cell[0] * len(VIEWS) + far * 3, 24 + cell[1] * len(options.models)), 236)
     draw = ImageDraw.Draw(sheet)

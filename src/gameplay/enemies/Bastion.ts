@@ -41,6 +41,11 @@ const SHAPES: readonly ColliderShape[] = [
   // Bridges between the reactors
   box('hull', [0, 92, -75], [65, 8, 14]),
   box('hull', [0, 92, 195], [65, 8, 14]),
+  // Low ridges along the outer edges, which the towers shoot over, and a keep on each corner
+  ...[-1, 1].flatMap((side) => [
+    box('hull', [side * 162, 103, 0], [14, 3, 398]),
+    ...[-423, 423].map((z) => box('hull', [side * 164, 118, z], [17, 18, 23])),
+  ]),
 ];
 
 /** Gun towers in two rows along the edges of the trench. */

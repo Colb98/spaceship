@@ -22,7 +22,7 @@ import struct
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from mathutils.geometry import delaunay_2d_cdt
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -817,6 +817,9 @@ def _blender(p):
     return np.stack([-p[..., 0], -p[..., 2], p[..., 1]], -1)
 
 
+_TO_BLENDER = np.array([[-1.0, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1]])  # as a matrix
+
+
 class Model:
     """Parts and attachment points of one asset."""
 
@@ -826,6 +829,7 @@ class Model:
         self.glass = {}
         self.points = {}
         self.pivots = {}
+        self.copies = {}
 
     def part(self, name):
         return self.parts.setdefault(name, Geo())
@@ -833,6 +837,11 @@ class Model:
     def glass_part(self, name):
         """Geometry of a part that uses the glass material."""
         return self.glass.setdefault(name, Geo())
+
+    def copy(self, name, source, m):
+        """A part with the geometry of another one, moved and turned by a matrix. The file holds that
+        geometry once and the game draws all copies in one call. No reflections: turn it instead."""
+        self.copies[name] = (source, np.array(m, float))
 
     def pivot(self, name, position):
         """Point about which the game turns a part. The middle of its bounds by default."""
@@ -855,6 +864,14 @@ class Model:
                 label = name if kind == "hull" else f"{name}_glass"
                 record.update(name=name, kind=kind, object=_blender_object(label, record, root))
                 records.append(record)
+        for name, (source, m) in self.copies.items():
+            for r in records:
+                if r["name"] == source:
+                    twin = bpy.data.objects.new(name if r["kind"] == "hull" else f"{name}_glass", r["object"].data)
+                    twin.parent = root
+                    twin.matrix_local = Matrix((_TO_BLENDER @ m @ _TO_BLENDER.T).tolist())
+                    twin.hide_render = r["kind"] == "glass"
+                    bpy.context.scene.collection.objects.link(twin)
         for name, (position, outward, radius) in self.points.items():
             empty = bpy.data.objects.new(name, None)
             empty.empty_display_type = "SINGLE_ARROW"
@@ -865,7 +882,7 @@ class Model:
             empty.parent = root
             bpy.context.scene.collection.objects.link(empty)
         if spill:
-            _bake_spill(records, spill)
+            _bake_spill(records, spill, self.copies)
         _bake_occlusion(records, ao_distance, ao_samples)
         if save_blend:
             path = os.path.join(ROOT, "art", "blender", self.name + ".blend")
@@ -873,15 +890,20 @@ class Model:
             bpy.context.preferences.filepaths.save_version = 0
             bpy.ops.wm.save_as_mainfile(filepath=path, compress=True)
         size = self._write_glb(records)
-        total = 0
+        total = drawn = 0
         low, high = np.full(3, 1e9), np.full(3, -1e9)
         for r in records:
             count = len(r["tris"])
             total += count
             low, high = np.minimum(low, r["game"].min(0)), np.maximum(high, r["game"].max(0))
-            print(f"  {r['name']:<12}{r['kind']:<6}{count:>7} triangles")
+            twins = [m for source, m in self.copies.values() if source == r["name"]]
+            drawn += count * (1 + len(twins))
+            for m in twins:
+                place = r["game"] @ m[:3, :3].T + m[:3, 3]
+                low, high = np.minimum(low, place.min(0)), np.maximum(high, place.max(0))
+            print(f"  {r['name']:<12}{r['kind']:<6}{count:>7} triangles" + (f" x {1 + len(twins)}" if twins else ""))
         extent = high - low
-        print(f"{self.name}: {total} triangles, {size / 1024:.0f} KB, "
+        print(f"{self.name}: {drawn} triangles{f' ({total} in the file)' if self.copies else ''}, {size / 1024:.0f} KB, "
               f"length {extent[2]:.2f} span {extent[0]:.2f} height {extent[1]:.2f}, "
               f"min {np.round(low, 2)} max {np.round(high, 2)}")  # fmt: skip
 
@@ -953,6 +975,14 @@ class Model:
                     "indices": base + 4, "material": 0 if r["kind"] == "hull" else 1,
                 })  # fmt: skip
             meshes.append({"name": name, "primitives": primitives})
+            for twin, (source, m) in self.copies.items():
+                if source != name:
+                    continue
+                # An empty node: ModelLibrary places the geometry of the source there.
+                x, y, z = m[:3, :3] @ self.pivots.get(name, centre) + m[:3, 3]
+                nodes[0]["children"].append(len(nodes))
+                nodes.append({"name": twin, "translation": [-float(x), float(y), float(z)],
+                              "extras": {"copyOf": name, "turn": _quaternion(m[:3, :3])}})  # fmt: skip
             nodes[0]["children"].append(len(nodes))
             nodes.append({"name": name, "mesh": len(meshes) - 1, "scale": [float(half)] * 3,
                           "extras": {"uvScale": uv_scale, **self._pivot(name)},
@@ -991,6 +1021,12 @@ def _quaternion_from_z(target):
     axis = np.cross(z, target)
     q = np.array([*axis, 1 + d])
     return [float(x) for x in q / np.linalg.norm(q)]
+
+
+def _quaternion(r):
+    """Rotation matrix in game space as [x, y, z, w]."""
+    q = Matrix(r.tolist()).to_quaternion()
+    return [round(float(v), 7) for v in (q.x, q.y, q.z, q.w)]
 
 
 def _finish_mesh(geo, smooth):
@@ -1185,7 +1221,7 @@ def _bake_occlusion(records, distance, samples):
         mask.data.foreach_set("color", r["colours"].reshape(-1).astype(np.float32))
 
 
-def _bake_spill(records, gain):
+def _bake_spill(records, gain, copies):
     """Light from glowing faces on the alien surfaces near them, without shadows, into G.
 
     Those surfaces show no wear, so the channel is free. Stored as a square root, which keeps
@@ -1203,9 +1239,10 @@ def _bake_spill(records, gain):
         area = np.linalg.norm(cross, axis=1) / 2
         # The plasma of a heart is dark in most places.
         strength = np.where(packed[lit] // 16 == HEART - STRIP, 0.35, 1.0)
-        places.append(corners.mean(1))
-        facing.append(r["normals"][lit].mean(1))
-        power.append(r["colours"][lit, :, 3].mean(1) * area * strength)
+        for m in (np.eye(4), *(m for source, m in copies.values() if source == r["name"])):
+            places.append(corners.mean(1) @ m[:3, :3].T + m[:3, 3])
+            facing.append(r["normals"][lit].mean(1) @ m[:3, :3].T)
+            power.append(r["colours"][lit, :, 3].mean(1) * area * strength)
     if not places:
         return
     places, facing, power = np.concatenate(places), unit(np.concatenate(facing)), np.concatenate(power)
