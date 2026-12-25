@@ -33,8 +33,8 @@ const GRIP = 1.7;
  */
 export class PracticeDrone extends EnemyShip {
   readonly parts = new PartModel([{ id: 'hull', toughness: 40, isVital: true }]);
-  readonly shapes = [capsule('hull', [0, 0, -4], [0, 0, 5], 3.4)];
-  readonly boundingRadius = 8.5;
+  readonly shapes = [capsule('hull', [0, 0, -6], [0, 0, 7], 5)];
+  readonly boundingRadius = 12.5;
   override scrap = 1;
   protected readonly flight = { speed: 420, turnRate: 2.4, thrustResponse: 0.25 };
   private readonly radius: number;

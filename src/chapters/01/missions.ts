@@ -156,8 +156,8 @@ function* practise(m: Mission): Script {
   m.say(
     'engineer',
     t(
-      'Trạm vừa thả ba bia tập bắn. Chúng bay thẳng và không bắn trả: ngắm vào chấm nhỏ trước mũi chúng.',
-      'The station has sent three practice drones. They fly straight and never shoot back: aim at the small mark ahead of them.',
+      'Trạm vừa thả ba bia tập màu cam. Chúng lượn vòng trước mũi tàu và không bắn trả: ngắm vào chấm nhỏ phía trước chúng.',
+      'The station has sent three orange practice drones. They circle ahead of you and never shoot back: aim at the small mark in front of them.',
     ),
     9,
   );
