@@ -6,6 +6,7 @@ import type { PageFactory } from '../Page';
  */
 export const PAGES: Readonly<Record<string, () => Promise<PageFactory>>> = {
   flight: async () => (await import('./flightPage')).createFlightPage,
+  models: async () => (await import('./modelsPage')).createModelsPage,
 };
 
 export const DEFAULT_PAGE = 'flight';

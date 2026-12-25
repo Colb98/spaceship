@@ -1,0 +1,429 @@
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
+import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
+import type { Material } from '@babylonjs/core/Materials/material';
+import { Quaternion, Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector';
+import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
+import '@babylonjs/core/Meshes/instancedMesh';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { Scene } from '@babylonjs/core/scene';
+import '@babylonjs/loaders/glTF/2.0';
+
+import alienDroneUrl from '@assets/models/alien_drone.glb?url';
+import alienInterceptorUrl from '@assets/models/alien_interceptor.glb?url';
+import playerInterceptorUrl from '@assets/models/player_interceptor.glb?url';
+import stationFuelUrl from '@assets/models/station_fuel.glb?url';
+import stationRepairUrl from '@assets/models/station_repair.glb?url';
+
+import {
+  CanopyGlassMaterial,
+  HULL_MASK_KIND,
+  HULL_STATE_KIND,
+  HullMaterial,
+} from './materials/HullMaterial';
+import type { HullPaint } from './materials/HullMaterial';
+import { HullTextures } from './materials/HullTextures';
+import { PAINTS } from './materials/paints';
+import type { PaintName } from './materials/paints';
+
+interface ModelEntry {
+  url: string;
+  /** Livery it wears unless `create` is told otherwise. */
+  paint: PaintName;
+}
+
+/** Every model of the game. The names are the file names in assets/models. */
+const MODELS = {
+  player_interceptor: { url: playerInterceptorUrl, paint: 'player' },
+  alien_drone: { url: alienDroneUrl, paint: 'alien' },
+  alien_interceptor: { url: alienInterceptorUrl, paint: 'alien' },
+  station_fuel: { url: stationFuelUrl, paint: 'fuel' },
+  station_repair: { url: stationRepairUrl, paint: 'repair' },
+} as const satisfies Record<string, ModelEntry>;
+
+export type ModelName = keyof typeof MODELS;
+
+export const MODEL_NAMES = Object.keys(MODELS) as ModelName[];
+
+/** Geometry of one part, ready to be instanced. The origin is the centre of its bounds. */
+interface PartSource {
+  name: string;
+  center: Vector3;
+  radius: number;
+  hull: Mesh | null;
+  glass: Mesh | null;
+}
+
+interface PointSource {
+  name: string;
+  position: Vector3;
+  rotation: Quaternion;
+  radius: number;
+}
+
+interface ModelSource {
+  parts: PartSource[];
+  points: PointSource[];
+  radius: number;
+}
+
+/**
+ * Loads the ship, boss and station models and hands out copies of them. All copies of a part
+ * that wear the same paint are drawn in one call, whatever their damage.
+ */
+export class ModelLibrary {
+  private readonly textures: HullTextures;
+  private readonly glass: CanopyGlassMaterial;
+  private readonly paints = new Map<string, HullMaterial>();
+  private readonly loading = new Map<ModelName, Promise<void>>();
+  private readonly sources = new Map<ModelName, ModelSource>();
+  /** Part geometry by model, part and paint. */
+  private readonly painted = new Map<string, Mesh>();
+  private seed = 0;
+
+  constructor(private readonly scene: Scene) {
+    this.textures = new HullTextures(scene);
+    this.glass = new CanopyGlassMaterial('canopyGlass', scene);
+    for (const [name, paint] of Object.entries(PAINTS)) this.definePaint(name, paint);
+  }
+
+  /** Adds or replaces a paint. Ships choose one by name in `create`. */
+  definePaint(name: string, paint: Partial<HullPaint>): HullMaterial {
+    const existing = this.paints.get(name);
+    if (existing) {
+      Object.assign(existing.paint, paint);
+      return existing;
+    }
+    const material = new HullMaterial(`hull:${name}`, this.scene, this.textures, paint);
+    this.paints.set(name, material);
+    return material;
+  }
+
+  /** Loads a model once; later calls return the same promise. */
+  load(name: ModelName): Promise<void> {
+    let promise = this.loading.get(name);
+    if (!promise) {
+      promise = this.read(name);
+      this.loading.set(name, promise);
+    }
+    return promise;
+  }
+
+  /** Places a copy of a loaded model in the scene, in its own livery or in the given paint. */
+  create(name: ModelName, paint: string = MODELS[name].paint): ModelInstance {
+    const source = this.sources.get(name);
+    if (!source) throw new Error(`Model ${name} is not loaded`);
+    const material = this.paints.get(paint);
+    if (!material) throw new Error(`Paint ${paint} is not defined`);
+
+    const root = new TransformNode(name, this.scene);
+    root.rotationQuaternion = Quaternion.Identity();
+    this.seed = (this.seed + 0.618034) % 1;
+    const parts = new Map<string, ModelPart>();
+    source.parts.forEach((part, index) => {
+      const node = new TransformNode(part.name, this.scene);
+      node.rotationQuaternion = Quaternion.Identity();
+      node.position.copyFrom(part.center);
+      node.parent = root;
+      const state = new Vector4(0, (this.seed + index * 0.37) % 1, 1, 1);
+      const meshes: InstancedMesh[] = [];
+      const place = (geometry: Mesh | null, finish: Material): void => {
+        if (!geometry) return;
+        const original = this.paintedMesh(`${name}/${geometry.name}`, geometry, finish);
+        const mesh = original.createInstance(part.name);
+        mesh.instancedBuffers[HULL_STATE_KIND] = state;
+        mesh.parent = node;
+        mesh.isPickable = false;
+        meshes.push(mesh);
+      };
+      place(part.hull, material);
+      place(part.glass, this.glass);
+      parts.set(part.name, new ModelPart(part.name, node, meshes, part.radius, state));
+    });
+
+    const points = new Map<string, TransformNode>();
+    for (const point of source.points) {
+      const node = new TransformNode(point.name, this.scene);
+      node.position.copyFrom(point.position);
+      node.rotationQuaternion = point.rotation.clone();
+      node.scaling.setAll(point.radius);
+      node.parent = root;
+      points.set(point.name, node);
+    }
+    return new ModelInstance(root, parts, points, source.radius);
+  }
+
+  /** Advances flicker and embers. Call once per frame. */
+  update(frameSeconds: number): void {
+    for (const material of this.paints.values()) material.time += frameSeconds;
+  }
+
+  dispose(): void {
+    for (const mesh of this.painted.values()) mesh.dispose();
+    for (const source of this.sources.values()) {
+      for (const part of source.parts) {
+        part.hull?.dispose();
+        part.glass?.dispose();
+      }
+    }
+    for (const material of this.paints.values()) material.dispose();
+    this.glass.dispose();
+    this.textures.dispose();
+  }
+
+  private paintedMesh(key: string, geometry: Mesh, material: Material): Mesh {
+    const id = `${key}/${material.name}`;
+    let mesh = this.painted.get(id);
+    if (!mesh) {
+      mesh = geometry.clone(id);
+      mesh.material = material;
+      mesh.registerInstancedBuffer(HULL_STATE_KIND, 4);
+      mesh.instancedBuffers[HULL_STATE_KIND] = new Vector4(0, 0, 1, 1);
+      mesh.setEnabled(false);
+      this.painted.set(id, mesh);
+    }
+    return mesh;
+  }
+
+  private async read(name: ModelName): Promise<void> {
+    const container = await LoadAssetContainerAsync(MODELS[name].url, this.scene, {
+      pluginExtension: '.glb',
+    });
+    const parts = new Map<string, { hull?: Baked; glass?: Baked }>();
+    const points: PointSource[] = [];
+    // The loader turns glTF space into Babylon's with a mirrored root. Bake that into the
+    // vertices, so that nothing in the game ever meets a negative scale.
+    for (const mesh of container.meshes) {
+      if (!(mesh instanceof Mesh) || mesh.getTotalVertices() === 0) continue;
+      // A part with glass arrives as two primitives under a node with the part's name.
+      const holder = mesh.name.includes('_primitive') ? mesh.parent : null;
+      const partName = holder?.name ?? mesh.name;
+      const entry = parts.get(partName) ?? {};
+      entry[mesh.material?.name === 'glass' ? 'glass' : 'hull'] = bake(mesh);
+      parts.set(partName, entry);
+    }
+    for (const node of container.transformNodes) {
+      if (node.getChildren().length > 0 || parts.has(node.name)) continue;
+      points.push(readPoint(node));
+    }
+
+    let radius = 0;
+    const partSources = [...parts].map(([partName, { hull, glass }]): PartSource => {
+      const low = new Vector3(Infinity, Infinity, Infinity);
+      const high = low.scale(-1);
+      for (const baked of [hull, glass]) {
+        if (!baked) continue;
+        low.minimizeInPlace(baked.low);
+        high.maximizeInPlace(baked.high);
+      }
+      const center = low.add(high).scaleInPlace(0.5);
+      const half = high.subtract(low).length() / 2;
+      radius = Math.max(radius, center.length() + half);
+      const build = (baked: Baked | undefined, suffix: string): Mesh | null =>
+        baked ? createSource(`${partName}${suffix}`, baked, center, this.scene) : null;
+      return {
+        name: partName,
+        center,
+        radius: half,
+        hull: build(hull, ''),
+        glass: build(glass, '_glass'),
+      };
+    });
+    container.dispose();
+    this.sources.set(name, { parts: partSources, points, radius });
+  }
+}
+
+/** One copy of a model. Move it with `root.position` and `root.rotationQuaternion`. */
+export class ModelInstance {
+  constructor(
+    readonly root: TransformNode,
+    readonly parts: ReadonlyMap<string, ModelPart>,
+    /** Muzzles, nozzles, lights: +Z looks outwards, the scale is the radius. */
+    readonly points: ReadonlyMap<string, TransformNode>,
+    /** Distance from the origin to the farthest corner. */
+    readonly radius: number,
+  ) {}
+
+  part(name: string): ModelPart {
+    const part = this.parts.get(name);
+    if (!part) throw new Error(`Model ${this.root.name} has no part ${name}`);
+    return part;
+  }
+
+  point(name: string): TransformNode {
+    const point = this.points.get(name);
+    if (!point) throw new Error(`Model ${this.root.name} has no point ${name}`);
+    return point;
+  }
+
+  /** Brightness of the neon strips of all parts, 1 is the designed level. */
+  setStripGlow(level: number): void {
+    for (const part of this.parts.values()) part.setStripGlow(level);
+  }
+
+  dispose(): void {
+    // Parts may have been taken off the root, for example as wreckage.
+    for (const part of this.parts.values()) part.node.dispose();
+    this.root.dispose();
+  }
+}
+
+/** A part that can be damaged, hidden or broken off. Its node turns about its own centre. */
+export class ModelPart {
+  constructor(
+    readonly name: string,
+    readonly node: TransformNode,
+    readonly meshes: readonly InstancedMesh[],
+    /** Radius of the bounding sphere around the node, in metres. */
+    readonly radius: number,
+    private readonly state: Vector4,
+  ) {}
+
+  get damage(): number {
+    return this.state.x;
+  }
+
+  /**
+   * Visible damage from 0 to 1. Up to about 0.3 scratches and chipped paint, then soot, from
+   * 0.42 holes with glowing edges, above 0.45 strips go dark.
+   */
+  setDamage(amount: number): void {
+    this.state.x = Math.min(1, Math.max(0, amount));
+  }
+
+  /** Brightness of the neon strips, 1 is the designed level. */
+  setStripGlow(level: number): void {
+    this.state.z = level;
+  }
+
+  /** Brightness of engine faces: 0 off, 1 cruise, about 1.8 boost. */
+  setEngineGlow(level: number): void {
+    this.state.w = level;
+  }
+
+  setVisible(isVisible: boolean): void {
+    this.node.setEnabled(isVisible);
+  }
+}
+
+interface Baked {
+  positions: Float32Array;
+  normals: Float32Array;
+  uvs: Float32Array;
+  mask: Uint8Array;
+  indices: number[];
+  low: Vector3;
+  high: Vector3;
+}
+
+function bake(mesh: Mesh): Baked {
+  const world = mesh.computeWorldMatrix(true);
+  const read = (kind: string): Float32Array => {
+    const data = mesh.getVerticesData(kind, false, true);
+    if (!data) throw new Error(`Model part ${mesh.name} has no ${kind}`);
+    return Float32Array.from(data);
+  };
+  const positions = read(VertexBuffer.PositionKind);
+  const normals = read(VertexBuffer.NormalKind);
+  // Scales are uniform, so normals only need the rotation and a new length.
+  const low = new Vector3(Infinity, Infinity, Infinity);
+  const high = low.scale(-1);
+  for (let i = 0; i < positions.length; i += 3) {
+    Vector3.TransformCoordinatesFromFloatsToRef(
+      positions[i] ?? 0,
+      positions[i + 1] ?? 0,
+      positions[i + 2] ?? 0,
+      world,
+      scratch,
+    );
+    scratch.toArray(positions, i);
+    low.minimizeInPlace(scratch);
+    high.maximizeInPlace(scratch);
+    Vector3.TransformNormalFromFloatsToRef(
+      normals[i] ?? 0,
+      normals[i + 1] ?? 0,
+      normals[i + 2] ?? 0,
+      world,
+      scratch,
+    );
+    scratch.normalize().toArray(normals, i);
+  }
+  const indices = Array.from(mesh.getIndices() ?? []);
+  if (!facesOutwards(positions, normals, indices)) {
+    for (let i = 0; i < indices.length; i += 3) {
+      const first = indices[i] ?? 0;
+      indices[i] = indices[i + 1] ?? 0;
+      indices[i + 1] = first;
+    }
+  }
+  const mask = Uint8Array.from(read(VertexBuffer.ColorKind), (value) => Math.round(value * 255));
+  const uvScale = readUvScale(mesh);
+  const uvs = read(VertexBuffer.UVKind).map((value) => value * uvScale);
+  return { positions, normals, uvs, mask, indices, low, high };
+}
+
+/** Texture coordinates are packed to -1..1; the node says how many metres 1 stands for. */
+function readUvScale(mesh: Mesh): number {
+  for (const holder of [mesh, mesh.parent]) {
+    const metadata = holder?.metadata as { gltf?: { extras?: { uvScale?: unknown } } } | null;
+    const scale = metadata?.gltf?.extras?.uvScale;
+    if (typeof scale === 'number') return scale;
+  }
+  return 1;
+}
+
+/** Whether the winding agrees with the normals, by Babylon's convention. */
+function facesOutwards(positions: Float32Array, normals: Float32Array, indices: number[]): boolean {
+  const computed: number[] = [];
+  VertexData.ComputeNormals(positions, indices, computed);
+  let agreement = 0;
+  for (let i = 0; i < normals.length; i++) agreement += (computed[i] ?? 0) * (normals[i] ?? 0);
+  return agreement > 0;
+}
+
+function createSource(name: string, baked: Baked, center: Vector3, scene: Scene): Mesh {
+  const { positions } = baked;
+  for (let i = 0; i < positions.length; i += 3) {
+    positions[i] = (positions[i] ?? 0) - center.x;
+    positions[i + 1] = (positions[i + 1] ?? 0) - center.y;
+    positions[i + 2] = (positions[i + 2] ?? 0) - center.z;
+  }
+  const mesh = new Mesh(name, scene);
+  const data = new VertexData();
+  data.positions = positions;
+  data.normals = baked.normals;
+  data.uvs = baked.uvs;
+  data.indices = baked.indices;
+  data.applyToMesh(mesh);
+  mesh.setVerticesBuffer(
+    new VertexBuffer(scene.getEngine(), baked.mask, HULL_MASK_KIND, {
+      updatable: false,
+      stride: 4,
+      size: 4,
+      type: VertexBuffer.UNSIGNED_BYTE,
+      normalized: true,
+      useBytes: true,
+      takeBufferOwnership: true,
+    }),
+  );
+  // Only its painted clones belong to the scene.
+  scene.removeMesh(mesh);
+  return mesh;
+}
+
+function readPoint(node: TransformNode): PointSource {
+  const world = node.computeWorldMatrix(true);
+  const outward = Vector3.TransformNormal(Vector3.Forward(), world).normalize();
+  const up = Math.abs(outward.y) > 0.95 ? Vector3.Forward() : Vector3.Up();
+  const right = Vector3.Cross(up, outward).normalize();
+  return {
+    name: node.name,
+    position: world.getTranslation(),
+    rotation: Quaternion.RotationQuaternionFromAxis(right, Vector3.Cross(outward, right), outward),
+    radius: node.scaling.x,
+  };
+}
+
+const scratch = new Vector3();
