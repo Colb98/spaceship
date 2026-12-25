@@ -11,15 +11,18 @@ export const DOCK_RANGE = 260;
 const APPROACH_SECONDS = 2.4;
 const REPAIR_SECONDS_PER_STEP = 0.7;
 const FUEL_PER_SECOND = 45;
-const LEAVE_SPEED = 95;
+const LEAVE_SPEED = 150;
+const LEAVE_ACCELERATION = 110;
 
 /** Flies the ship into the bay, has it serviced, and sends it out again. */
 export class Docking {
-  phase: 'approach' | 'service' = 'approach';
+  phase: 'approach' | 'service' | 'leave' = 'approach';
   private time = 0;
   private repairTime = 0;
   private readonly startPosition: Vector3;
   private readonly startRotation: Quaternion;
+  private readonly around: Vector3;
+  private readonly lane: Vector3;
 
   constructor(
     readonly station: Station,
@@ -27,6 +30,22 @@ export class Docking {
   ) {
     this.startPosition = ship.position.clone();
     this.startRotation = ship.flight.heading.clone();
+    // Swing in through the open lane in front of the bay, and around the station when coming
+    // from behind, never through its walls.
+    forwardToRef(station.dockRotation, out);
+    const reach = station.boundingRadius;
+    this.lane = station.dockPosition.add(out.scale(reach * 1.6));
+    const offset = this.startPosition.subtract(station.position);
+    const behind = -Vector3.Dot(offset, out);
+    const side = offset.add(out.scale(behind));
+    if (side.lengthSquared() < 1) side.copyFrom(Vector3.UpReadOnly);
+    side.normalize();
+    const detour = smoothstep(-reach, reach * 0.4, behind);
+    this.around = Vector3.Lerp(
+      Vector3.Lerp(this.startPosition, this.lane, 0.5),
+      station.position.add(side.scale(reach * 3)),
+      detour,
+    );
   }
 
   /** Returns false when the ship is free again. */
@@ -37,9 +56,14 @@ export class Docking {
     if (this.phase === 'approach') {
       const share = smoothstep(0, APPROACH_SECONDS, this.time);
       place.copyFrom(ship.position);
-      // Swing in through the open lane in front of the bay, not through its walls.
-      forwardToRef(station.dockRotation, lane).scaleInPlace(130).addInPlace(station.dockPosition);
-      bezierToRef(this.startPosition, lane, station.dockPosition, share, ship.position);
+      bezierToRef(
+        this.startPosition,
+        this.around,
+        this.lane,
+        station.dockPosition,
+        share,
+        ship.position,
+      );
       ship.position.subtractToRef(place, ship.velocity).scaleInPlace(1 / dt);
       Quaternion.SlerpToRef(this.startRotation, station.dockRotation, share, attitude);
       ship.holdAttitude(attitude);
@@ -51,9 +75,19 @@ export class Docking {
       }
       return true;
     }
-    const isDone = station.service === 'repair' ? this.repair(world, ship, dt) : refuel(ship, dt);
-    if (!isDone && !wantsToLeave) return true;
-    forwardToRef(station.dockRotation, ship.velocity).scaleInPlace(LEAVE_SPEED);
+    if (this.phase === 'service') {
+      const isDone = station.service === 'repair' ? this.repair(world, ship, dt) : refuel(ship, dt);
+      if (isDone || wantsToLeave) this.phase = 'leave';
+      return true;
+    }
+    // Carry the ship clear of the walls before handing the controls back.
+    forwardToRef(station.dockRotation, out);
+    const speed = Math.min(LEAVE_SPEED, Vector3.Dot(ship.velocity, out) + LEAVE_ACCELERATION * dt);
+    out.scaleToRef(speed, ship.velocity);
+    ship.position.addInPlace(ship.velocity.scaleToRef(dt, place));
+    if (Vector3.Distance(ship.position, station.dockPosition) < station.boundingRadius * 1.2) {
+      return true;
+    }
     world.events.emit('undocked', { stationId: station.id });
     return false;
   }
@@ -82,17 +116,26 @@ function refuel(ship: PlayerShip, dt: number): boolean {
   return flight.fuel >= fuelCapacity;
 }
 
-function bezierToRef(from: Vector3, over: Vector3, to: Vector3, t: number, out: Vector3): void {
-  const a = (1 - t) * (1 - t);
-  const b = 2 * t * (1 - t);
-  const c = t * t;
-  out.set(
-    from.x * a + over.x * b + to.x * c,
-    from.y * a + over.y * b + to.y * c,
-    from.z * a + over.z * b + to.z * c,
+function bezierToRef(
+  a: Vector3,
+  b: Vector3,
+  c: Vector3,
+  d: Vector3,
+  t: number,
+  result: Vector3,
+): void {
+  const s = 1 - t;
+  const wa = s * s * s;
+  const wb = 3 * s * s * t;
+  const wc = 3 * s * t * t;
+  const wd = t * t * t;
+  result.set(
+    a.x * wa + b.x * wb + c.x * wc + d.x * wd,
+    a.y * wa + b.y * wb + c.y * wc + d.y * wd,
+    a.z * wa + b.z * wb + c.z * wc + d.z * wd,
   );
 }
 
 const place = new Vector3();
-const lane = new Vector3();
+const out = new Vector3();
 const attitude = new Quaternion();

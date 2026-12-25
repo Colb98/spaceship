@@ -1,3 +1,5 @@
+import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
+
 import type { ColliderShape } from '../collision';
 import { ScriptRunner } from '../Script';
 import type { Script } from '../Script';
@@ -14,6 +16,8 @@ export abstract class Boss extends EnemyShip {
   phase = 0;
   protected override readonly stunFactor: number = 0.25;
   protected readonly script = new ScriptRunner();
+  /** Way to a weak spot that is hidden inside, in world space: fly to `from`, then along to `to`. */
+  lane: { from: Vector3; to: Vector3 } | null = null;
   private isDormant = false;
 
   /** Stands still and cannot be hurt until the fight starts. */

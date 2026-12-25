@@ -37,7 +37,7 @@ const LAYOUTS: Readonly<Record<StationService, StationLayout>> = {
     ],
     boundingRadius: 95,
     dock: new Vector3(0, 0, 32),
-    toughness: 1500,
+    toughness: 4200,
   },
   repair: {
     shapes: [
@@ -48,7 +48,7 @@ const LAYOUTS: Readonly<Record<StationService, StationLayout>> = {
     ],
     boundingRadius: 112,
     dock: new Vector3(0, 2, 24),
-    toughness: 1800,
+    toughness: 4800,
   },
 };
 

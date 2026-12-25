@@ -94,7 +94,7 @@ export class Drone extends EnemyShip {
   private cooldown = 0;
 
   constructor(private readonly swarm: DroneSwarm) {
-    super('drone');
+    super('alien_drone');
     swarm.members.push(this);
   }
 

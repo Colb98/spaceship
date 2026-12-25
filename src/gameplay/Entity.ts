@@ -38,7 +38,7 @@ export abstract class Entity {
   abstract readonly boundingRadius: number;
 
   constructor(
-    /** Selects the model and the behaviour: `player`, `drone`, `broodmother`. */
+    /** Name of the model file, for example `alien_drone`; `player` for the player. */
     readonly kind: string,
     readonly faction: Faction,
   ) {}

@@ -93,6 +93,8 @@ const GRAZE_SPEED = 14;
 /** Closing speed that deals `CRASH_DAMAGE`; damage grows with the square of the speed. */
 const CRASH_SPEED = 150;
 const CRASH_DAMAGE = 150;
+/** Boosting head-on into something solid is always fatal, but not absurdly so. */
+const MAX_CRASH_DAMAGE = 700;
 const BOUNCE = 0.35;
 const GRAZE_EVENT_INTERVAL = 0.06;
 const COOLING_PER_SECOND = 0.42;
@@ -347,13 +349,16 @@ export class PlayerShip extends Entity {
       isGraze,
     });
     if (isGraze) return;
-    const amount = CRASH_DAMAGE * (impactSpeed / CRASH_SPEED) ** 2;
+    const other = world.entity(otherId);
+    // A drone is swatted aside, a frigate is a wall.
+    const mass = other ? clamp((other.boundingRadius / 30) ** 0.8, 0.12, 1) : 1;
+    const energy = CRASH_DAMAGE * (impactSpeed / CRASH_SPEED) ** 2;
+    const amount = Math.min(energy * mass, MAX_CRASH_DAMAGE * mass);
     const into = normal.scale(-1);
     const at = point.clone();
     const away = normal.clone();
-    const other = world.entity(otherId);
     world.damageEntity(this, part, amount, 'collision', at, away, into, otherId);
-    if (other) world.damageEntity(other, 'hull', amount, 'collision', at, into, away, this.id);
+    if (other) world.damageEntity(other, 'hull', energy, 'collision', at, into, away, this.id);
   }
 
   private updateAimPoint(world: World): void {

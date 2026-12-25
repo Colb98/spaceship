@@ -1,0 +1,254 @@
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+
+import type { HudMarker } from '@/contracts/hud';
+import type { Text } from '@/contracts/text';
+
+import type { Difficulty } from './CombatDirector';
+import { spawnDrones } from './enemies/Drone';
+import type { Drone } from './enemies/Drone';
+import type { EnemyShip } from './enemies/EnemyShip';
+import { Frigate } from './enemies/Frigate';
+import { Interceptor } from './enemies/Interceptor';
+import type { Entity } from './Entity';
+import { forwardToRef, lookRotationToRef, rotateToRef } from './mathUtils';
+import type { PlayerShip } from './PlayerShip';
+import { ScriptRunner } from './Script';
+import type { Script } from './Script';
+import { Station } from './Station';
+import type { StationService } from './Station';
+import type { World } from './World';
+
+export type Speaker = 'commander' | 'engineer' | 'scout' | 'scientist' | 'trader' | 'alien';
+
+export type MissionKind =
+  'patrol' | 'race' | 'defend' | 'escort' | 'assault' | 'recon' | 'rescue' | 'sabotage' | 'boss';
+
+export interface StationPlan {
+  id: string;
+  service: StationService;
+  position: Vector3;
+  /** Direction the docking bay opens to, radians around the vertical, 0 = towards +Z. */
+  yaw: number;
+}
+
+/** Everything about one mission. The script tells the story, the rest is known beforehand. */
+export interface MissionDef {
+  /** Chapter and number, for example `1-3`. The boss is number 5. */
+  id: string;
+  chapter: number;
+  kind: MissionKind;
+  title: Text;
+  briefing: Text;
+  /** Extra goal for the third star. The second star is finishing without a broken part. */
+  bonus: Text;
+  /** Scrap paid on success, on top of what was collected. */
+  reward: number;
+  stations: readonly StationPlan[];
+  start: { position: Vector3; yaw: number };
+  /** Places that generation keeps free of obstacles. */
+  clearings: readonly { position: Vector3; radius: number }[];
+  script: (mission: Mission) => Script;
+}
+
+export interface MissionMarker {
+  kind: HudMarker['kind'];
+  /** An entity to follow, or a fixed place. */
+  target: Entity | Vector3;
+  label: Text | null;
+}
+
+export type MissionStatus = 'running' | 'won' | 'lost';
+
+/** One attempt at a mission: runs its script and keeps track of goals and messages. */
+export class Mission {
+  status: MissionStatus = 'running';
+  lossReason: Text | null = null;
+  objective: { title: Text; detail: Text; progress: (() => number) | null } | null = null;
+  message: { speaker: Speaker; text: Text; until: number } | null = null;
+  readonly markers: MissionMarker[] = [];
+  readonly stations = new Map<string, Station>();
+  /** Simulation time at which the clock runs out, or null. */
+  deadline: number | null = null;
+  bonusFailed = false;
+  bonusDone = false;
+  /** A part of the ship broke at some point. */
+  wasPartBroken = false;
+  kills = 0;
+
+  private readonly runner = new ScriptRunner();
+  private readonly guards: { isLost: () => boolean; reason: Text }[] = [];
+
+  constructor(
+    readonly def: MissionDef,
+    readonly world: World,
+    readonly player: PlayerShip,
+  ) {
+    for (const plan of def.stations) {
+      const rotation = Quaternion.RotationAxis(Vector3.UpReadOnly, plan.yaw);
+      const station = world.spawn(new Station(plan.service, plan.position, rotation));
+      this.stations.set(plan.id, station);
+    }
+    player.place(def.start.position, Quaternion.RotationAxis(Vector3.UpReadOnly, def.start.yaw));
+    world.events.on('explosion', ({ entityId }) => {
+      if (world.entity(entityId)?.faction === 'alien') this.kills++;
+    });
+    world.events.on('partChanged', ({ entityId, state }) => {
+      if (entityId === player.id && state === 3) this.wasPartBroken = true;
+    });
+    this.runner.start(def.script(this));
+  }
+
+  get difficulty(): Difficulty {
+    return this.world.director.difficulty;
+  }
+
+  /** 1 for winning, 2 without a broken part, 3 with the bonus goal as well. */
+  get stars(): number {
+    if (this.status !== 'won') return 0;
+    return 1 + (this.wasPartBroken ? 0 : 1) + (this.bonusDone && !this.bonusFailed ? 1 : 0);
+  }
+
+  step(dt: number): void {
+    if (this.status !== 'running') return;
+    if (!this.player.isAlive) {
+      this.lose(DESTROYED);
+      return;
+    }
+    for (const { isLost, reason } of this.guards) {
+      if (!isLost()) continue;
+      this.lose(reason);
+      return;
+    }
+    if (this.message && this.world.time > this.message.until) this.message = null;
+    this.runner.step(dt);
+    if (!this.runner.isRunning) {
+      this.status = 'won';
+      this.objective = null;
+      this.markers.length = 0;
+    }
+  }
+
+  lose(reason: Text): void {
+    if (this.status !== 'running') return;
+    this.status = 'lost';
+    this.lossReason = reason;
+    this.runner.stop();
+  }
+
+  /** The mission is lost as soon as the condition holds. */
+  loseWhen(isLost: () => boolean, reason: Text): void {
+    this.guards.push({ isLost, reason });
+  }
+
+  goal(title: Text, detail: Text, progress: (() => number) | null = null): void {
+    this.objective = { title, detail, progress };
+  }
+
+  /** Radio message. Later messages replace earlier ones. */
+  say(speaker: Speaker, text: Text, seconds = 6): void {
+    this.message = { speaker, text, until: this.world.time + seconds };
+  }
+
+  mark(
+    target: Entity | Vector3,
+    kind: HudMarker['kind'] = 'objective',
+    label: Text | null = null,
+  ): MissionMarker {
+    const marker: MissionMarker = { kind, target, label };
+    this.markers.push(marker);
+    return marker;
+  }
+
+  unmark(marker: MissionMarker): void {
+    const index = this.markers.indexOf(marker);
+    if (index >= 0) this.markers.splice(index, 1);
+  }
+
+  station(id: string): Station {
+    const station = this.stations.get(id);
+    if (!station) throw new Error(`Mission ${this.def.id} has no station ${id}`);
+    return station;
+  }
+
+  /** Point relative to the ship as it flies now: ahead, to the right, above. */
+  around(ahead: number, right = 0, above = 0): Vector3 {
+    const offset = new Vector3(right, above, ahead);
+    rotateToRef(offset, this.player.flight.heading, offset);
+    return offset.addInPlace(this.player.position);
+  }
+
+  distanceTo(point: Vector3): number {
+    return Vector3.Distance(this.player.position, point);
+  }
+
+  drones(count: number, at: Vector3, prey?: Entity): Drone[] {
+    return this.brief(spawnDrones(this.world, count, this.clear(at)), prey);
+  }
+
+  interceptors(count: number, at: Vector3, prey?: Entity): Interceptor[] {
+    const ships = Array.from({ length: count }, (_, i) => {
+      const ship = new Interceptor();
+      const place = at.add(new Vector3((i - (count - 1) / 2) * 60, (i % 2) * 30, 0));
+      return this.enter(ship, this.clear(place));
+    });
+    return this.brief(ships, prey);
+  }
+
+  frigate(at: Vector3, anchor: Vector3 | null = null, prey?: Entity): Frigate {
+    const frigate = this.enter(new Frigate(), this.clear(at, 160));
+    frigate.anchor = anchor;
+    this.brief([frigate], prey);
+    return frigate;
+  }
+
+  /** Spawns an enemy that faces the player. */
+  enter<T extends EnemyShip>(ship: T, at: Vector3): T {
+    const toPlayer = this.player.position.subtract(at).normalize();
+    lookRotationToRef(toPlayer, Vector3.UpReadOnly, ship.rotation);
+    ship.position.copyFrom(at);
+    forwardToRef(ship.rotation, ship.velocity).scaleInPlace(80);
+    return this.world.spawn(ship);
+  }
+
+  /** Condition for scripts: at most `left` of the entities are still alive. */
+  gone(entities: readonly Entity[], left = 0): () => boolean {
+    return () => entities.filter((entity) => entity.isAlive).length <= left;
+  }
+
+  /** Share of the entities that are destroyed, for progress displays. */
+  share(entities: readonly Entity[]): () => number {
+    return () => entities.filter((entity) => !entity.isAlive).length / entities.length;
+  }
+
+  /** Moves a spawn point out of rocks and planets. */
+  private clear(at: Vector3, radius = 40): Vector3 {
+    const place = at.clone();
+    for (let i = 0; i < 24; i++) {
+      const rock = this.world.obstacles.near(place, radius).find((obstacle) => {
+        return Vector3.Distance(obstacle.position, place) < obstacle.radius + radius;
+      });
+      if (!rock) break;
+      const away = place.subtract(rock.position);
+      if (away.lengthSquared() < 1) away.set(0, 1, 0);
+      place.copyFrom(rock.position).addInPlace(away.normalize().scale(rock.radius + radius * 1.1));
+    }
+    for (const body of this.world.bodies) {
+      const away = place.subtract(body.position);
+      const reach = body.radius + radius * 4;
+      if (away.length() < reach) {
+        place.copyFrom(body.position).addInPlace(away.normalize().scale(reach));
+      }
+    }
+    return place;
+  }
+
+  private brief<T extends EnemyShip>(ships: T[], prey: Entity | undefined): T[] {
+    if (prey) for (const ship of ships) ship.preferredPreyId = prey.id;
+    return ships;
+  }
+}
+
+const DESTROYED: Text = {
+  vi: 'Tàu của bạn đã bị phá huỷ',
+  en: 'Your ship was destroyed',
+};

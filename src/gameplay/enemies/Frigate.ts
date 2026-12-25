@@ -72,6 +72,10 @@ export class Frigate extends EnemyShip {
   private readonly cooldowns = TURRETS.map((_, i) => 1 + i * 0.45);
   private lanceCooldown = 7;
 
+  constructor() {
+    super('alien_frigate');
+  }
+
   get isCoreOpen(): boolean {
     return this.parts.countBroken(TURRET_IDS) >= CORE_OPENS_AFTER;
   }

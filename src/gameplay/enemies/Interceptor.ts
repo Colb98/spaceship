@@ -58,6 +58,10 @@ export class Interceptor extends EnemyShip {
   private damageTaken = 0;
   private jink = 1;
 
+  constructor() {
+    super('alien_interceptor');
+  }
+
   override onDamaged(damage: { amount: number }): void {
     this.damageTaken += damage.amount;
   }

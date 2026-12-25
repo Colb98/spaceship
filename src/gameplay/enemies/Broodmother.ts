@@ -39,7 +39,8 @@ const SHAPES: readonly ColliderShape[] = [
   box('hull', 0, 0, 130, 45, 28, 60),
 ];
 
-const MAX_DRONES = 16;
+const DRONES_PER_BAY = 3;
+const MAX_DRONES = 12;
 
 /**
  * Boss of chapter 1. Phases: her four hatcheries launch drones; with two gone she adds the
@@ -48,13 +49,13 @@ const MAX_DRONES = 16;
 export class Broodmother extends Boss {
   readonly phases = 3;
   readonly parts = new PartModel([
-    { id: 'core', toughness: 900, isVital: true, armour: 1 },
+    { id: 'core', toughness: 760, isVital: true, armour: 1 },
     { id: 'hull', toughness: 1e6, overflow: 0, armour: 1 },
     { id: 'door', toughness: 1e6, overflow: 0, armour: 1 },
-    ...BAY_IDS.map((id) => ({ id, toughness: 420, overflow: 0 })),
-    { id: 'laser', toughness: 380, overflow: 0 },
-    { id: 'launcher', toughness: 380, overflow: 0 },
-    { id: 'emitter', toughness: 380, overflow: 0 },
+    ...BAY_IDS.map((id) => ({ id, toughness: 300, overflow: 0 })),
+    { id: 'laser', toughness: 300, overflow: 0 },
+    { id: 'launcher', toughness: 300, overflow: 0 },
+    { id: 'emitter', toughness: 300, overflow: 0 },
   ]);
   shapes = SHAPES;
   readonly boundingRadius = 232;
@@ -82,6 +83,7 @@ export class Broodmother extends Boss {
     if (phase !== 3) return;
     this.shapes = withoutParts(SHAPES, new Set(['door']));
     this.parts.setArmour('core', 0);
+    this.lane = { from: new Vector3(), to: new Vector3() };
     const door = rotateToRef(new Vector3(0, 0, -186), this.rotation, new Vector3());
     door.addInPlace(this.position);
     world.events.emit('partChanged', {
@@ -112,6 +114,10 @@ export class Broodmother extends Boss {
     }
     const share = dampFactor(this.flight.thrustResponse, dt);
     Vector3.LerpToRef(this.velocity, direction, share, this.velocity);
+    if (this.lane) {
+      rotateToRef(LANE_START, this.rotation, this.lane.from).addInPlace(this.position);
+      rotateToRef(CORE, this.rotation, this.lane.to).addInPlace(this.position);
+    }
   }
 
   protected *attacks(world: World, phase: number): Script {
@@ -139,9 +145,9 @@ export class Broodmother extends Boss {
   private *launchDrones(world: World): Script {
     this.drones = this.drones.filter((drone) => drone.isAlive);
     for (const { id, at } of BAYS) {
-      if (!this.works(id) || this.drones.length + 4 > MAX_DRONES) continue;
+      if (!this.works(id) || this.drones.length + DRONES_PER_BAY > MAX_DRONES) continue;
       const exit = rotateToRef(at.scale(1.35), this.rotation, new Vector3());
-      this.drones.push(...spawnDrones(world, 4, exit.addInPlace(this.position)));
+      this.drones.push(...spawnDrones(world, DRONES_PER_BAY, exit.addInPlace(this.position)));
       yield 0.8;
     }
   }
@@ -238,6 +244,7 @@ function box(
   return { kind: 'box', part, center: new Vector3(x, y, z), half: new Vector3(hx, hy, hz) };
 }
 
+const LANE_START = new Vector3(0, 0, -620);
 const LASER = new Vector3(0, 84, 90);
 const CORE = new Vector3(0, 0, 8);
 const direction = new Vector3();
