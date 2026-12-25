@@ -106,7 +106,7 @@ export function installFakeAudio(): FakeAudioContext {
     AudioContext: function createContext() {
       return context;
     },
-    fetch: (url: string) => Promise.resolve({ arrayBuffer: () => Promise.resolve(url) }),
+    fetch: (url: string) => Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(url) }),
   });
   return context;
 }

@@ -8,6 +8,8 @@
 
 /** Start of the address of a packed model inside the page. */
 export const PACKED_PREFIX = 'data:model/x-packed;base64,';
+/** End of the address of a packed model that is a file of its own, in the web build. */
+export const PACKED_SUFFIX = '.pack';
 
 interface Gltf {
   accessors?: { bufferView?: number; byteOffset?: number; componentType: number }[];
@@ -101,10 +103,15 @@ export function unpackModel(packed: Uint8Array): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-/** Address of a packed and compressed model, to be written into the page. For the build. */
-export async function packedUrl(glb: Uint8Array): Promise<string> {
+/** A packed and compressed model. For the build. */
+export async function packedFile(glb: Uint8Array): Promise<Uint8Array> {
   const body = new Blob([packModel(glb)]).stream().pipeThrough(new CompressionStream('deflate'));
-  const bytes = new Uint8Array(await new Response(body).arrayBuffer());
+  return new Uint8Array(await new Response(body).arrayBuffer());
+}
+
+/** The same as an address, to be written into the page. For the standalone build. */
+export async function packedUrl(glb: Uint8Array): Promise<string> {
+  const bytes = await packedFile(glb);
   let text = '';
   for (let i = 0; i < bytes.length; i += 32_768) {
     text += String.fromCharCode(...bytes.subarray(i, i + 32_768));
@@ -115,8 +122,10 @@ export async function packedUrl(glb: Uint8Array): Promise<string> {
 /** Loads a model from its address, packed or not. */
 export async function fetchModel(url: string): Promise<Uint8Array<ArrayBuffer>> {
   const response = await fetch(url);
-  if (!url.startsWith(PACKED_PREFIX)) return new Uint8Array(await response.arrayBuffer());
-  if (!response.body) throw new Error('The page holds an empty model');
+  if (!response.ok) throw new Error(`Cannot load ${url}: ${String(response.status)}`);
+  const isPacked = url.startsWith(PACKED_PREFIX) || url.endsWith(PACKED_SUFFIX);
+  if (!isPacked) return new Uint8Array(await response.arrayBuffer());
+  if (!response.body) throw new Error('This model is empty');
   const inflated = response.body.pipeThrough(new DecompressionStream('deflate'));
   return unpackModel(new Uint8Array(await new Response(inflated).arrayBuffer()));
 }

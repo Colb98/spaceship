@@ -50,6 +50,7 @@ export const trackNames = (): string[] => [...tracks.keys()];
 /** Loads and decodes a recording. In the standalone build the address holds the data itself. */
 export async function decode(context: BaseAudioContext, url: string): Promise<AudioBuffer> {
   const response = await fetch(url);
+  if (!response.ok) throw new Error(`Cannot load ${url}: ${String(response.status)}`);
   return context.decodeAudioData(await response.arrayBuffer());
 }
 
