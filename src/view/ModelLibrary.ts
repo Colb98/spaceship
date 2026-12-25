@@ -11,15 +11,25 @@ import type { Node } from '@babylonjs/core/node';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0';
 
+import alienAceUrl from '@assets/models/alien_ace.glb?url';
+import alienBlinkerUrl from '@assets/models/alien_blinker.glb?url';
+import alienBomberUrl from '@assets/models/alien_bomber.glb?url';
 import alienCourierUrl from '@assets/models/alien_courier.glb?url';
 import alienDroneUrl from '@assets/models/alien_drone.glb?url';
 import alienInterceptorUrl from '@assets/models/alien_interceptor.glb?url';
 import alienFrigateUrl from '@assets/models/alien_frigate.glb?url';
+import alienLancerUrl from '@assets/models/alien_lancer.glb?url';
 import alienMineUrl from '@assets/models/alien_mine.glb?url';
+import alienLeechUrl from '@assets/models/alien_leech.glb?url';
+import alienMinelayerUrl from '@assets/models/alien_minelayer.glb?url';
+import alienPhantomUrl from '@assets/models/alien_phantom.glb?url';
+import alienStormcallerUrl from '@assets/models/alien_stormcaller.glb?url';
 import bossBroodmotherUrl from '@assets/models/boss_broodmother.glb?url';
 import pickupCoreUrl from '@assets/models/pickup_core.glb?url';
 import pickupScrapUrl from '@assets/models/pickup_scrap.glb?url';
+import playerGunshipUrl from '@assets/models/player_gunship.glb?url';
 import playerInterceptorUrl from '@assets/models/player_interceptor.glb?url';
+import playerVanguardUrl from '@assets/models/player_vanguard.glb?url';
 import projectileMissileUrl from '@assets/models/projectile_missile.glb?url';
 import propBuoyUrl from '@assets/models/prop_buoy.glb?url';
 import stationFuelUrl from '@assets/models/station_fuel.glb?url';
@@ -45,9 +55,19 @@ interface ModelEntry {
 /** Every model of the game. The names are the file names in assets/models. */
 const MODELS = {
   player_interceptor: { url: playerInterceptorUrl, paint: 'player' },
+  player_gunship: { url: playerGunshipUrl, paint: 'player' },
+  player_vanguard: { url: playerVanguardUrl, paint: 'player' },
   alien_drone: { url: alienDroneUrl, paint: 'alien' },
   alien_interceptor: { url: alienInterceptorUrl, paint: 'alien' },
   alien_courier: { url: alienCourierUrl, paint: 'alien' },
+  alien_phantom: { url: alienPhantomUrl, paint: 'alienPhantom' },
+  alien_bomber: { url: alienBomberUrl, paint: 'alienHeavy' },
+  alien_lancer: { url: alienLancerUrl, paint: 'alienCrystal' },
+  alien_stormcaller: { url: alienStormcallerUrl, paint: 'alienStorm' },
+  alien_minelayer: { url: alienMinelayerUrl, paint: 'alienFlesh' },
+  alien_leech: { url: alienLeechUrl, paint: 'alien' },
+  alien_blinker: { url: alienBlinkerUrl, paint: 'alienRift' },
+  alien_ace: { url: alienAceUrl, paint: 'alienAce' },
   alien_mine: { url: alienMineUrl, paint: 'alienSmall' },
   alien_frigate: { url: alienFrigateUrl, paint: 'alienWarship' },
   boss_broodmother: { url: bossBroodmotherUrl, paint: 'alienMother' },

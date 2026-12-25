@@ -46,6 +46,86 @@ export const PAINTS = {
     stripIntensity: 6,
     detailScale: 0.4,
   },
+  /**
+   * The phantom: smooth and nearly black. The strips are only embers; the game raises
+   * `setStripGlow` to about 4 while it strikes.
+   */
+  alienPhantom: {
+    shell: new Color3(0.045, 0.034, 0.075),
+    veins: 0.25,
+    strip: new Color3(0.62, 0.16, 1),
+    stripIntensity: 1.8,
+    engine: new Color3(0.4, 0.14, 1),
+    engineIntensity: 2.4,
+    detailScale: 3,
+    grime: 0.2,
+  },
+  /** Bombers: a thicker hide with coarser plates, magenta heat. */
+  alienHeavy: {
+    shell: new Color3(0.095, 0.052, 0.125),
+    veins: 0.6,
+    strip: new Color3(0.95, 0.1, 0.82),
+    stripIntensity: 6.5,
+    engine: new Color3(0.56, 0.13, 1),
+    engineIntensity: 7,
+    detailScale: 2,
+    grime: 0.3,
+  },
+  /** Lancers and everything that grows crystal: cold violet light in a darker shell. */
+  alienCrystal: {
+    shell: new Color3(0.085, 0.06, 0.18),
+    veins: 0.45,
+    strip: new Color3(0.52, 0.17, 1),
+    stripIntensity: 7,
+    engine: new Color3(0.36, 0.2, 1),
+    engineIntensity: 7,
+    detailScale: 1.5,
+    grime: 0.2,
+  },
+  /** Stormcallers: slate shell, light like lightning, close to white. */
+  alienStorm: {
+    shell: new Color3(0.07, 0.075, 0.16),
+    veins: 0.6,
+    strip: new Color3(0.4, 0.42, 1),
+    stripIntensity: 8,
+    engine: new Color3(0.42, 0.2, 1),
+    engineIntensity: 7,
+    detailScale: 1.4,
+    grime: 0.2,
+  },
+  /** Living flesh of the Verdant Maw: green light organs, rose gills (engine channel). */
+  alienFlesh: {
+    shell: new Color3(0.13, 0.14, 0.12),
+    veins: 0.8,
+    strip: new Color3(0.22, 1, 0.3),
+    stripIntensity: 5.5,
+    engine: new Color3(1, 0.2, 0.62),
+    engineIntensity: 6,
+    detailScale: 1.7,
+    grime: 0.3,
+  },
+  /** Blinkers: hewn plates, smooth and black, around the ultraviolet light of a rift. */
+  alienRift: {
+    shell: new Color3(0.05, 0.045, 0.105),
+    veins: 0.15,
+    strip: new Color3(0.34, 0.2, 1),
+    stripIntensity: 9,
+    engine: new Color3(0.4, 0.24, 1),
+    engineIntensity: 8,
+    detailScale: 2.6,
+    grime: 0.2,
+  },
+  /** The ace: black lacquer, clean, with hot pink light. Its gold is a surface of the model. */
+  alienAce: {
+    shell: new Color3(0.03, 0.022, 0.045),
+    veins: 0,
+    strip: new Color3(1, 0.2, 0.72),
+    stripIntensity: 8,
+    engine: new Color3(0.8, 0.26, 1),
+    engineIntensity: 8,
+    detailScale: 2.4,
+    grime: 0.1,
+  },
   /** The same shell on warships: larger plates, thinner light. */
   alienWarship: {
     shell: new Color3(0.05, 0.034, 0.08),
