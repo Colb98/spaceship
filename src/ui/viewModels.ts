@@ -39,6 +39,14 @@ export interface MissionView {
   progress: Progress;
   /** 0 to 3. */
   stars: number;
+  /** Fastest win, or null when there is none or it was won before times were kept. */
+  bestSeconds?: number | null;
+}
+
+/** Something a boss leaves behind for the player. */
+export interface Unlock {
+  kind: 'weapon' | 'ammo' | 'ability' | 'hull' | 'mode' | 'level';
+  id: string;
 }
 
 export interface SystemView {
@@ -48,6 +56,9 @@ export interface SystemView {
   id: string;
   progress: Progress;
   missions: readonly MissionView[];
+  /** The player has got as far as its boss, so the name of it is no secret any more. */
+  isBossKnown: boolean;
+  unlocks: readonly Unlock[];
 }
 
 export interface StarMapView {
@@ -92,8 +103,6 @@ export interface BriefingView {
   starGoals: readonly LocalText[];
   reward: Reward;
   loadout: LoadoutView;
-  /** Picture of the chapter, when there is one. */
-  pictureUrl?: string;
 }
 
 export interface BriefingActions {
@@ -345,7 +354,7 @@ export interface ResultView {
   partsBroken: number;
   stars: readonly { goal: LocalText; isEarned: boolean }[];
   reward: Reward;
-  unlocks: readonly { kind: 'weapon' | 'ammo' | 'ability' | 'hull' | 'mode'; id: string }[];
+  unlocks: readonly Unlock[];
   hasNext: boolean;
   /** The workshop has something the player can pay for. */
   canBuy?: boolean;
@@ -362,6 +371,7 @@ export type DefeatCause = 'hull' | 'collision' | 'heavyAttack' | 'objective' | '
 
 export interface GameOverView {
   missionId: string;
+  systemId: string;
   cause: DefeatCause;
   /** What exactly went wrong, in place of the general words for the cause. */
   reason?: LocalText | null;
@@ -452,6 +462,8 @@ export interface CreditsView {
 export interface LoadingView {
   /** System being jumped to, or null for the first start of the game. */
   systemId: string | null;
+  /** What it is for: decides on the picture. `endless` for a run of the endless mode. */
+  missionId?: string;
   /** 0 to 1. */
   progress: number;
   /** Which tip to show; any whole number. */

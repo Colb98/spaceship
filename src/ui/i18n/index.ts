@@ -29,7 +29,6 @@ export type TextGroup =
   | 'systemMood'
   | 'systemRule'
   | 'systemTeaser'
-  | 'systemUnlock'
   | 'upgrade'
   | 'upgradeInfo'
   | 'weapon'

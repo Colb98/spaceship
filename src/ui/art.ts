@@ -42,6 +42,36 @@ const portraits = byId(
   }),
 );
 
+// Only addresses: each of these is loaded by the screen that shows it. Any of them may be missing.
+const missions = byId(
+  import.meta.glob<string>('../../assets/ui/missions/*.webp', {
+    eager: true,
+    query: '?url',
+    import: 'default',
+  }),
+);
+const bosses = byId(
+  import.meta.glob<string>('../../assets/ui/bosses/*.webp', {
+    eager: true,
+    query: '?url',
+    import: 'default',
+  }),
+);
+
+/** Light of each star system: the rim around its boss, and the glow behind it. */
+const SYSTEM_COLOURS: Readonly<Record<string, string>> = {
+  heliosReach: '#ffc65c',
+  cryoVeil: '#86bdff',
+  emberForge: '#ff8a3d',
+  verdantMaw: '#86e05a',
+  prismExpanse: '#d3c8ff',
+  ironGraveyard: '#93a2ff',
+  tempestCrown: '#63d6e8',
+  binaryRift: '#b991ff',
+  citadelLine: '#ffd8a0',
+  nullCrown: '#ff9d52',
+};
+
 /** One rule per glyph, so the picture data is in the page once and not in every icon. */
 const glyphRules = document.createElement('style');
 glyphRules.textContent = [...glyphs]
@@ -69,6 +99,62 @@ export function itemPicture(id: string, className = ''): HTMLImageElement {
 /** Picture of a star system, by the id of the chapter; `unknown` for one without a route. */
 export function systemPicture(id: string, className = ''): HTMLImageElement {
   return picture(systems.get(id) ?? systems.get('unknown'), `system-picture ${className}`);
+}
+
+/** Colour of the light in a star system, by the id of the chapter. */
+export function systemColour(id: string): string {
+  return SYSTEM_COLOURS[id] ?? '#a8dcec';
+}
+
+/** Address of the picture of a mission, `3-2` or `endless`, or null when there is none. */
+export function missionPictureUrl(id: string): string | null {
+  return missions.get(id) ?? null;
+}
+
+/** Address of the cut-out of the boss of a chapter, or null when there is none. */
+export function bossPictureUrl(chapter: number): string | null {
+  return bosses.get(String(chapter)) ?? null;
+}
+
+/** Large pictures shown last. Held here, so the browser has them at hand when a screen comes back. */
+const recent = new Map<string, HTMLImageElement>();
+const MOST_RECENT = 20;
+
+/**
+ * A large picture, loaded only now. Its place on the page is fixed by its class; it fades in once
+ * it is decoded, and at once when it was shown a moment ago. `onSettled` tells whether it came.
+ */
+export function latePicture(
+  url: string,
+  className: string,
+  onSettled: (isShown: boolean) => void = () => undefined,
+): HTMLImageElement {
+  const image = picture(url, `late-picture ${className}`);
+  recent.delete(url);
+  recent.set(url, image);
+  for (const old of recent.keys()) {
+    if (recent.size <= MOST_RECENT) break;
+    recent.delete(old);
+  }
+  if (image.complete && image.naturalWidth > 0) {
+    // From memory: an empty frame in between would be seen as a flicker.
+    image.decoding = 'sync';
+    image.classList.add('is-ready', 'is-instant');
+    queueMicrotask(() => {
+      onSettled(true);
+    });
+    return image;
+  }
+  image.decode().then(
+    () => {
+      image.classList.add('is-ready');
+      onSettled(true);
+    },
+    () => {
+      onSettled(false);
+    },
+  );
+  return image;
 }
 
 /** Address of the portrait of a radio speaker, or undefined for an unknown one. */

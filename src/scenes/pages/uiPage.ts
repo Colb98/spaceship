@@ -241,6 +241,7 @@ function createScreens(
     loading: () =>
       new LoadingScreen({
         systemId: options.get('tab') === 'start' ? null : 'emberForge',
+        missionId: '3-2',
         progress: 0.64,
         tip: 1,
       }),

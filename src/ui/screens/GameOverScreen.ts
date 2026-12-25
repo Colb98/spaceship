@@ -1,13 +1,17 @@
+import { missionPictureUrl } from '../art';
 import { partList, shipDiagram } from '../controls';
 import { el } from '../dom';
 import { richText } from '../hints';
 import { localize, t, tId } from '../i18n';
+import { ScenePicture } from '../ScenePicture';
 import { Screen } from '../Screen';
 import type { GameOverActions, GameOverView } from '../viewModels';
 import { menuItem } from './TitleScreen';
 
 /** After the ship is lost: why it happened, and the ways to go on. */
 export class GameOverScreen extends Screen {
+  private readonly scene = new ScenePicture('screen-scene');
+
   constructor(
     private view: GameOverView,
     private readonly actions: GameOverActions,
@@ -26,7 +30,11 @@ export class GameOverScreen extends Screen {
 
   protected build(): (Node | null)[] {
     const { view, actions } = this;
+    const hasPicture = missionPictureUrl(view.missionId) !== null;
+    if (hasPicture) this.scene.show(view.missionId, view.systemId);
     return [
+      hasPicture ? this.scene.root : null,
+      hasPicture ? el('div', 'over-shade') : null,
       el('div', 'over-noise'),
       el(
         'main',

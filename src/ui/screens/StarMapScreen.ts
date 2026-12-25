@@ -1,9 +1,11 @@
-import { glyph, PICTURES, systemPicture } from '../art';
-import { backButton, button, stars, wallet } from '../controls';
+import { bossPictureUrl, glyph, latePicture, PICTURES, systemColour, systemPicture } from '../art';
+import { backButton, button } from '../controls';
 import { el, svg } from '../dom';
 import { t, tId } from '../i18n';
+import { ScenePicture } from '../ScenePicture';
 import { Screen } from '../Screen';
-import type { MissionView, StarMapActions, StarMapView, SystemView } from '../viewModels';
+import type { StarMapActions, StarMapView, SystemView } from '../viewModels';
+import { chapterPanel, nextOf } from './ChapterPanel';
 
 /** Places of the ten systems on the chart, percent of its width and height. */
 const PLACES: readonly (readonly [number, number])[] = [
@@ -17,13 +19,14 @@ const PLACES: readonly (readonly [number, number])[] = [
   [24, 45],
   [43, 25],
   // The dark hole in the picture.
-  [79.5, 19.5],
+  [77.6, 19.5],
 ];
 const SHARDS = 9;
 
 /** Chart of the ten star systems with the missions of the selected one. */
 export class StarMapScreen extends Screen {
   private selected: number;
+  private readonly scene = new ScenePicture('chapter-scene');
 
   constructor(
     private view: StarMapView,
@@ -31,6 +34,16 @@ export class StarMapScreen extends Screen {
   ) {
     super('map');
     this.selected = view.selectedChapter;
+    // With the mouse and with the keys alike: whatever has the focus is what is looked at.
+    this.root.addEventListener('focusin', ({ target }) => {
+      const system = this.system;
+      if (!system || !(target instanceof HTMLElement)) return;
+      this.showScene(system, target.dataset.mission);
+    });
+  }
+
+  private get system(): SystemView | undefined {
+    return this.view.systems.find(({ chapter }) => chapter === this.selected);
   }
 
   setView(view: StarMapView): void {
@@ -44,8 +57,11 @@ export class StarMapScreen extends Screen {
   }
 
   protected build(): (Node | null)[] {
-    const { view } = this;
-    const system = view.systems.find((entry) => entry.chapter === this.selected);
+    const { view, system } = this;
+    if (system) {
+      this.showScene(system);
+      this.root.style.setProperty('--light', systemColour(system.id));
+    }
     return [
       this.buildChart(),
       el(
@@ -61,7 +77,7 @@ export class StarMapScreen extends Screen {
           ),
         ),
       ),
-      system ? this.buildSystem(system) : null,
+      system ? chapterPanel(view, system, this.scene, this.actions) : null,
       el('footer', 'screen-foot', backButton(this.actions.onBack)),
     ];
   }
@@ -72,6 +88,7 @@ export class StarMapScreen extends Screen {
     image.src = PICTURES.galaxy;
     image.alt = '';
     const reached = systems.filter((system) => system.progress !== 'locked').length;
+    const open = route(PLACES, reached);
     const chart = el(
       'div',
       'chart',
@@ -81,7 +98,9 @@ export class StarMapScreen extends Screen {
         'svg',
         { class: 'chart-route', viewBox: '0 0 100 100', preserveAspectRatio: 'none' },
         svg('path', { class: 'route', d: route(PLACES) }),
-        svg('path', { class: 'route route-open', d: route(PLACES, reached) }),
+        svg('path', { class: 'route route-glow', d: open }),
+        svg('path', { class: 'route route-open', d: open }),
+        svg('path', { class: 'route route-pulse', d: open }),
       ),
     );
     for (const [index, system] of systems.entries()) {
@@ -101,6 +120,7 @@ export class StarMapScreen extends Screen {
           'node-picture',
           systemPicture(isLocked ? 'unknown' : system.id),
           el('span', 'node-ring'),
+          system.progress === 'done' ? this.buildEmblem(system) : null,
         ),
         el(
           'span',
@@ -124,8 +144,11 @@ export class StarMapScreen extends Screen {
       {
         key: `system-${String(system.chapter)}`,
         className: `map-node is-${system.progress}`,
+        // The first press shows a chapter, the second goes to its missions.
+        isFirst: system.chapter === this.selected && system.progress !== 'open',
         onClick: () => {
-          this.select(system.chapter);
+          if (system.chapter === this.selected) this.enterMissions();
+          else this.select(system.chapter);
         },
       },
     );
@@ -135,117 +158,39 @@ export class StarMapScreen extends Screen {
     return node;
   }
 
-  private buildSystem(system: SystemView): HTMLElement {
-    const isLocked = system.progress === 'locked';
-    const previous = this.view.systems.find((entry) => entry.chapter === system.chapter - 1);
-    const status = { locked: 'map.locked', open: 'map.open', done: 'map.finished' } as const;
-    const firstOpen =
-      system.missions.find((mission) => mission.progress === 'open') ?? system.missions[0];
-    return el(
-      'aside',
-      `map-panel is-${system.progress}`,
-      wallet(this.view.scrap, this.view.cores),
-      el(
-        'div',
-        'map-system',
-        el(
-          'div',
-          'map-system-line',
-          t('common.chapter', { n: system.chapter }),
-          el('span', 'map-status', t(status[system.progress])),
-        ),
-        el('h2', 'map-system-name', tId('system', system.id)),
-        el('p', 'map-mood', tId('systemMood', system.id)),
-      ),
-      el(
-        'dl',
-        'map-facts',
-        el('dt', '', t('map.newRule')),
-        el('dd', '', tId('systemRule', system.id)),
-        el('dt', '', t('map.unlock')),
-        el('dd', '', tId('systemUnlock', system.id)),
-      ),
-      isLocked
-        ? el(
-            'p',
-            'map-locked',
-            t('map.lockedHint', { name: previous ? tId('system', previous.id) : '' }),
-          )
-        : el(
-            'div',
-            'mission-list',
-            ...system.missions.map((mission) => this.buildMission(mission, mission === firstOpen)),
-          ),
-      el(
-        'div',
-        'map-workshop button-row',
-        button([glyph('engine'), el('span', 'button-text', t('map.workshop'))], {
-          key: 'workshop',
-          className: `button${this.view.canBuy ? ' is-inviting' : ''}`,
-          onClick: this.actions.onWorkshop,
-        }),
-        this.view.endless
-          ? button([glyph('gate'), el('span', 'button-text', t('title.endless'))], {
-              key: 'endless',
-              onClick: () => {
-                this.actions.onEndless?.();
-              },
-            })
-          : null,
-      ),
+  /** What is left of its boss, pinned to a chapter that is beaten. */
+  private buildEmblem({ chapter, id }: SystemView): HTMLElement {
+    const url = bossPictureUrl(chapter);
+    const emblem = el(
+      'span',
+      'node-emblem',
+      url ? latePicture(url, 'emblem-picture') : glyph('boss'),
     );
+    emblem.style.setProperty('--light', systemColour(id));
+    return emblem;
   }
 
-  private buildMission(mission: MissionView, isFirst: boolean): HTMLElement {
-    const isLocked = mission.progress === 'locked';
-    const isBoss = mission.type === 'boss';
-    const item = button(
-      [
-        glyph(mission.type, 'mission-glyph'),
-        el(
-          'span',
-          'mission-text',
-          el('span', 'mission-name', tId('mission', mission.id)),
-          el('span', 'mission-type', tId('missionType', mission.type)),
-        ),
-        ...(isLocked ? [lockMark()] : [stars(mission.stars)]),
-      ],
-      {
-        key: `mission-${mission.id}`,
-        className: `mission is-${mission.progress}${isBoss ? ' is-boss' : ''}`,
-        isDisabled: isLocked,
-        isFirst,
-        onClick: () => {
-          this.actions.onOpenMission(mission.id);
-        },
-      },
-    );
-    item.dataset.left = `system-${String(this.selected)}`;
-    return item;
+  /** The picture above the missions: the one in focus, or what the chapter is about as a whole. */
+  private showScene(system: SystemView, missionId?: string): void {
+    // Region of a locked or beaten chapter: its first mission, for the last one shows the boss.
+    const first = `${String(system.chapter)}-1`;
+    const main = system.progress === 'open' ? (nextOf(system)?.id ?? first) : first;
+    this.scene.show(missionId ?? main, system.id);
+    this.root.classList.toggle('is-mission-shown', missionId !== undefined);
   }
 
   private select(chapter: number): void {
     this.selected = chapter;
     this.refresh();
-    const system = this.view.systems.find((entry) => entry.chapter === chapter);
-    const next = system?.missions.find((mission) => mission.progress === 'open');
-    if (next) this.focusKey(`mission-${next.id}`);
+    // On to what has to be done next. A beaten chapter first shows its trophy.
+    if (this.system?.progress === 'open') this.enterMissions();
   }
-}
 
-/** Small padlock drawn in place, in the text colour. */
-export function lockMark(): SVGSVGElement {
-  return svg(
-    'svg',
-    { class: 'lock-mark', viewBox: '0 0 16 16', 'aria-hidden': 'true' },
-    svg('path', {
-      d: 'M5 7V5a3 3 0 0 1 6 0v2',
-      fill: 'none',
-      stroke: 'currentColor',
-      'stroke-width': 1.6,
-    }),
-    svg('path', { d: 'M3 7h10v5.5l-1.5 1.5h-7L3 12.5z', fill: 'currentColor' }),
-  );
+  private enterMissions(): void {
+    const { system } = this;
+    const mission = system && nextOf(system);
+    if (mission && mission.progress !== 'locked') this.focusKey(`mission-${mission.id}`);
+  }
 }
 
 /** Smooth curve through the first `count` places. */

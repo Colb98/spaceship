@@ -1,7 +1,8 @@
-import { glyph, PICTURES, portrait, systemPicture } from '../art';
+import { glyph, missionPictureUrl, portrait } from '../art';
 import { backButton, button } from '../controls';
 import { el } from '../dom';
 import { formatNumber, formatTime, localize, t, tId } from '../i18n';
+import { ScenePicture } from '../ScenePicture';
 import { Screen } from '../Screen';
 import type {
   EndlessActions,
@@ -13,6 +14,8 @@ import { loadoutStrip } from './BriefingScreen';
 
 /** Before a run: what the endless mode is, the records, and the way to launch. */
 export class EndlessScreen extends Screen {
+  private readonly scene = new ScenePicture('screen-scene');
+
   constructor(
     private readonly view: EndlessView,
     private readonly actions: EndlessActions,
@@ -26,12 +29,9 @@ export class EndlessScreen extends Screen {
 
   protected build(): Node[] {
     const { view, actions } = this;
-    const backdrop = el('img', 'briefing-backdrop');
-    backdrop.src = PICTURES.galaxy;
-    backdrop.alt = '';
+    this.scene.show('endless', view.systemId);
     return [
-      backdrop,
-      systemPicture(view.systemId, 'briefing-system'),
+      this.scene.root,
       el('div', 'briefing-shade'),
       el(
         'main',
@@ -105,6 +105,8 @@ export class EndlessScreen extends Screen {
 
 /** After a run: the score, the records it broke, and what it paid. */
 export class EndlessOverScreen extends Screen {
+  private readonly scene = new ScenePicture('screen-scene');
+
   constructor(
     private readonly view: EndlessOverView,
     private readonly actions: EndlessOverActions,
@@ -119,7 +121,10 @@ export class EndlessOverScreen extends Screen {
   protected build(): Node[] {
     const { view, actions } = this;
     const best = (isBest: boolean): string => (isBest ? t('result.newBest') : '');
+    const hasPicture = missionPictureUrl('endless') !== null;
+    if (hasPicture) this.scene.show('endless', view.systemId);
     return [
+      ...(hasPicture ? [this.scene.root, el('div', 'result-shade')] : []),
       el(
         'main',
         'result-main',

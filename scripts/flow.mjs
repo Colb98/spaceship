@@ -1,10 +1,13 @@
 // Walks through the real game as a new player does, with an empty browser, and takes pictures:
-// title, difficulty, star map, briefing, first flight with its hints, pause, settings, defeat,
-// result, workshop, second mission. The autopilot flies where a mission has to be won.
+// title, difficulty, star map with a locked chapter, briefing, first flight with its hints and its
+// list of keys, pause, settings, defeat, result, workshop, second mission. The autopilot flies where
+// a mission has to be won. Then once more as somebody who has beaten two chapters, and all ten.
 //   node scripts/flow.mjs [--lang en|vi] [--size 1600x900] [--out .shots] [--port 5173]
 //     --pad      with a simulated game controller instead of mouse and keyboard
 //     --only     names of the steps to stop after, for example `briefing`
-// Prints all console errors, and every text that does not fit into its box.
+//     --map      only the last part, the star map of players who got further
+// Prints all console errors, every text that does not fit into its box, and whatever the list of
+// keys is in the way of.
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
@@ -129,6 +132,23 @@ async function checkLayout(name) {
       )
         bad.push(`runs over its box: ${label}`);
     }
+    // The list of keys stands on nothing else, and nothing else stands on it.
+    const list = [...document.querySelectorAll('.hud:not(.is-off) .keys.is-visible .key-row')];
+    const others =
+      '.weapons > *, .slot, .hud-wallet, .prompt.is-visible, .lesson.is-visible, .marker.is-edge';
+    for (const other of list.length > 0 ? document.querySelectorAll(others) : []) {
+      if (other.classList.contains('marker-danger')) continue;
+      const parts = other.matches('.marker') ? other.querySelectorAll('span, svg') : [other];
+      for (const part of parts) {
+        const a = part.getBoundingClientRect();
+        if (a.width < 1 || a.height < 1) continue;
+        const isHit = list.some((row) => {
+          const b = row.getBoundingClientRect();
+          return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+        });
+        if (isHit) bad.push(`under the list of keys: .${other.className}`);
+      }
+    }
     const missing = document
       .querySelector('#overlay')
       .innerText.match(/\b[a-z]+\.[a-zA-Z0-9.-]+\b|\{\w+\}|undefined|NaN/g);
@@ -196,8 +216,74 @@ const winFor = async (id) => {
   }
 };
 
-await page.goto(`http://localhost:${option('port', '5173')}/`);
-await page.waitForFunction(() => window.dev !== undefined, null, { timeout: 60_000 });
+const address = `http://localhost:${option('port', '5173')}/`;
+const openTitle = async () => {
+  await page.goto(address);
+  await page.waitForFunction(() => window.dev !== undefined, null, { timeout: 60_000 });
+};
+
+/** The star map of somebody who has beaten that many chapters, and some missions of the next. */
+async function lookAtMap(chapters, missions, steps) {
+  await openTitle();
+  await page.evaluate(
+    ([beaten, more]) => {
+      const stars = {};
+      const times = {};
+      for (let i = 0; i < beaten * 5 + more; i++) {
+        const id = `${Math.floor(i / 5) + 1}-${(i % 5) + 1}`;
+        stars[id] = 1 + ((i * 2) % 3);
+        times[id] = 170 + ((i * 47) % 260);
+      }
+      const save = { version: 2, hangar: { scrap: 1240, cores: 3 }, stars, times };
+      localStorage.setItem('spaceship.save', JSON.stringify(save));
+    },
+    [chapters, missions],
+  );
+  await openTitle();
+  await wait(500);
+  await click('starMap');
+  for (const [control, name] of steps) {
+    if (control) await click(control);
+    if (name) await shoot(name, 1100);
+  }
+}
+
+async function lookAtMaps() {
+  await lookAtMap(2, 1, [
+    ['', 'map-current'],
+    ['system-1', 'map-beaten'],
+    ['system-4', 'map-locked-next'],
+    ['system-9', 'map-locked-far'],
+  ]);
+  // The focus walks over the rows of a beaten chapter: its pictures follow.
+  await click('system-2');
+  await wait(300);
+  await page.locator('.screen:not(.is-leaving) [data-key="mission-2-3"]').focus();
+  await shoot('map-beaten-mission', 900);
+  await lookAtMap(3, 4, [
+    ['', 'map-boss-next'],
+    ['system-5', 'map-locked-known'],
+    ['system-4', ''],
+    ['mission-4-5', 'briefing-boss'],
+  ]);
+  await lookAtMap(10, 0, [
+    ['', 'map-all-beaten'],
+    ['endless', 'endless'],
+  ]);
+}
+
+if (args.includes('--map')) {
+  await lookAtMaps();
+  await finish();
+}
+
+async function finish() {
+  await browser.close();
+  console.log(problems === 0 ? 'no problems' : `${problems} problems`);
+  process.exit(problems === 0 ? 0 : 1);
+}
+
+await openTitle();
 await shoot('title', 1500);
 if (isPad) {
   await padPress(13);
@@ -208,6 +294,9 @@ await click('newGame');
 await shoot('difficulty');
 await click('difficulty-normal');
 await shoot('map');
+await click('system-2');
+await shoot('map-locked', 1100);
+await click('system-1');
 await click('mission-1-1');
 await shoot('briefing');
 await click('launch');
@@ -234,6 +323,19 @@ if (isPad) {
   await page.keyboard.up('w');
 }
 await shoot('flight-boost', 2600);
+/** The list of keys goes and comes back, and the choice is written down. */
+const pressKeyList = () => (isPad ? padPress(8) : page.keyboard.press('h'));
+const isListed = () =>
+  page.evaluate(() => [
+    document.querySelectorAll('.keys.is-visible .key-row').length > 5,
+    JSON.parse(localStorage.getItem('spaceship.settings')).keyList,
+  ]);
+await pressKeyList();
+await shoot('flight-keys-hidden', 600);
+if ((await isListed()).some(Boolean)) report('[keys] the list did not go away');
+await pressKeyList();
+await wait(600);
+if (!(await isListed()).every(Boolean)) report('[keys] the list did not come back');
 if (isPad) await padPress(9);
 else await page.keyboard.press('p');
 await shoot('pause');
@@ -274,6 +376,5 @@ await shoot('flight-2', 3500);
 await winFor('1-2');
 await shoot('result-2', 1500);
 if (isPad) console.log('rumbles', await page.evaluate(() => window.pad.rumbles.length));
-await browser.close();
-console.log(problems === 0 ? 'no problems' : `${problems} problems`);
-process.exitCode = problems === 0 ? 0 : 1;
+await lookAtMaps();
+await finish();

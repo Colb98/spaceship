@@ -1,14 +1,17 @@
-import { glyph, itemPicture, PICTURES, portrait, systemPicture } from '../art';
+import { glyph, itemPicture, portrait } from '../art';
 import { amount, backButton, button } from '../controls';
 import { el } from '../dom';
 import { hint } from '../hints';
 import type { HintId } from '../hints';
 import { localize, t, tId } from '../i18n';
+import { ScenePicture } from '../ScenePicture';
 import { Screen } from '../Screen';
 import type { BriefingActions, BriefingView, LoadoutView } from '../viewModels';
 
 /** What the mission is about, what to expect, and the way to launch. */
 export class BriefingScreen extends Screen {
+  private readonly scene = new ScenePicture('screen-scene');
+
   constructor(
     private view: BriefingView,
     private readonly actions: BriefingActions,
@@ -28,12 +31,9 @@ export class BriefingScreen extends Screen {
   protected build(): (Node | null)[] {
     const { view, actions } = this;
     const { mission } = view;
-    const backdrop = el('img', 'briefing-backdrop');
-    backdrop.src = view.pictureUrl ?? PICTURES.galaxy;
-    backdrop.alt = '';
+    this.scene.show(mission.id, view.systemId);
     return [
-      backdrop,
-      view.pictureUrl ? null : systemPicture(view.systemId, 'briefing-system'),
+      this.scene.root,
       el('div', 'briefing-shade'),
       el(
         'main',

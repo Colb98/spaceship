@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { CHAPTERS } from '@/campaign/campaign';
 import { createSave } from '@/campaign/save';
+import { hasText } from '@/ui/i18n';
 import { buyUpgrade } from '@/gameplay/progression';
 
 import { briefingView, nextMission, starMapView, workshopView } from './menuViews';
@@ -21,6 +22,35 @@ describe('menu views', () => {
     save.stars['1-1'] = 2;
     expect(nextMission(save)?.id).toBe('1-2');
     expect(starMapView(save).systems[0]?.missions[1]?.progress).toBe('open');
+  });
+
+  it('keeps the name of a boss to itself until the way to it is open', () => {
+    const save = createSave();
+    const isKnown = (chapter: number): boolean | undefined =>
+      starMapView(save).systems[chapter - 1]?.isBossKnown;
+    expect(isKnown(1)).toBe(false);
+    for (let number = 1; number <= 4; number++) save.stars[`1-${String(number)}`] = 1;
+    expect(isKnown(1)).toBe(true);
+    save.stars['1-5'] = 1;
+    save.times['1-5'] = 301.4;
+    const [first, second] = starMapView(save).systems;
+    expect(first?.progress).toBe('done');
+    expect(first?.missions.map(({ bestSeconds }) => bestSeconds)).toEqual([
+      null,
+      null,
+      null,
+      null,
+      301.4,
+    ]);
+    expect(second?.isBossKnown).toBe(false);
+  });
+
+  it('gives every region that is closed at first a teaser, and something to win', () => {
+    for (const { chapter, id, unlocks } of starMapView(createSave()).systems) {
+      if (chapter > 1) expect(hasText('systemTeaser', id), id).toBe(true);
+      expect(unlocks.length, id).toBeGreaterThan(0);
+      for (const unlock of unlocks) expect(hasText(unlock.kind, unlock.id), unlock.id).toBe(true);
+    }
   });
 
   it('marks only first encounters as new', () => {

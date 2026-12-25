@@ -1,5 +1,5 @@
 import { glyph, itemPicture } from '../art';
-import { backButton, button, priceTag, statBars, wallet } from '../controls';
+import { backButton, button, lockMark, priceTag, statBars, wallet } from '../controls';
 import { el } from '../dom';
 import { hint, richText } from '../hints';
 import { formatNumber, t, tId } from '../i18n';
@@ -17,7 +17,6 @@ import type {
   WorkshopView,
 } from '../viewModels';
 import { loadoutStrip } from './BriefingScreen';
-import { lockMark } from './StarMapScreen';
 
 interface ItemTab {
   items: 'hulls' | 'primaries' | 'secondaries' | 'ammo' | 'abilities';

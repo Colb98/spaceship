@@ -20,6 +20,7 @@ import type { MissionDef, MissionKind } from '@/gameplay/Mission';
 import {
   AMMO_IDS,
   buildLoadout,
+  CHAPTER_UNLOCKS,
   HULL_DEFS,
   HULLS,
   LEVEL_OPENS_AFTER,
@@ -45,6 +46,7 @@ import type {
   StarMapView,
   Stat,
   SystemView,
+  Unlock,
   UpgradeView,
   WorkshopView,
 } from '@/ui';
@@ -97,7 +99,31 @@ export function missionView(save: SaveData, chapter: number, number: number): Mi
     // Chapters that are not in this build stay closed however far the player got.
     progress: isFinished(save, id) ? 'done' : def && isUnlocked(save, id) ? 'open' : 'locked',
     stars: save.stars[id] ?? 0,
+    bestSeconds: save.times[id] ?? null,
   };
+}
+
+/** The kind of thing that an id of the workshop stands for. */
+export function unlockOf(id: string): Unlock {
+  const isIn = (ids: readonly string[]): boolean => ids.includes(id);
+  const kind = isIn(HULLS)
+    ? 'hull'
+    : isIn(AMMO_IDS)
+      ? 'ammo'
+      : isIn(PRIMARY_IDS) || isIn(SECONDARY_IDS)
+        ? 'weapon'
+        : 'ability';
+  return { kind, id };
+}
+
+/** Everything that comes with the fall of the boss of a chapter. */
+export function unlocksOf(chapter: number): Unlock[] {
+  const unlocks = (CHAPTER_UNLOCKS[chapter] ?? []).map(unlockOf);
+  if (LEVEL_OPENS_AFTER[MAX_LEVEL] === chapter) {
+    unlocks.push({ kind: 'level', id: String(MAX_LEVEL) });
+  }
+  if (chapter === CHAPTER_COUNT) unlocks.push({ kind: 'mode', id: 'endless' });
+  return unlocks;
 }
 
 export function starMapView(save: SaveData, selectedChapter?: number): StarMapView {
@@ -111,7 +137,14 @@ export function starMapView(save: SaveData, selectedChapter?: number): StarMapVi
       : missions.some((mission) => mission.progress !== 'locked')
         ? 'open'
         : 'locked';
-    return { chapter, id, progress, missions };
+    return {
+      chapter,
+      id,
+      progress,
+      missions,
+      isBossKnown: missions.at(-1)?.progress !== 'locked',
+      unlocks: unlocksOf(chapter),
+    };
   });
   const finished = finishedChapters(save);
   return {

@@ -58,11 +58,22 @@ export function createFakeStarMap(chapter = OPEN_CHAPTER): StarMapView {
           type,
           progress,
           stars: isDone ? (STARS[star++ % STARS.length] ?? 1) : 0,
+          bestSeconds: isDone ? 180 + ((star * 53) % 240) : null,
         };
       });
       const progress: Progress =
         number < OPEN_CHAPTER ? 'done' : number === OPEN_CHAPTER ? 'open' : 'locked';
-      return { chapter: number, id: system.id, progress, missions };
+      return {
+        chapter: number,
+        id: system.id,
+        progress,
+        missions,
+        isBossKnown: number < OPEN_CHAPTER,
+        unlocks: [
+          { kind: 'weapon', id: 'beamLaser' },
+          { kind: 'ammo', id: 'piercing' },
+        ],
+      };
     }),
   };
 }
@@ -421,6 +432,7 @@ export const fakeResult: ResultView = {
 
 export const fakeGameOver: GameOverView = {
   missionId: '3-5',
+  systemId: 'emberForge',
   cause: 'heavyAttack',
   tip: {
     vi: 'Tường kim loại nóng chảy luôn chừa một khe ở phía ngược với chiếc búa đang giơ lên.',

@@ -56,6 +56,7 @@ Ace Combat (camera, khoá mục tiêu), Chorus (né và drift).
 | C                 | Bấm cần phải              | Nhìn phía sau                                  |
 | G                 | B                         | Cập trạm, tương tác                            |
 | P, Esc            | Start                     | Tạm dừng                                       |
+| H                 | View                      | Ẩn / hiện danh sách phím ở cạnh phải           |
 
 - Phím và nút chuột đổi được trong cài đặt. Gợi ý trên màn hình đổi theo thiết bị dùng gần nhất.
 - Camera phía sau tàu, bám trễ theo lò xo: tàu lệch khỏi tâm khi bẻ lái, nên thấy rõ thân tàu.
@@ -211,6 +212,9 @@ Rung camera cộng dồn có trần, giảm nhanh. Cài đặt có giảm chớp
 - Phần chuyển động (tâm ngắm, vòng khoá mục tiêu, hologram, cảnh báo) làm bằng code và shader.
 - HUD ít chữ, bám theo tàu: ga và nhiên liệu là vạch cong quanh tâm ngắm, radar nhỏ, hologram ở góc.
 - Màn hình: menu chính, bản đồ sao, xưởng, HUD, tạm dừng, kết quả, cài đặt.
+- Danh sách phím ở cạnh phải khi bay: mỗi dòng một chữ và phím của nó, sáng lên khi dùng. Dòng cập trạm và bộ sửa chỉ hiện khi dùng được.
+- Bản đồ sao: vùng chưa mở cho thấy ảnh vùng đó bị làm tối, bóng đen của trùm và phần thưởng; tên trùm là "???" cho tới khi mở được ải trùm. Vùng đã qua trưng bày trùm bị hạ, sao và kỷ lục thời gian.
+- Mỗi ải có một ảnh riêng, dùng ở bản đồ sao, lời giao nhiệm vụ, màn hình chờ, kết quả và lúc thua.
 - Lưu game trong trình duyệt, có xuất và nhập mã lưu để chuyển máy.
 
 Chi phí ARIA, theo báo giá ngày 25/12/2026 (tài khoản còn 2.594 credit):

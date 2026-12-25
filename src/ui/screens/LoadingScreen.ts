@@ -1,7 +1,8 @@
-import { PICTURES, systemPicture } from '../art';
+import { PICTURES } from '../art';
 import { el } from '../dom';
 import { t, tId } from '../i18n';
 import type { TextKey } from '../i18n';
+import { ScenePicture } from '../ScenePicture';
 import { Screen } from '../Screen';
 import type { LoadingView } from '../viewModels';
 
@@ -17,6 +18,7 @@ const TIPS: readonly TextKey[] = [
 
 /** While a mission is prepared: where the ship is going, how far along it is, and one tip. */
 export class LoadingScreen extends Screen {
+  private readonly scene = new ScenePicture('screen-scene');
   private fill: HTMLElement | null = null;
 
   constructor(private view: LoadingView) {
@@ -34,16 +36,13 @@ export class LoadingScreen extends Screen {
   }
 
   protected build(): (Node | null)[] {
-    const { systemId, tip } = this.view;
+    const { systemId, missionId = '', tip } = this.view;
     const tipKey = TIPS[Math.abs(Math.trunc(tip)) % TIPS.length] ?? 'loading.tip.dodge';
-    const backdrop = el('img', 'loading-backdrop');
-    backdrop.src = systemId ? PICTURES.galaxy : PICTURES.title;
-    backdrop.alt = '';
+    if (systemId) this.scene.show(missionId, systemId);
     this.fill = el('div', 'loading-fill');
     const content = [
-      backdrop,
+      systemId ? this.scene.root : titlePicture(),
       el('div', 'loading-shade'),
-      systemId ? systemPicture(systemId, 'loading-system') : null,
       el(
         'div',
         'loading-text',
@@ -52,7 +51,13 @@ export class LoadingScreen extends Screen {
           'loading-title',
           systemId ? t('loading.jump', { name: tId('system', systemId) }) : t('loading.start'),
         ),
-        systemId ? el('p', 'loading-mood', tId('systemMood', systemId)) : null,
+        systemId
+          ? el(
+              'p',
+              'loading-mood',
+              missionId ? tId('mission', missionId) : tId('systemMood', systemId),
+            )
+          : null,
         el('div', 'loading-track', this.fill),
         el('p', 'loading-tip', t(tipKey)),
       ),
@@ -66,4 +71,11 @@ export class LoadingScreen extends Screen {
     const progress = Math.min(1, Math.max(0, this.view.progress));
     this.fill.style.transform = `scaleX(${progress.toFixed(3)})`;
   }
+}
+
+function titlePicture(): HTMLElement {
+  const picture = el('img', 'loading-backdrop');
+  picture.src = PICTURES.title;
+  picture.alt = '';
+  return picture;
 }

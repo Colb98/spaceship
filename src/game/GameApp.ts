@@ -15,7 +15,7 @@ import type { PartState, ShipPartId } from '@/contracts/parts';
 import { InputController } from '@/core/InputController';
 import { EndlessRun } from '@/gameplay/endless/EndlessRun';
 import type { Mission, MissionChoice, MissionDef } from '@/gameplay/Mission';
-import { AMMO_IDS, buyUpgrade, HULLS, PRIMARY_IDS, SECONDARY_IDS } from '@/gameplay/progression';
+import { buyUpgrade, HULLS } from '@/gameplay/progression';
 import type { Hangar } from '@/gameplay/progression';
 import { upgradeCap } from '@/campaign/campaign';
 import type { Page, PageContext } from '@/scenes/Page';
@@ -56,6 +56,7 @@ import {
   STAR_GOALS,
   starMapView,
   systemId,
+  unlockOf,
   workshopView,
 } from './menuViews';
 import { MissionScene } from './MissionScene';
@@ -487,6 +488,7 @@ export class GameApp implements Page {
     this.audio?.play('warp', { volume: 0.7 });
     const loading = new LoadingScreen({
       systemId: systemId(def.chapter),
+      missionId: isEndless(def.id) ? 'endless' : def.id,
       progress: 0,
       tip: Object.keys(this.save.stars).length + def.id.charCodeAt(2),
     });
@@ -690,6 +692,7 @@ export class GameApp implements Page {
       new GameOverScreen(
         {
           missionId: def.id,
+          systemId: systemId(def.chapter),
           cause,
           reason: mission.player.isAlive ? mission.lossReason : null,
           tip: tipFor(cause, losses, canBuy),
@@ -750,7 +753,7 @@ export class GameApp implements Page {
         systemId: systemId(chapter),
         chapter,
         seconds,
-        isBestTime: false,
+        isBestTime: outcome.isBestTime,
         kills: mission.kills,
         accuracy: Math.min(1, stats.hits / Math.max(1, stats.shots)),
         partsBroken: stats.partsBroken,
@@ -760,7 +763,7 @@ export class GameApp implements Page {
         })),
         reward: { scrap: outcome.scrap + outcome.reward, cores: outcome.cores },
         unlocks: [
-          ...outcome.unlocked.map((id) => ({ kind: unlockKind(id), id })),
+          ...outcome.unlocked.map(unlockOf),
           ...(opensEndless ? [{ kind: 'mode', id: 'endless' } as const] : []),
         ],
         hasNext: next !== null,
@@ -859,13 +862,6 @@ function preview(hangar: Hangar, target: ShopTarget): Pick<Hangar, 'hull' | 'pai
     default:
       return { hull, paint, neon };
   }
-}
-
-function unlockKind(id: string): 'weapon' | 'ammo' | 'ability' | 'hull' {
-  if (HULLS.some((known) => known === id)) return 'hull';
-  if (AMMO_IDS.some((known) => known === id)) return 'ammo';
-  if ([...PRIMARY_IDS, ...SECONDARY_IDS].some((known) => known === id)) return 'weapon';
-  return 'ability';
 }
 
 const CREDITS = [

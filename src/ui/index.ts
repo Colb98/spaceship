@@ -4,6 +4,7 @@ import './styles/menu.css';
 import './styles/screens.css';
 import './styles/endless.css';
 import './styles/input.css';
+import './styles/pictures.css';
 
 export { portraitUrl, preloadPictures } from './art';
 export { ShipHologram } from './hologram/ShipHologram';

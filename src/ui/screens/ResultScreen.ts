@@ -1,12 +1,16 @@
-import { glyph, itemPicture } from '../art';
+import { glyph, itemPicture, missionPictureUrl } from '../art';
 import { button } from '../controls';
 import { el } from '../dom';
 import { formatNumber, formatTime, localize, t, tId } from '../i18n';
+import { ScenePicture } from '../ScenePicture';
 import { Screen } from '../Screen';
 import type { ResultActions, ResultView } from '../viewModels';
+import { unlockPicture } from './ChapterPanel';
 
 /** After a mission that succeeded: stars, numbers, loot and what is new. */
 export class ResultScreen extends Screen {
+  private readonly scene = new ScenePicture('screen-scene');
+
   constructor(
     private view: ResultView,
     private readonly actions: ResultActions,
@@ -26,7 +30,12 @@ export class ResultScreen extends Screen {
   protected build(): (Node | null)[] {
     const { view, actions } = this;
     const place = `${tId('system', view.systemId)}, ${tId('mission', view.mission.id)}`;
+    // Without a picture the ship in the hangar stays in view.
+    const hasPicture = missionPictureUrl(view.mission.id) !== null;
+    if (hasPicture) this.scene.show(view.mission.id, view.systemId);
     return [
+      hasPicture ? this.scene.root : null,
+      hasPicture ? el('div', 'result-shade') : null,
       el(
         'main',
         'result-main',
@@ -73,13 +82,8 @@ export class ResultScreen extends Screen {
         el(
           'div',
           'unlocks',
-          ...view.unlocks.map(({ kind, id }) =>
-            el(
-              'div',
-              'unlock',
-              kind === 'hull' ? glyph('hull') : kind === 'mode' ? glyph('gate') : itemPicture(id),
-              el('span', '', tId(kind, id)),
-            ),
+          ...view.unlocks.map((unlock) =>
+            el('div', 'unlock', unlockPicture(unlock), el('span', '', tId(unlock.kind, unlock.id))),
           ),
         ),
       ),
