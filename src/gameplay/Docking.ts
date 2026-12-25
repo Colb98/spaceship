@@ -2,16 +2,29 @@ import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 
 import { PartState, SHIP_PARTS } from '@/contracts/parts';
 
-import { forwardToRef, smoothstep } from './mathUtils';
+import { forwardToRef, smoothstep, upToRef } from './mathUtils';
 import type { PlayerShip } from './PlayerShip';
 import type { Station } from './Station';
 import type { World } from './World';
 
 export const DOCK_RANGE = 260;
 const APPROACH_SECONDS = 2.4;
+/**
+ * Every stop lasts at least this long, also with a full tank: the ship settles into the clamps, is
+ * looked after, rests for a moment, and only then leaves.
+ */
+const SHORTEST_STOP = 3.6;
+/** Nothing flows before the ship has come to rest. */
+const SETTLE_SECONDS = 0.7;
+/** Between the end of the work and the start of the engines. */
+const REST_SECONDS = 0.9;
+/** Metres that the ship sinks into the clamps, and swings back. */
+const SINK = 0.9;
 const REPAIR_SECONDS_PER_STEP = 0.7;
 const FUEL_PER_SECOND = 45;
 const LEAVE_SPEED = 150;
+/** Setting of the throttle on the way out. */
+const LEAVE_THROTTLE = 0.6;
 const LEAVE_ACCELERATION = 110;
 
 /** Flies the ship into the bay, has it serviced, and sends it out again. */
@@ -19,6 +32,8 @@ export class Docking {
   phase: 'approach' | 'service' | 'leave' = 'approach';
   private time = 0;
   private repairTime = 0;
+  /** Time in the bay at which the work was done. */
+  private doneAt = Infinity;
   private readonly startPosition: Vector3;
   private readonly startRotation: Quaternion;
   private readonly around: Vector3;
@@ -76,8 +91,17 @@ export class Docking {
       return true;
     }
     if (this.phase === 'service') {
-      const isDone = station.service === 'repair' ? this.repair(world, ship, dt) : refuel(ship, dt);
-      if (isDone || wantsToLeave) this.phase = 'leave';
+      this.settle(ship);
+      if (this.time > SETTLE_SECONDS && this.doneAt === Infinity) {
+        const isDone =
+          station.service === 'repair' ? this.repair(world, ship, dt) : refuel(ship, dt);
+        if (isDone) this.doneAt = this.time;
+      }
+      const isRested = this.time > Math.max(SHORTEST_STOP, this.doneAt + REST_SECONDS);
+      if (isRested || wantsToLeave) {
+        this.phase = 'leave';
+        ship.flight.throttle = LEAVE_THROTTLE;
+      }
       return true;
     }
     // Carry the ship clear of the walls before handing the controls back.
@@ -90,6 +114,15 @@ export class Docking {
     }
     world.events.emit('undocked', { stationId: station.id });
     return false;
+  }
+
+  /** The weight of the ship comes down on the clamps: it gives way and swings out. */
+  private settle(ship: PlayerShip): void {
+    // Engines off: nobody works on a ship under power.
+    ship.flight.throttle = 0;
+    const swing = Math.exp(-this.time * 3.2) * Math.sin(this.time * 7.5);
+    upToRef(this.station.dockRotation, out);
+    out.scaleInPlace(-SINK * swing).addToRef(this.station.dockPosition, ship.position);
   }
 
   private repair(world: World, ship: PlayerShip, dt: number): boolean {

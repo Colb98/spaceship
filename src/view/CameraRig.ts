@@ -28,6 +28,8 @@ const SHAKE_DECAY = 1.5;
 const LARGE_HULL = 100;
 /** The camera keeps this distance from walls, metres. */
 const CLEARANCE = 1.8;
+/** View of the ship in a station: from the side and a little from above. */
+const VISIT = { yaw: 0.62, pitch: 0.13, distance: 1.12 } as const;
 
 /**
  * Third-person camera. It turns with the aim at once and lags behind changes of speed, so the
@@ -44,6 +46,8 @@ export class CameraRig {
   /** Looks from ahead of the ship at what is behind it. */
   isLookingBack = false;
 
+  /** 0 in flight, 1 while the ship stands in a station and the camera takes a look at it. */
+  private visit = 0;
   private readonly laggedVelocity = new Vector3();
   private readonly aim = new Quaternion();
   private fov = BASE_FOV;
@@ -88,6 +92,7 @@ export class CameraRig {
     Vector3.LerpToRef(player.previousPosition, player.position, blend, shipPosition);
     Quaternion.SlerpToRef(player.previousAim, player.flight.aim, blend, this.aim);
     if (this.isLookingBack) turnLocal(this.aim, 'y', Math.PI);
+    this.lookAtDockedShip(player, dt);
 
     Vector3.LerpToRef(
       this.laggedVelocity,
@@ -106,7 +111,7 @@ export class CameraRig {
 
     forwardToRef(this.aim, forward);
     upToRef(this.aim, up);
-    const distance = CAMERA_DISTANCE * this.distanceScale;
+    const distance = CAMERA_DISTANCE * this.distanceScale * (1 + (VISIT.distance - 1) * this.visit);
     pivot.copyFrom(shipPosition).addInPlace(up.scaleToRef(CAMERA_HEIGHT, scratch));
     wanted.copyFrom(pivot).addInPlace(forward.scaleToRef(-distance, scratch)).addInPlace(lag);
 
@@ -123,6 +128,15 @@ export class CameraRig {
 
     this.orientation.copyFrom(this.aim);
     this.applyShake(this.orientation, dt, rush);
+  }
+
+  /** Swings round to the side while the ship is in the bay, and back in time for the take-off. */
+  private lookAtDockedShip(player: PlayerShip, dt: number): void {
+    const isParked = player.docking?.phase === 'service';
+    this.visit = damp(this.visit, isParked ? 1 : 0, isParked ? 0.75 : 0.4, dt);
+    if (this.visit < 0.001) return;
+    turnLocal(this.aim, 'y', VISIT.yaw * this.visit);
+    turnLocal(this.aim, 'x', VISIT.pitch * this.visit);
   }
 
   private applyShake(rotation: Quaternion, dt: number, rush: number): void {
