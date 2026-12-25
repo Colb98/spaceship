@@ -7,6 +7,7 @@ import type { Scene } from '@babylonjs/core/scene';
 /**
  * A batch of quads drawn in one call. Every instance has `stride` floats that the vertex
  * shader reads through the named attributes. The corner is in `position.xy`, from -1 to 1.
+ * Another shape can take the place of the quad.
  */
 export class InstancedQuads<Name extends string> {
   readonly mesh: Mesh;
@@ -21,16 +22,14 @@ export class InstancedQuads<Name extends string> {
     layout: Readonly<Record<Name, 1 | 2 | 3 | 4>>,
     material: Material,
     scene: Scene,
+    geometry?: VertexData,
   ) {
     const sizes = Object.entries<number>(layout);
     this.stride = sizes.reduce((sum, [, size]) => sum + size, 0);
     this.data = new Float32Array(capacity * this.stride);
 
     this.mesh = new Mesh(name, scene);
-    const quad = new VertexData();
-    quad.positions = [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0];
-    quad.indices = [0, 1, 2, 0, 2, 3];
-    quad.applyToMesh(this.mesh);
+    (geometry ?? createQuad()).applyToMesh(this.mesh);
 
     this.buffer = new Buffer(scene.getEngine(), this.data, true, this.stride, false, true);
     let offset = 0;
@@ -58,8 +57,24 @@ export class InstancedQuads<Name extends string> {
     this.buffer.updateDirectly(range, from * this.stride);
   }
 
+  /**
+   * Draws one instance of zeros, which every shader treats as gone. Shaders are compiled at
+   * the first draw: doing it while loading spares the first explosion a long stutter.
+   */
+  warmUp(): void {
+    this.data.fill(0, 0, this.stride);
+    this.upload(1);
+  }
+
   dispose(): void {
     this.mesh.dispose();
     this.buffer.dispose();
   }
+}
+
+function createQuad(): VertexData {
+  const quad = new VertexData();
+  quad.positions = [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0];
+  quad.indices = [0, 1, 2, 0, 2, 3];
+  return quad;
 }
