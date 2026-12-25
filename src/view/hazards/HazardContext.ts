@@ -1,11 +1,16 @@
+import type { Camera } from '@babylonjs/core/Cameras/camera';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 
 import type { Entity } from '@/gameplay/Entity';
 import { GunFrost } from '@/gameplay/hazards/ColdBreath';
 import type { World } from '@/gameplay/World';
+import type { ModelInstance } from '@/view/ModelLibrary';
 import type { EffectKit } from '@/vfx/EffectKit';
+import type { QualityLevel } from '@/vfx/RenderPipeline';
 import type { VfxDirector } from '@/vfx/VfxDirector';
 import type { VolumeKit } from '@/vfx/VolumeKit';
+import type { SkyWindow } from '@/world/render/SkyWindow';
 
 /** What every hazard view works with. */
 export interface HazardContext {
@@ -18,12 +23,23 @@ export interface HazardContext {
   readonly roster: Roster;
   /** Whether the build has a model for this kind of entity. */
   readonly hasModel: (kind: string) => boolean;
+  /** A copy of a loaded model for things that are not entities, or null when there is none. */
+  readonly createModel: (kind: string) => ModelInstance | null;
+  readonly quality: QualityLevel;
+  /** Null where nothing needs to be seen from another place, as on test pages. */
+  readonly camera: Camera | null;
+  /** The sky of the star system as seen from elsewhere, for portals and lenses. */
+  readonly window: SkyWindow | null;
+  /** Hulls: whatever belongs into the picture behind a portal. */
+  readonly isSolid: (mesh: AbstractMesh) => boolean;
 }
 
 /** One phenomenon. Reads the simulation every frame and never changes it. */
 export interface HazardView {
   /** `now` is the time of the picture, `dt` its distance to the last one in simulation time. */
   update(now: number, dt: number, blend: number): void;
+  /** Only for views with batches of their own, see `VfxLayer`. */
+  warmUp?(): void;
   dispose?(): void;
 }
 

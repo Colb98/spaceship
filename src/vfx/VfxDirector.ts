@@ -61,6 +61,17 @@ export interface VfxDirectorOptions {
   isSolid?: (mesh: AbstractMesh) => boolean;
 }
 
+/** What the pilot feels of a moment, each about 0 to 1. */
+export interface Jolt {
+  shake?: number;
+  aberration?: number;
+  /** Overexposure: 0.2 is a strong flash. */
+  exposure?: number;
+  /** Smears the rim of the picture outwards. */
+  rush?: number;
+  direction?: Vector3;
+}
+
 /** Things to do later, in simulation time. */
 interface Task {
   at: number;
@@ -84,6 +95,8 @@ interface MissileTrack {
   readonly position: Vector3;
   readonly velocity: Vector3;
   blastRadius: number;
+  /** Portals it has flown through so far. */
+  hops: number;
 }
 
 /** Drawing twice covers materials that only become ready during the first draw. */
@@ -358,9 +371,10 @@ export class VfxDirector {
       events.on('partChanged', (event) => {
         this.onPartChanged(event);
       }),
-      events.on('shieldChanged', ({ entityId, isUp, position }) => {
+      events.on('shieldChanged', (event) => {
+        const { entityId, isUp, position } = event;
         const entity = this.world.entity(entityId);
-        if (!entity) return;
+        if (!entity || this.layers.some((layer) => layer.onShield?.(event))) return;
         const color = SHIELD_COLORS[entity.faction];
         if (isUp) this.shields.raise(this.birth, entity, color);
         else this.onShieldDown(entity, position, color);
@@ -401,7 +415,8 @@ export class VfxDirector {
     impact.faction = event.faction;
     impact.severity = event.severity;
     // The collision event of the same moment already shows the crash.
-    if (event.damage !== 'collision') {
+    const isShown = this.layers.some((layer) => layer.onHit?.(event));
+    if (event.damage !== 'collision' && !isShown) {
       if (event.surface === 'shield' && target) {
         const color = SHIELD_COLORS[event.faction];
         this.shields.hit(
@@ -514,6 +529,14 @@ export class VfxDirector {
     this.options.shake?.(Math.min(1, near * (0.3 + 0.075 * Math.sqrt(size))), scratch);
     this.options.aberration?.(near * 0.6);
     this.options.pipeline?.pulseExposure(near * 0.14);
+  }
+
+  /** For moments that hurt nobody: a jump through space, a machine that starts. */
+  jolt({ shake = 0, aberration = 0, exposure = 0, rush = 0, direction }: Jolt): void {
+    if (shake > 0) this.options.shake?.(shake, direction);
+    if (aberration > 0) this.options.aberration?.(aberration);
+    if (exposure > 0) this.options.pipeline?.pulseExposure(exposure);
+    if (rush > 0) this.options.pipeline?.pulseRush(rush);
   }
 
   private onCollision(event: GameEvents['collision']): void {
@@ -687,8 +710,10 @@ export class VfxDirector {
     return this.landings.splice(index, index < 0 ? 0 : 1)[0] ?? null;
   }
 
-  private onBeam({ ownerId, damage, origin, end, radius, seconds }: GameEvents['beamFired']): void {
+  private onBeam(event: GameEvents['beamFired']): void {
+    const { ownerId, damage, origin, end, radius, seconds } = event;
     this.takeLanding('beam', origin);
+    if (this.layers.some((layer) => layer.onBeam?.(event))) return;
     const direction = end.subtract(origin);
     const length = direction.length();
     if (length < 0.5) return;
@@ -793,7 +818,8 @@ export class VfxDirector {
     });
   }
 
-  private feelBeam(origin: Vector3, direction: Vector3, length: number, radius: number): void {
+  /** Shake of a heavy beam that passes close to the camera. */
+  feelBeam(origin: Vector3, direction: Vector3, length: number, radius: number): void {
     this.frame.eye.subtractToRef(origin, scratch);
     const along = Math.min(length, Math.max(0, Vector3.Dot(scratch, direction)));
     direction.scaleToRef(along, at).addInPlace(origin);
@@ -807,6 +833,11 @@ export class VfxDirector {
   private nearness(position: Vector3, reach: number): number {
     const share = 1 - Vector3.Distance(position, this.frame.eye) / reach;
     return share <= 0 ? 0 : share;
+  }
+
+  /** Runs something this many seconds of simulation time from now. For layers. */
+  later(seconds: number, run: () => void): void {
+    this.schedule(this.world.time + seconds, run);
   }
 
   private schedule(at: number, run: () => void): void {
@@ -841,11 +872,16 @@ export class VfxDirector {
         position: shot.position.clone(),
         velocity: shot.velocity.clone(),
         blastRadius: 0,
+        hops: shot.hops,
       };
       if (!track) this.missiles.set(i, current);
       // A slot that was taken again within one frame belongs to another missile.
       if (current.wasActive && shot.age <= dt) this.endMissile(current);
-      if (!current.wasActive) current.position.copyFrom(shot.previousPosition);
+      // Out of a portal the smoke starts anew: it must not hang between the two mouths.
+      if (!current.wasActive || current.hops !== shot.hops) {
+        current.position.copyFrom(shot.previousPosition);
+        current.hops = shot.hops;
+      }
       if (dt > 0) this.missileTrail(current.position, shot.position, shot.velocity, dt);
       current.wasActive = true;
       current.faction = shot.faction;

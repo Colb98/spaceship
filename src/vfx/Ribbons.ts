@@ -129,8 +129,8 @@ export class Ribbons {
 
 /** Seconds of flight per piece. Shorter pieces make smoother curves and more of them. */
 const PIECE_SECONDS = 1 / 40;
-/** A jump of the source, not motion. */
-const MAX_PIECE_LENGTH = 400;
+/** Faster than anything flies: the source has jumped, through a portal for example. */
+const MAX_SPEED = 1500;
 
 /** Follows one moving point and lays a band behind it. */
 export class RibbonWriter {
@@ -163,9 +163,10 @@ export class RibbonWriter {
     if (now - this.lastTime < PIECE_SECONDS) return;
     position.subtractToRef(this.last, way);
     const length = way.length();
-    if (length > MAX_PIECE_LENGTH) {
+    if (length > MAX_SPEED * (now - this.lastTime)) {
       this.last.copyFrom(position);
       this.lastTime = now;
+      this.lastWay.setAll(0);
       return;
     }
     if (length < 0.05) {

@@ -1,7 +1,7 @@
 import { Constants } from '@babylonjs/core/Engines/constants';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
-import type { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector';
 import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -23,7 +23,7 @@ import { createNoiseVolume } from './noiseVolume';
 import type { PlaceView } from './PlaceView';
 
 /** The rings are built for this radius and scaled. */
-const MODEL_RADIUS = 60;
+export const MODEL_RADIUS = 60;
 const SEGMENTS = 36;
 const CLAMPS = 6;
 const SPARKS = 420;
@@ -206,7 +206,7 @@ export class PortalView implements PlaceView {
     this.textures = textures ?? new HullTextures(scene);
     this.ownsTextures = !textures;
     this.volume = createNoiseVolume(scene);
-    this.model = this.buildModel(color);
+    this.model = createPortalRing(scene, this.textures, color);
     const { a, b } = pair;
     this.gates = [this.buildGate(a, b, window, color), this.buildGate(b, a, window, color)];
     this.model.mesh.isVisible = false;
@@ -336,137 +336,144 @@ export class PortalView implements PlaceView {
       surge: 0,
     };
   }
+}
 
-  private buildModel(color: Color3): { mesh: Mesh; material: HullMaterial } {
-    const material = new HullMaterial('portalRing', this.scene, this.textures, {
-      ...PAINT,
-      strip: color,
-      stripIntensity: 9,
-      lamp: color,
-      lampIntensity: 5,
+/**
+ * A ring of old alien metal, built for a radius of 60: scale instances of the mesh. Each of them
+ * carries `HULL_STATE_KIND`; its third number is the strength of the lights.
+ */
+export function createPortalRing(
+  scene: Scene,
+  textures: HullTextures,
+  color: Color3,
+): { mesh: Mesh; material: HullMaterial } {
+  const material = new HullMaterial('portalRing', scene, textures, {
+    ...PAINT,
+    strip: color,
+    stripIntensity: 9,
+    lamp: color,
+    lampIntensity: 5,
+  });
+  const builder = new HullMeshBuilder();
+  const thick = MODEL_RADIUS * RING_THICKNESS;
+  const rng = new Rng('portal-ring');
+  const frameAt = (angle: number): { u: Vector3; v: Vector3; n: Vector3 } => ({
+    u: new Vector3(-Math.sin(angle), Math.cos(angle), 0),
+    v: new Vector3(Math.cos(angle), Math.sin(angle), 0),
+    n: new Vector3(0, 0, 1),
+  });
+  const step = (2 * Math.PI) / SEGMENTS;
+  for (let i = 0; i < SEGMENTS; i++) {
+    const angle = (i + 0.5) * step;
+    const frame = frameAt(angle);
+    const out = (r: number, z = 0): Vector3 => frame.v.scale(r).addInPlace(frame.n.scale(z));
+    const isRaised = i % 3 === 1;
+    const long = Math.tan(step / 2);
+    // Core, then armour on the front, the back and the outside, then the emitters inside.
+    const core = MODEL_RADIUS + thick * 0.5;
+    builder.box(out(core), frame, new Vector3(long * (core + 4), thick * 0.38, 5.4), 0.4, {
+      code: SURFACE.machinery,
+      tone: 4,
+      open: 0.55,
     });
-    const builder = new HullMeshBuilder();
-    const thick = MODEL_RADIUS * RING_THICKNESS;
-    const rng = new Rng('portal-ring');
-    const frameAt = (angle: number): { u: Vector3; v: Vector3; n: Vector3 } => ({
-      u: new Vector3(-Math.sin(angle), Math.cos(angle), 0),
-      v: new Vector3(Math.cos(angle), Math.sin(angle), 0),
-      n: new Vector3(0, 0, 1),
-    });
-    const step = (2 * Math.PI) / SEGMENTS;
-    for (let i = 0; i < SEGMENTS; i++) {
-      const angle = (i + 0.5) * step;
-      const frame = frameAt(angle);
-      const out = (r: number, z = 0): Vector3 => frame.v.scale(r).addInPlace(frame.n.scale(z));
-      const isRaised = i % 3 === 1;
-      const long = Math.tan(step / 2);
-      // Core, then armour on the front, the back and the outside, then the emitters inside.
-      const core = MODEL_RADIUS + thick * 0.5;
-      builder.box(out(core), frame, new Vector3(long * (core + 4), thick * 0.38, 5.4), 0.4, {
-        code: SURFACE.machinery,
-        tone: 4,
-        open: 0.55,
-      });
-      const plate = MODEL_RADIUS + thick * 0.56;
-      for (const side of [-1, 1]) {
-        const face = { u: frame.u.scale(side), v: frame.v, n: frame.n.scale(side) };
-        const tone = 5 + rng.int(0, 4);
-        builder.plate(
-          out(plate, side * 5.2),
-          face,
-          long * plate * 0.94,
-          thick * (isRaised ? 0.44 : 0.36),
-          isRaised ? 2 : 1.2,
-          0.35,
-          { code: isRaised ? SURFACE.secondary : SURFACE.primary, tone },
-        );
-        if (isRaised) {
-          builder.box(
-            out(MODEL_RADIUS + thick * 0.56, side * 7.35),
-            face,
-            new Vector3(0.35, thick * 0.3, 0.16),
-            0,
-            { code: LIGHT.lamp, light: 0.8 },
-          );
-        }
-      }
-      const back = MODEL_RADIUS + thick * 0.9;
-      const outside = { u: frame.u, v: frame.n, n: frame.v };
-      builder.plate(out(back), outside, long * back * 0.95, 4.6, 1.3, 0.35, {
-        code: SURFACE.primary,
-        tone: 6 + rng.int(0, 3),
-      });
-      const lip = MODEL_RADIUS + 0.7;
-      const inward = { u: frame.u.negate(), v: frame.n, n: frame.v.negate() };
-      for (const side of [-1, 1]) {
+    const plate = MODEL_RADIUS + thick * 0.56;
+    for (const side of [-1, 1]) {
+      const face = { u: frame.u.scale(side), v: frame.v, n: frame.n.scale(side) };
+      const tone = 5 + rng.int(0, 4);
+      builder.plate(
+        out(plate, side * 5.2),
+        face,
+        long * plate * 0.94,
+        thick * (isRaised ? 0.44 : 0.36),
+        isRaised ? 2 : 1.2,
+        0.35,
+        { code: isRaised ? SURFACE.secondary : SURFACE.primary, tone },
+      );
+      if (isRaised) {
         builder.box(
-          out(lip + 0.6, side * 3.4),
-          inward,
-          new Vector3(long * lip * 0.97, 0.5, 0.7),
+          out(MODEL_RADIUS + thick * 0.56, side * 7.35),
+          face,
+          new Vector3(0.35, thick * 0.3, 0.16),
           0,
-          { code: LIGHT.strip, light: 1 },
+          { code: LIGHT.lamp, light: 0.8 },
         );
       }
     }
-    for (let i = 0; i < CLAMPS; i++) this.addClamp(builder, frameAt((i / CLAMPS) * 2 * Math.PI));
-    for (const [r, z, size] of [
-      [MODEL_RADIUS + thick * 1.12, 3.4, 0.7],
-      [MODEL_RADIUS + thick * 1.12, -3.4, 0.7],
-      [MODEL_RADIUS + thick * 1.18, 0, 0.45],
-    ] as const) {
-      const points = Array.from({ length: 97 }, (_, i) => {
-        const angle = (i / 96) * 2 * Math.PI;
-        return new Vector3(Math.cos(angle) * r, Math.sin(angle) * r, z);
-      });
-      builder.tube(points, size, 7, { code: SURFACE.metal, tone: 6, open: 0.8 });
-    }
-    const mesh = builder.build('portalRing', this.scene);
-    mesh.material = material;
-    mesh.isPickable = false;
-    mesh.registerInstancedBuffer(HULL_STATE_KIND, 4);
-    mesh.instancedBuffers[HULL_STATE_KIND] = new Vector4(0, 0, 1, 1);
-    return { mesh, material };
-  }
-
-  /** A claw that holds the ring, with a fin that points away from it. */
-  private addClamp(builder: HullMeshBuilder, frame: { u: Vector3; v: Vector3; n: Vector3 }): void {
-    const thick = MODEL_RADIUS * RING_THICKNESS;
-    const out = (r: number, z = 0, s = 0): Vector3 =>
-      frame.v.scale(r).addInPlace(frame.n.scale(z)).addInPlace(frame.u.scale(s));
-    const middle = MODEL_RADIUS + thick * 0.62;
-    builder.box(out(middle), frame, new Vector3(5.4, thick * 0.58, 9.4), 0.7, {
-      code: SURFACE.secondary,
-      tone: 7,
+    const back = MODEL_RADIUS + thick * 0.9;
+    const outside = { u: frame.u, v: frame.n, n: frame.v };
+    builder.plate(out(back), outside, long * back * 0.95, 4.6, 1.3, 0.35, {
+      code: SURFACE.primary,
+      tone: 6 + rng.int(0, 3),
     });
-    for (const s of [-1, 1]) {
-      builder.box(out(middle + 1, 0, s * 6.4), frame, new Vector3(0.9, thick * 0.42, 8), 0.3, {
-        code: SURFACE.accent,
-        tone: 8,
-      });
-      builder.box(out(middle, s * 9.6), frame, new Vector3(1.1, thick * 0.4, 0.3), 0, {
+    const lip = MODEL_RADIUS + 0.7;
+    const inward = { u: frame.u.negate(), v: frame.n, n: frame.v.negate() };
+    for (const side of [-1, 1]) {
+      builder.box(out(lip + 0.6, side * 3.4), inward, new Vector3(long * lip * 0.97, 0.5, 0.7), 0, {
         code: LIGHT.strip,
         light: 1,
       });
-      // The fin: two blades with a gap for a line of light.
-      const root = MODEL_RADIUS + thick * 1.2;
-      const blade = { u: frame.v, v: frame.n, n: frame.u.scale(s) };
-      builder.box(out(root + 9, 0, s * 1.7), blade, new Vector3(10, 4.4, 0.7), 0.3, {
-        code: SURFACE.primary,
-        tone: 7,
-      });
-      builder.box(out(root + 20, 0, s * 1.4), blade, new Vector3(4, 2.2, 0.5), 0.2, {
-        code: SURFACE.metal,
-        tone: 7,
-      });
     }
-    builder.box(out(MODEL_RADIUS + thick * 1.2 + 9), frame, new Vector3(0.7, 9.4, 3.2), 0, {
+  }
+  for (let i = 0; i < CLAMPS; i++) addClamp(builder, frameAt((i / CLAMPS) * 2 * Math.PI));
+  for (const [r, z, size] of [
+    [MODEL_RADIUS + thick * 1.12, 3.4, 0.7],
+    [MODEL_RADIUS + thick * 1.12, -3.4, 0.7],
+    [MODEL_RADIUS + thick * 1.18, 0, 0.45],
+  ] as const) {
+    const points = Array.from({ length: 97 }, (_, i) => {
+      const angle = (i / 96) * 2 * Math.PI;
+      return new Vector3(Math.cos(angle) * r, Math.sin(angle) * r, z);
+    });
+    builder.tube(points, size, 7, { code: SURFACE.metal, tone: 6, open: 0.8 });
+  }
+  const mesh = builder.build('portalRing', scene);
+  mesh.material = material;
+  mesh.isPickable = false;
+  mesh.registerInstancedBuffer(HULL_STATE_KIND, 4);
+  mesh.instancedBuffers[HULL_STATE_KIND] = new Vector4(0, 0, 1, 1);
+  return { mesh, material };
+}
+
+/** A claw that holds the ring, with a fin that points away from it. */
+function addClamp(builder: HullMeshBuilder, frame: { u: Vector3; v: Vector3; n: Vector3 }): void {
+  const thick = MODEL_RADIUS * RING_THICKNESS;
+  const out = (r: number, z = 0, s = 0): Vector3 =>
+    frame.v.scale(r).addInPlace(frame.n.scale(z)).addInPlace(frame.u.scale(s));
+  const middle = MODEL_RADIUS + thick * 0.62;
+  builder.box(out(middle), frame, new Vector3(5.4, thick * 0.58, 9.4), 0.7, {
+    code: SURFACE.secondary,
+    tone: 7,
+  });
+  for (const s of [-1, 1]) {
+    builder.box(out(middle + 1, 0, s * 6.4), frame, new Vector3(0.9, thick * 0.42, 8), 0.3, {
+      code: SURFACE.accent,
+      tone: 8,
+    });
+    builder.box(out(middle, s * 9.6), frame, new Vector3(1.1, thick * 0.4, 0.3), 0, {
       code: LIGHT.strip,
-      light: 0.8,
+      light: 1,
+    });
+    // The fin: two blades with a gap for a line of light.
+    const root = MODEL_RADIUS + thick * 1.2;
+    const blade = { u: frame.v, v: frame.n, n: frame.u.scale(s) };
+    builder.box(out(root + 9, 0, s * 1.7), blade, new Vector3(10, 4.4, 0.7), 0.3, {
+      code: SURFACE.primary,
+      tone: 7,
+    });
+    builder.box(out(root + 20, 0, s * 1.4), blade, new Vector3(4, 2.2, 0.5), 0.2, {
+      code: SURFACE.metal,
+      tone: 7,
     });
   }
+  builder.box(out(MODEL_RADIUS + thick * 1.2 + 9), frame, new Vector3(0.7, 9.4, 3.2), 0, {
+    code: LIGHT.strip,
+    light: 0.8,
+  });
 }
 
 const PAINT = {
+  // Old brass: the default accent is close to the red of the warnings.
+  accent: new Color3(0.42, 0.25, 0.09),
   detailScale: 3,
   wear: 0.55,
   grime: 0.55,

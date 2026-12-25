@@ -1,5 +1,6 @@
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Scene } from '@babylonjs/core/scene';
 
 import type { AudioEngine } from '@/audio/AudioEngine';
@@ -49,6 +50,8 @@ import { StormViews } from './StormViews';
 /** Aim assist cone at the middle of its slider. */
 const AIM_ASSIST = 0.022;
 const SKY_LIGHT = 2.1;
+/** From here on space may be folded. Seeing through it takes shaders that others need not load. */
+const RIFT_CHAPTER = 8;
 /** Turns the light of an effect into what the shader of the rocks expects for the same picture. */
 const ROCK_LIGHT = 5.5;
 /** Real seconds between the end of the mission and the result screen. */
@@ -119,6 +122,7 @@ export class MissionScene {
     private readonly hudBuilder: HudStateBuilder,
     private readonly sound: SoundDirector | null,
     private readonly rockDepth: RockDepth | null,
+    private readonly hazards: HazardViews,
   ) {
     this.loop = new FixedLoop(() => {
       this.step();
@@ -152,6 +156,8 @@ export class MissionScene {
       ...def.threats,
       ...(def.extras ?? []),
       ...def.stations.map(({ service }) => `station_${service}`),
+      // Built portals ask for their ring by this name. Without the model they build their own.
+      ...(def.chapter >= RIFT_CHAPTER ? ['prop_portal'] : []),
     ];
     const models = modelsFor(kinds, hangar.hull);
     const [system, flipbooks] = await Promise.all([
@@ -187,7 +193,7 @@ export class MissionScene {
       aberration: (amount) => {
         pipeline.pulseAberration(amount);
       },
-      isSolid: (mesh) => mesh.material instanceof HullMaterial,
+      isSolid,
       onHullBurst: (entityId) => {
         views.burst(entityId);
       },
@@ -195,10 +201,17 @@ export class MissionScene {
     vfx.frame.sunDirection.copyFrom(system.sunDirection);
     vfx.frame.sunColor.copyFrom(system.sunLight.diffuse);
     // The director runs and disposes them as one of its layers.
-    new HazardViews(world, vfx, {
+    const hazards = new HazardViews(world, vfx, {
       quality: settings.quality,
       skyLight: system.environment,
       hasModel: (kind) => modelFor(kind) !== null,
+      createModel: (kind) => {
+        const name = modelFor(kind);
+        return name && library.isLoaded(name) ? library.create(name) : null;
+      },
+      camera: rig.camera,
+      ...(def.chapter >= RIFT_CHAPTER && { window: system.createWindow() }),
+      isSolid,
     });
     const effects = new ShipEffects(world, vfx);
     const shadows = new ShipShadows(system.sunLight);
@@ -216,6 +229,9 @@ export class MissionScene {
     };
     world.events.on('obstacleDestroyed', ({ obstacleId }) => {
       system.removeObstacle(obstacleId);
+    });
+    world.events.on('portalPassed', ({ entityId, turn }) => {
+      if (entityId === player.id) rig.carry(turn);
     });
 
     const places = await PlaceViews.create(world, scene, system, views, kinds, settings.quality);
@@ -260,6 +276,7 @@ export class MissionScene {
       new HudStateBuilder(mission, rig.camera, settings.language),
       sound,
       vfx.depth ? new RockDepth(scene, vfx.depth) : null,
+      hazards,
     );
     holder.current = mission3d;
     await mission3d.warmUp(onProgress);
@@ -298,7 +315,7 @@ export class MissionScene {
     storms.update(dt, player.position);
     if (storms.heat > 0.05) rig.shake(storms.heat * dt * 3.4);
     const { rumble, wind } = this.places;
-    rig.carried = wind;
+    rig.carried = wind + this.hazards.rush;
     if (rumble > 0.05) rig.shake(rumble * dt * 3);
     if (this.sound) this.sound.storm = Math.max(storms.menace * 0.45, storms.heat, rumble * 0.8);
     this.places.update(blend, dt, player.position);
@@ -438,5 +455,7 @@ export class MissionScene {
   }
 }
 
+/** Hulls hide smoke, and are seen through portals. */
+const isSolid = (mesh: AbstractMesh): boolean => mesh.material instanceof HullMaterial;
 const rockLight = new Color3();
 const lightPlace = new Vector3();

@@ -2,7 +2,7 @@ import { UniversalCamera } from '@babylonjs/core/Cameras/universalCamera';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
 
-import { Contact } from '@/gameplay/collision';
+import { Contact, sweepShapes } from '@/gameplay/collision';
 import {
   clamp,
   damp,
@@ -24,6 +24,10 @@ const LAG_PER_SPEED = 0.05;
 const MAX_LAG = 7;
 const MAX_SHAKE_ANGLE = 0.045;
 const SHAKE_DECAY = 1.5;
+/** Machines at least this large have walls that can stand between the camera and the ship. */
+const LARGE_HULL = 100;
+/** The camera keeps this distance from walls, metres. */
+const CLEARANCE = 1.8;
 
 /**
  * Third-person camera. It turns with the aim at once and lags behind changes of speed, so the
@@ -66,6 +70,15 @@ export class CameraRig {
     this.trauma = 0;
     this.kick.setAll(0);
     this.fov = BASE_FOV;
+  }
+
+  /**
+   * The ship went through a portal and flies on in another direction. Whatever lags behind turns
+   * with it, so the picture goes on as if space had no seam.
+   */
+  carry(turn: Quaternion): void {
+    rotateToRef(this.laggedVelocity, turn, this.laggedVelocity);
+    rotateToRef(this.kick, turn, this.kick);
   }
 
   update(world: World, player: PlayerShip, blend: number, dt: number): void {
@@ -122,8 +135,17 @@ export class CameraRig {
 
   /** Pulls the camera forward when a wall, rock or planet stands between it and the ship. */
   private keepOutside(world: World): void {
-    const hit = world.obstacles.sweep(pivot, wanted, 1.8, contact);
+    const hit = world.obstacles.sweep(pivot, wanted, CLEARANCE, contact);
     let share = hit ? contact.distance : 1;
+    for (const entity of world.entities) {
+      const { boundingRadius, position, shapes } = entity;
+      if (boundingRadius < LARGE_HULL || !entity.isAlive) continue;
+      const reach = boundingRadius + CAMERA_DISTANCE * 2;
+      if (Vector3.DistanceSquared(position, pivot) > reach * reach) continue;
+      if (sweepShapes(pivot, wanted, CLEARANCE, shapes, entity, contact)) {
+        share = Math.min(share, contact.distance);
+      }
+    }
     for (const body of world.bodies) {
       const reach = body.radius + 4;
       wanted.subtractToRef(body.position, scratch);

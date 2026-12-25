@@ -18,6 +18,8 @@ export class SceneDepth {
   private readonly stop: () => void;
   /** Meshes whose shader places the vertices itself, with a material that does the same here. */
   private readonly shaped = new Set<AbstractMesh>();
+  /** Those of them that count all the time: they are few and cheap. */
+  private readonly standing = new Set<AbstractMesh>();
   /** Only while something needs them: rocks in fog. They cost a draw call per shape. */
   hasShaped = false;
 
@@ -41,7 +43,7 @@ export class SceneDepth {
     this.texture = this.renderer.getDepthMap();
     if (isSolid) {
       this.texture.renderListPredicate = (mesh) =>
-        this.shaped.has(mesh) ? this.hasShaped : isSolid(mesh);
+        this.shaped.has(mesh) ? this.hasShaped || this.standing.has(mesh) : isSolid(mesh);
     }
     const resized = engine.onResizeObservable.add(() => {
       this.texture.resize({ width: engine.getRenderWidth(), height: engine.getRenderHeight() });
@@ -63,9 +65,13 @@ export class SceneDepth {
   /**
    * Takes in meshes that `isSolid` has to leave out because their shader moves the vertices.
    * `material` has to put them in the same places and write the distance along the view axis.
+   * `isStanding` keeps them in the map whatever `hasShaped` says.
    */
-  addShaped(meshes: readonly AbstractMesh[], material: Material): void {
-    for (const mesh of meshes) this.shaped.add(mesh);
+  addShaped(meshes: readonly AbstractMesh[], material: Material, isStanding = false): void {
+    for (const mesh of meshes) {
+      this.shaped.add(mesh);
+      if (isStanding) this.standing.add(mesh);
+    }
     this.renderer.setMaterialForRendering([...meshes], material);
   }
 

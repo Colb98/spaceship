@@ -2,6 +2,7 @@ import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture
 
 import { CloudVolumes } from './CloudVolumes';
 import { Decals } from './Decals';
+import { EnergyDomes } from './EnergyDomes';
 import { IceCrust } from './IceCrust';
 import { LightShafts } from './LightShafts';
 import { MoltenBodies } from './MoltenBodies';
@@ -10,6 +11,7 @@ import { Rings } from './Rings';
 import type { SceneDepth } from './SceneDepth';
 import { ShadowDust } from './ShadowDust';
 import { Shells } from './Shells';
+import { Threads } from './Threads';
 import type { VfxFrame } from './VfxFrame';
 import { createVolumeNoise } from './VolumeNoise';
 import { WindStreaks } from './WindStreaks';
@@ -29,7 +31,10 @@ export class VolumeKit {
   readonly ice: IceCrust;
   readonly wind: WindStreaks;
   readonly shadowDust: ShadowDust;
-  private readonly noise: BaseTexture;
+  readonly domes: EnergyDomes;
+  readonly threads: Threads;
+  /** For other shaders that need noise in space, see `VOLUME_NOISE_GLSL`. */
+  readonly noise: BaseTexture;
   private readonly batches: readonly { begin(): void; end(): void; warmUp(): void }[];
 
   /** `skyLight` is the environment of the star system, for clouds and ice that fit in. */
@@ -50,6 +55,8 @@ export class VolumeKit {
     this.ice = new IceCrust(frame, skyLight, depth);
     this.wind = new WindStreaks(frame);
     this.shadowDust = new ShadowDust(frame, noise);
+    this.domes = new EnergyDomes(frame, noise);
+    this.threads = new Threads(frame);
     this.batches = [
       this.clouds,
       this.shafts,
@@ -59,6 +66,8 @@ export class VolumeKit {
       this.decals,
       this.ice,
       this.shadowDust,
+      this.domes,
+      this.threads,
     ];
   }
 
@@ -86,6 +95,8 @@ export class VolumeKit {
     this.ice.dispose();
     this.wind.dispose();
     this.shadowDust.dispose();
+    this.domes.dispose();
+    this.threads.dispose();
     this.noise.dispose();
   }
 }

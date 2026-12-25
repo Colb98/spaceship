@@ -226,6 +226,8 @@ export class ProjectileView {
   private readonly material: ShaderMaterial;
   private readonly bodyMaterial: ShaderMaterial;
   private readonly quads: InstancedQuads<'head' | 'tail' | 'tint' | 'style'>;
+  /** By place in the pool: portals the shot has flown through, and its age at the last one. */
+  private readonly hops: { count: number; age: number }[] = [];
   private readonly bodies: InstancedQuads<'place' | 'way' | 'tint'>;
 
   constructor(
@@ -296,7 +298,7 @@ export class ProjectileView {
       // Grow out of the muzzle instead of popping in at full length behind it. The picture lags
       // the simulation by up to one step, and so does the age that counts here.
       const age = Math.max(0, shot.age - (1 - blend) * STEP_SECONDS);
-      const length = Math.min(look.length, speed * age);
+      const length = Math.min(look.length, speed * Math.max(0, age - this.ageAtHop(index, shot)));
       const s = length / speed;
       const i = count * stride;
       data[i] = head.x;
@@ -319,6 +321,18 @@ export class ProjectileView {
     if (!eye) return;
     this.material.setVector3('eye', eye);
     this.bodyMaterial.setVector3('eye', eye);
+  }
+
+  /** Out of a portal the streak starts anew, or it would stick out of the back of the mouth. */
+  private ageAtHop(index: number, { hops, age }: Projectile): number {
+    const known = (this.hops[index] ??= { count: 0, age: 0 });
+    if (hops !== known.count) {
+      known.count = hops;
+      known.age = hops > 0 ? age : 0;
+    }
+    // A new shot in the same place of the pool.
+    if (known.age > age) known.age = 0;
+    return known.age;
   }
 
   dispose(): void {

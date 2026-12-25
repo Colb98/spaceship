@@ -1,33 +1,49 @@
+import type { Camera } from '@babylonjs/core/Cameras/camera';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 
 import type { GameEvents } from '@/contracts/events';
 import type { Telegraph } from '@/contracts/telegraph';
 import { ThrownBlock } from '@/gameplay/enemies/ThrownBlock';
 import { Leviathan } from '@/gameplay/enemies/Leviathan';
 import type { World } from '@/gameplay/World';
+import type { ModelInstance } from '@/view/ModelLibrary';
 import { emitExplosion } from '@/vfx/explosions';
 import type { QualityLevel } from '@/vfx/RenderPipeline';
 import type { VfxDirector } from '@/vfx/VfxDirector';
 import type { VfxLayer } from '@/vfx/VfxLayer';
 import { VolumeKit } from '@/vfx/VolumeKit';
+import type { SkyWindow } from '@/world/render/SkyWindow';
 
 import { Abilities } from './Abilities';
+import { BastionViews } from './BastionViews';
+import { Boulders } from './Boulders';
 import { Clouds } from './Clouds';
+import { CruiserViews } from './CruiserViews';
 import { Crystals } from './Crystals';
+import { Domes } from './Domes';
 import { ForgeViews } from './ForgeViews';
 import { Frost } from './Frost';
+import { Gravity } from './Gravity';
 import { Roster } from './HazardContext';
 import type { HazardContext, HazardView } from './HazardContext';
+import { HeavyGuns } from './HeavyGuns';
 import { HullMarks } from './HullMarks';
 import { JammingZones } from './JammingZones';
 import { LightPaths } from './LightPaths';
 import { MoltenMetal } from './MoltenMetal';
+import { Passages } from './Passages';
+import { Portals } from './portals/Portals';
 import { PrismViews } from './PrismViews';
 import { Pulses } from './Pulses';
+import { RadarGazes } from './RadarGazes';
+import { RiftAnchors } from './RiftAnchors';
 import { RiftJumps } from './RiftJumps';
+import { RiftRunners } from './RiftRunners';
 import { Searchlights } from './Searchlights';
 import { StormMachines } from './StormMachines';
+import { WeaverViews } from './WeaverViews';
 import { Weather } from './Weather';
 
 export interface HazardViewOptions {
@@ -35,6 +51,11 @@ export interface HazardViewOptions {
   /** Prefiltered sky of the star system: clouds and ice take their colours from it. */
   skyLight?: BaseTexture | null;
   hasModel?: (kind: string) => boolean;
+  createModel?: (kind: string) => ModelInstance | null;
+  camera?: Camera;
+  /** From `SystemView.createWindow`. Without it portals and lenses stay unseen. */
+  window?: SkyWindow;
+  isSolid?: (mesh: AbstractMesh) => boolean;
 }
 
 /**
@@ -47,14 +68,22 @@ export class HazardViews implements VfxLayer {
   private readonly roster: Roster;
   private readonly views: HazardView[];
   private readonly crystals: Crystals;
+  private readonly domes: Domes;
+  private readonly boulders: Boulders;
+  private readonly weaver: WeaverViews;
+  private readonly gazes: RadarGazes;
+  private readonly guns: HeavyGuns;
+  private readonly bastion: BastionViews;
+  private readonly cruiser: CruiserViews;
   /** Views that draw some attacks in their own way. The first one that wants it gets it. */
   private readonly claimants: readonly { claims(telegraph: Telegraph): boolean }[];
 
   constructor(
     private readonly world: World,
     private readonly vfx: VfxDirector,
-    { quality, skyLight = null, hasModel = () => false }: HazardViewOptions,
+    options: HazardViewOptions,
   ) {
+    const { quality, skyLight = null, hasModel = () => false } = options;
     this.volumes = new VolumeKit(vfx.frame, skyLight, vfx.depth, quality);
     this.roster = new Roster(world);
     const context: HazardContext = {
@@ -64,12 +93,24 @@ export class HazardViews implements VfxLayer {
       volumes: this.volumes,
       roster: this.roster,
       hasModel,
+      createModel: options.createModel ?? (() => null),
+      quality,
+      camera: options.camera ?? null,
+      window: options.window ?? null,
+      isSolid: options.isSolid ?? (() => false),
     };
     const pulses = new Pulses(context);
     const frost = new Frost(context);
     const forge = new ForgeViews(context);
     const prism = new PrismViews(context);
     this.crystals = new Crystals(context);
+    this.domes = new Domes(context);
+    this.boulders = new Boulders(context);
+    this.weaver = new WeaverViews(context);
+    this.gazes = new RadarGazes(context);
+    this.guns = new HeavyGuns(context);
+    this.bastion = new BastionViews(context, pulses);
+    this.cruiser = new CruiserViews(context);
     this.views = [
       new Clouds(context),
       pulses,
@@ -84,11 +125,35 @@ export class HazardViews implements VfxLayer {
       new Weather(context),
       new StormMachines(context),
       new RiftJumps(context),
+      new Portals(context),
+      new Passages(context),
+      this.domes,
+      this.boulders,
+      new Gravity(context),
+      new RiftAnchors(context),
+      new RiftRunners(context),
+      this.weaver,
+      this.gazes,
+      this.guns,
+      this.bastion,
+      this.cruiser,
       new Abilities(context, pulses),
       new HullMarks(context),
     ];
-    this.claimants = [frost, forge, prism, this.crystals, { claims: (t) => this.shatters(t) }];
+    this.claimants = [
+      frost,
+      forge,
+      prism,
+      this.crystals,
+      this.weaver,
+      { claims: (t) => this.shatters(t) },
+    ];
     vfx.addLayer(this);
+  }
+
+  /** Metres per second that walls close by add to the feeling of speed, for the camera. */
+  get rush(): number {
+    return this.bastion.rush;
   }
 
   onLanding(telegraph: Telegraph): boolean {
@@ -96,7 +161,24 @@ export class HazardViews implements VfxLayer {
   }
 
   onExplosion(event: GameEvents['explosion']): boolean {
-    return this.crystals.holdsTogether(event);
+    return (
+      this.crystals.holdsTogether(event) ||
+      this.boulders.shatters(event) ||
+      this.bastion.shatters(event)
+    );
+  }
+
+  onHit(event: GameEvents['hit']): boolean {
+    return this.domes.shows(event) || this.cruiser.shows(event);
+  }
+
+  onShield(event: GameEvents['shieldChanged']): boolean {
+    return this.domes.owns(event) || this.cruiser.owns(event);
+  }
+
+  onBeam(event: GameEvents['beamFired']): boolean {
+    this.guns.recoil(event);
+    return this.weaver.draws(event) || this.bastion.draws(event);
   }
 
   update(blend: number, dt: number): void {
@@ -106,11 +188,15 @@ export class HazardViews implements VfxLayer {
     for (const view of this.views) view.update(now, dt, blend);
     volumes.end();
     // Rocks cost a pass of their own, so they join the depth map only while something needs it.
-    if (vfx.depth) vfx.depth.hasShaped = volumes.clouds.isActive || volumes.shells.hasTrail;
+    if (vfx.depth) {
+      vfx.depth.hasShaped =
+        volumes.clouds.isActive || volumes.shells.hasTrail || this.gazes.isActive;
+    }
   }
 
   warmUp(): void {
     this.volumes.warmUp();
+    for (const view of this.views) view.warmUp?.();
   }
 
   /** Ice breaks, it does not burn: hurled blocks, and the ring of the Leviathan as it closes. */

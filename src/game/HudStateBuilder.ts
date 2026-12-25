@@ -31,6 +31,8 @@ const UNMARKED: ReadonlySet<string> = new Set([
   'ice_chunk',
   'slag_ball',
 ]);
+/** Walls and flying rocks: neither friend nor foe, so they are no contacts for the radar. */
+const SCENERY: ReadonlySet<string> = new Set(['alien_plate', 'boulder']);
 
 /** Fills one HudState object per frame from the simulation, as seen through the camera. */
 export class HudStateBuilder {
@@ -194,6 +196,7 @@ export class HudStateBuilder {
     };
     for (const entity of world.entities) {
       if (!entity.isAlive || entity === player || isHidden(world, entity)) continue;
+      if (SCENERY.has(entity.kind)) continue;
       const kind: RadarContact['kind'] =
         // The images of the Prism Warden must not give themselves away on the radar.
         entity instanceof Boss || entity instanceof Mirage

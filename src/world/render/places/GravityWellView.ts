@@ -133,6 +133,8 @@ void main() {
 export class GravityWellView implements PlaceView {
   /** 0 is invisible, 1 full. */
   strength = 1;
+  /** False leaves only the falling dust, for a well in which something else can be seen. */
+  hasLens = true;
 
   private readonly lens: { mesh: Mesh; material: ShaderMaterial };
   private readonly streaks: { quads: InstancedQuads<'seed'>; material: ShaderMaterial };
@@ -214,7 +216,7 @@ export class GravityWellView implements PlaceView {
     const { view, scene, well, state, source, lens, streaks } = this;
     const camera = scene.activeCamera;
     const isVisible = this.strength > 0;
-    lens.mesh.setEnabled(isVisible);
+    lens.mesh.setEnabled(isVisible && this.hasLens);
     streaks.quads.mesh.setEnabled(isVisible);
     if (!camera || !isVisible) return;
     camera.computeWorldMatrix();

@@ -11,5 +11,11 @@ export interface VfxLayer {
   onLanding?(telegraph: Telegraph): boolean;
   /** Returns true when the layer shows this death itself. It then has to call `burstHull`. */
   onExplosion?(event: GameEvents['explosion']): boolean;
+  /** Returns true when the layer shows this hit itself. The pilot still feels it. */
+  onHit?(event: GameEvents['hit']): boolean;
+  /** Returns true when the layer shows itself how this shield goes up or down. */
+  onShield?(event: GameEvents['shieldChanged']): boolean;
+  /** Returns true when the layer draws this beam itself. */
+  onBeam?(event: GameEvents['beamFired']): boolean;
   dispose(): void;
 }

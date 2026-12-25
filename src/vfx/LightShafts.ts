@@ -17,16 +17,35 @@ export const ShaftKind = {
   Ray: 1,
   /** Jet of freezing vapour that shoots out along the cone. */
   Breath: 2,
+  /** Cone of a radar dish in clear space: a skin of light with arcs that run outwards. */
+  Gaze: 3,
 } as const;
 export type ShaftKind = (typeof ShaftKind)[keyof typeof ShaftKind];
 
 /** The glow reaches this many radii outwards, by kind. */
-const HALO: Readonly<Record<ShaftKind, number>> = { 0: 1.06, 1: 3, 2: 1.3 };
+const HALO: Readonly<Record<ShaftKind, number>> = { 0: 1.06, 1: 3, 2: 1.3, 3: 1 };
 
 const fragmentSource = `
 ${VOLUME_GLSL}
 ${VOLUME_NOISE_GLSL}
 const int STEPS = 14;
+/** Light of the skin of a gaze at a point on it, \`t\` metres from the eye. */
+float gazeSkin(vec3 p, vec3 w, float k, float radius, float len, float t, float x) {
+  float along = p.z / len;
+  vec3 n = normalize(vec3(p.xy / max(length(p.xy), 0.01), -k));
+  // Seen along the skin there is more of it: that draws the outline of the cone.
+  float grazing = 1.0 / (abs(dot(n, w)) + 0.09);
+  float dust = textureLod(volumeNoise, p / 150.0 + vSeed + vec3(0.0, 0.0, -now * 0.05), 0.0).g;
+  float angle = atan(p.y, p.x);
+  // Arcs run out from the dish; with suspicion they follow each other faster.
+  float run = p.z / 130.0 - now * (0.9 + 1.7 * x);
+  float px = t * pixel / 130.0;
+  float arc = smoothstep(0.045 + px * 1.5, px * 0.5, abs(fract(run) - 0.5)) * smoothstep(0.4, 0.08, px);
+  float broken = step(0.32, fract(angle * 1.9099 + floor(run) * 0.37));
+  float ribs = smoothstep(0.03 + t * pixel / radius, 0.0, abs(fract(angle * 1.2732 + 0.5) - 0.5));
+  float fade = smoothstep(0.0, 0.02, along) * (1.0 - smoothstep(0.82, 1.0, along));
+  return (grazing * (0.045 + 0.12 * dust) + arc * broken * (0.24 + 0.4 * x) + ribs * 0.1) * fade * (1.0 - 0.45 * along);
+}
 void main() {
   Ray ray = volumeRay();
   float len = vExtent.w;
@@ -35,7 +54,7 @@ void main() {
   float power = vState.y;
   float kind = vState.z;
   float x = vState.w;
-  float reach = kind < 0.5 ? ${HALO[0].toFixed(2)} : kind < 1.5 ? ${HALO[1].toFixed(2)} : ${HALO[2].toFixed(2)};
+  float reach = kind < 0.5 ? ${HALO[0].toFixed(2)} : kind < 1.5 ? ${HALO[1].toFixed(2)} : kind < 2.5 ? ${HALO[2].toFixed(2)} : ${HALO[3].toFixed(2)};
   float k = (r1 - r0) / len;
   float slope = k * reach;
   float base = r0 * reach;
@@ -67,6 +86,31 @@ void main() {
   t0 = max(t0, min(slab.x, slab.y));
   t1 = min(t1, max(slab.x, slab.y));
   if (t1 <= t0) discard;
+  if (kind > 2.5) {
+    // Worked out at the two walls instead of step by step: these cones fill half the sky.
+    float skin = 0.0;
+    vec3 near = o + w * t0;
+    vec3 far = o + w * t1;
+    bool isInside = t0 <= 0.0;
+    if (!isInside && near.z > 0.5 && near.z < len - 0.5) skin += gazeSkin(near, w, k, r0 + k * near.z, len, t0, x);
+    float open = min(ray.end, 1e5);
+    if (t1 < open * 0.999 && far.z > 0.5 && far.z < len - 0.5) skin += gazeSkin(far, w, k, r0 + k * far.z, len, t1, x) * 0.8;
+    // A breath of light in between, and a spot on whatever solid thing stands in it.
+    vec3 middle = o + w * mix(t0, t1, 0.5);
+    float haze = textureLod(volumeNoise, middle / 210.0 + vSeed + now * 0.015, 0.0).r;
+    float depth = (t1 - t0) / (r0 + k * clamp(middle.z, 0.0, len) + 8.0);
+    float body = min(depth, 6.0) * (0.012 + 0.03 * haze * haze) * (1.0 - 0.7 * clamp(middle.z / len, 0.0, 1.0));
+    float spot = 0.0;
+    if (ray.end < 1e8 && t1 >= open * 0.999 && open > t0) {
+      vec3 hit = o + w * open;
+      float edge = length(hit.xy) / (r0 + k * hit.z);
+      spot = (0.16 + 0.5 * smoothstep(0.86, 0.97, edge) * smoothstep(1.0, 0.985, edge)) * (1.0 - 0.6 * hit.z / len);
+    }
+    float shine = (skin + body * (1.0 + x) + spot) * power * smoothstep(0.0, 40.0, t1);
+    vec3 pale = mix(vTint.rgb, vec3(1.0), clamp(shine * 0.25, 0.0, 0.45));
+    gl_FragColor = vec4(pale * shine * mix(0.35, 1.0, vClear), 0.0);
+    return;
+  }
   float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   float dt = (t1 - t0) / float(STEPS);
   float t = t0 + dt * dither;

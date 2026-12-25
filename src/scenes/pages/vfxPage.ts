@@ -19,13 +19,20 @@ import type { TelegraphShape } from '@/contracts/telegraph';
 import { FixedLoop } from '@/core/FixedLoop';
 import { Rng } from '@/core/Rng';
 import type { ColliderShape } from '@/gameplay/collision';
+import { Bastion, BLAST_RADIUS } from '@/gameplay/enemies/Bastion';
 import { Blinker } from '@/gameplay/enemies/Blinker';
+import { RadarDish } from '@/gameplay/enemies/RadarDish';
+import { RiftAnchor } from '@/gameplay/enemies/RiftAnchor';
+import { ShieldProjector } from '@/gameplay/enemies/ShieldProjector';
+import { SiegeGun } from '@/gameplay/enemies/SiegeGun';
 import { Watcher } from '@/gameplay/enemies/Watcher';
 import { Entity } from '@/gameplay/Entity';
 import { ColdBreath } from '@/gameplay/hazards/ColdBreath';
 import { LightBeam } from '@/gameplay/hazards/LightBeam';
 import { MoltenWall } from '@/gameplay/hazards/MoltenWall';
+import { SearchNet } from '@/gameplay/hazards/SearchNet';
 import { Storm } from '@/gameplay/hazards/Storm';
+import { TurningGravity } from '@/gameplay/hazards/TurningGravity';
 import { IceClamp } from '@/gameplay/IceClamp';
 import { TurningMirror } from '@/gameplay/Mirror';
 import { PartModel } from '@/gameplay/PartModel';
@@ -523,6 +530,7 @@ function hazardEffects(
       guests.length = 0;
       world.telegraphs.cancelOwner(world, owner.id);
       world.hazards = [];
+      world.domes.length = 0;
       world.visibility = null;
     },
     fog() {
@@ -581,6 +589,52 @@ function hazardEffects(
     blink() {
       const ship = invite(new Blinker(), new Vector3(-60, 10, 40));
       ship.arrival = new Vector3(40, 5, 20);
+    },
+    anchor() {
+      invite(new RiftAnchor({ toughness: 1e6 }), new Vector3(0, -14, 110));
+    },
+    /** `severity` is the strength of the pull, 1 for the strongest of the game. */
+    gravity(chosen) {
+      const gravity = new TurningGravity(REST, 3000);
+      gravity.turnTo(world, new Vector3(0.5, -0.8, 0.2), 85 * (chosen.severity ?? 0.8));
+      world.hazards.push(gravity);
+    },
+    /** `size` is the radius. Trigger `domeDown` to see it fall. */
+    dome(chosen) {
+      const projector = new ShieldProjector(chosen.size ?? 90, 1e6);
+      guests.push(world.spawn(projector.settle(new Vector3(0, -40, 170), Vector3.Up())));
+    },
+    domeDown() {
+      for (const guest of guests) if (guest instanceof ShieldProjector) world.destroy(guest);
+    },
+    /** `severity` is the alarm. */
+    gaze(chosen) {
+      const dish = new RadarDish({ sweepRate: 0.25, startAngle: 2.2, elevation: 0 });
+      guests.push(world.spawn(dish.settle(new Vector3(-190, -40, 260), Vector3.Up())));
+      const net = new SearchNet([dish]);
+      net.alarm = chosen.severity ?? 0;
+      world.hazards.push(net);
+    },
+    siegeGun() {
+      const gun = new SiegeGun(1, 0.2);
+      gun.chooseVictim = () => target;
+      const front = new Vector3(-0.4, 0, -1);
+      guests.push(world.spawn(gun.settle(new Vector3(70, -40, 150), Vector3.Up(), front)));
+    },
+    /** The end of the fortress. Look at it from `boss`. */
+    fortressFall() {
+      const fort = invite(new Bastion(), new Vector3(0, -50, 1500));
+      // Awake it would call off every warning that it has not given itself.
+      fort.sleep();
+      const center = fort.toWorld(new Vector3(0, 50, 0));
+      world.telegraphs.warn(world, {
+        ownerId: fort.id,
+        shape: { kind: 'sphere', center, radius: BLAST_RADIUS },
+        delay: 1,
+        onLand: () => {
+          world.destroy(fort);
+        },
+      });
     },
   };
 }

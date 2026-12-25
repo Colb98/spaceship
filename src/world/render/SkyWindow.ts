@@ -136,6 +136,11 @@ export class SkyWindow {
     private readonly planets: readonly PlanetLook[],
   ) {}
 
+  /** Only the gas of the sky, as `windowSky`: for cheap views that need no `lookInto`. */
+  bindSky(material: ShaderMaterial): void {
+    material.setTexture('windowSky', this.sky);
+  }
+
   /** Connects a material for looking from about `from`. Call it again when that place changes. */
   bind(material: ShaderMaterial, from: Vec3, pixel: number): void {
     const { description, sky } = this;

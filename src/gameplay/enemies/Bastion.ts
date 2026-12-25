@@ -21,14 +21,14 @@ import { box, capsule, sphere } from './shapes';
  */
 export const TRENCH = { halfWidth: 65, height: 100, halfLength: 450 } as const;
 
-const REACTORS: readonly { id: string; z: number }[] = [
+export const REACTORS: readonly { id: string; z: number }[] = [
   { id: 'reactor_1', z: -210 },
   { id: 'reactor_2', z: 60 },
   { id: 'reactor_3', z: 330 },
 ];
 export const REACTOR_IDS = REACTORS.map(({ id }) => id);
-const REACTOR_HEIGHT = 22;
-const CANNON = new Vector3(-125, 150, -250);
+export const REACTOR_HEIGHT = 22;
+export const CANNON = new Vector3(-125, 150, -250);
 
 const SHAPES: readonly ColliderShape[] = [
   ...REACTORS.map(({ id, z }) => sphere(id, [0, REACTOR_HEIGHT, z], 19)),
@@ -51,8 +51,8 @@ const SHAPES: readonly ColliderShape[] = [
 /** Gun towers in two rows along the edges of the trench. */
 const TOWER_Z = [-380, -120, 0, 130, 260, 390] as const;
 /** The bars of a laser wall stand this far apart, and are this thick. */
-const BAR_SPACING = 26;
-const BAR_RADIUS = 9;
+export const BAR_SPACING = 26;
+export const BAR_RADIUS = 9;
 const CANNON_LOAD = 6;
 /** Damage to the open lens that sets the charge off inside the cannon. */
 const BACKFIRE_AT = 800;
@@ -97,6 +97,11 @@ export class Bastion extends Boss {
 
   get isCollapsing(): boolean {
     return this.blowsAt > 0;
+  }
+
+  /** How close the open reactor is to letting off steam, 0 to 1. For the view. */
+  get pressure(): number {
+    return Math.min(1, this.ventDamage / VENT_AT);
   }
 
   /** The reactor that lies open now, or null. */
