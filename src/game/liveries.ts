@@ -16,7 +16,7 @@ const livery = (primary: string, secondary: string, accent: string): Livery => (
 });
 
 export const PAINTS: Readonly<Record<string, Livery>> = {
-  ceramic: livery('#c9ccd0', '#33373d', '#d8571a'),
+  ceramic: livery('#c4c8cc', '#33373d', '#e07b1f'),
   gunmetal: livery('#5c646e', '#1e2227', '#d99a2b'),
   midnight: livery('#24365a', '#11151f', '#c9ccd0'),
   rust: livery('#a4552c', '#2b2522', '#d9c7a3'),

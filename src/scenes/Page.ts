@@ -7,6 +7,8 @@ export interface Page {
   readonly scene: Scene;
   /** Called before each rendered frame with the real time since the previous one. */
   update(frameSeconds: number): void;
+  /** Called after the scene was rendered, for pictures drawn over it. */
+  afterRender?(): void;
   dispose(): void;
 }
 

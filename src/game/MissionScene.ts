@@ -1,0 +1,365 @@
+import { Color4 } from '@babylonjs/core/Maths/math.color';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Scene } from '@babylonjs/core/scene';
+
+import type { AudioEngine } from '@/audio/AudioEngine';
+import { SoundDirector } from '@/audio/SoundDirector';
+import { THEMES } from '@/audio/Music';
+import type { Music } from '@/audio/Music';
+import type { HudState } from '@/contracts/hud';
+import type { GameEngine } from '@/core/createEngine';
+import { FixedLoop, STEP_SECONDS } from '@/core/FixedLoop';
+import type { InputController } from '@/core/InputController';
+import type { PilotCommand } from '@/contracts/command';
+import type { Difficulty } from '@/gameplay/CombatDirector';
+import { Boss } from '@/gameplay/enemies/Boss';
+import type { Mission, MissionDef } from '@/gameplay/Mission';
+import type { PlayerShip } from '@/gameplay/PlayerShip';
+import { buildLoadout } from '@/gameplay/progression';
+import type { Hangar } from '@/gameplay/progression';
+import type { World } from '@/gameplay/World';
+import { Hud, ShipHologram } from '@/ui';
+import type { GameSettings } from '@/ui';
+import { loadFlipbooks } from '@/vfx/flipbooks';
+import type { Flipbooks } from '@/vfx/flipbooks';
+import { RenderPipeline } from '@/vfx/RenderPipeline';
+import { SpaceDust } from '@/vfx/SpaceDust';
+import { VfxDirector } from '@/vfx/VfxDirector';
+import { CameraRig } from '@/view/CameraRig';
+import { EntityViews } from '@/view/EntityViews';
+import { HullMaterial } from '@/view/materials/HullMaterial';
+import { ModelLibrary } from '@/view/ModelLibrary';
+import { ProjectileView } from '@/view/ProjectileView';
+import { ShipShadows } from '@/view/ShipShadows';
+import { SystemView } from '@/world/render/SystemView';
+
+import { HudStateBuilder } from './HudStateBuilder';
+import { lookOf, modelsFor, PLAYER_PAINT } from './looks';
+import { createMissionWorld } from './missionWorld';
+import { paintShip } from './paintShip';
+import { ShipEffects } from './ShipEffects';
+
+/** Aim assist cone at the middle of its slider. */
+const AIM_ASSIST = 0.022;
+/** Real seconds between the end of the mission and the result screen. */
+const ENDING_SECONDS = { won: 3.2, lost: 3.4 } as const;
+
+export interface MissionSetup {
+  def: MissionDef;
+  hangar: Hangar;
+  settings: Readonly<GameSettings>;
+  difficulty: Difficulty;
+  wallet: { scrap: number; cores: number };
+  overlay: HTMLElement;
+  input: InputController;
+  audio: AudioEngine | null;
+  music: Music | null;
+  onProgress: (share: number) => void;
+}
+
+/** Numbers for the result screen. */
+export interface MissionStats {
+  shots: number;
+  hits: number;
+  partsBroken: number;
+  /** What did the last damage to the player. */
+  lastDamage: string;
+}
+
+/** One mission on screen: the simulation together with everything that shows it. */
+export class MissionScene {
+  isPaused = false;
+  /** Replaces the player at the controls, for tests and recordings. */
+  pilot: ((dt: number) => Readonly<PilotCommand>) | null = null;
+  /** Called once, a few seconds after the mission was won or lost. */
+  onEnded: ((mission: Mission) => void) | null = null;
+  readonly stats: MissionStats = { shots: 0, hits: 0, partsBroken: 0, lastDamage: '' };
+
+  private readonly loop: FixedLoop;
+  private hitStop = 0;
+  private slowMotion = 0;
+  private endClock = 0;
+  private hasEnded = false;
+  private hudState: HudState | null = null;
+
+  private constructor(
+    readonly scene: Scene,
+    readonly world: World,
+    readonly mission: Mission,
+    readonly player: PlayerShip,
+    private readonly setup: MissionSetup,
+    private readonly system: SystemView,
+    private readonly library: ModelLibrary,
+    private readonly views: EntityViews,
+    private readonly rig: CameraRig,
+    private readonly pipeline: RenderPipeline,
+    private readonly vfx: VfxDirector,
+    private readonly flipbooks: Flipbooks,
+    private readonly effects: ShipEffects,
+    private readonly shadows: ShipShadows,
+    private readonly projectiles: ProjectileView,
+    private readonly dust: SpaceDust,
+    private readonly hud: Hud,
+    private readonly hologram: ShipHologram,
+    private readonly hudBuilder: HudStateBuilder,
+    private readonly sound: SoundDirector | null,
+  ) {
+    this.loop = new FixedLoop(() => {
+      this.step();
+    });
+    this.countStats();
+    this.applySettings(setup.settings);
+  }
+
+  static async create(engine: GameEngine, setup: MissionSetup): Promise<MissionScene> {
+    const { def, hangar, settings, overlay, onProgress } = setup;
+    const loadout = buildLoadout(hangar, AIM_ASSIST * settings.aimAssist * 2);
+    loadout.flight.turnRate *= settings.agility;
+    const { world, mission, player, description } = createMissionWorld(
+      def,
+      loadout,
+      setup.difficulty,
+    );
+    onProgress(0.15);
+
+    const scene = new Scene(engine.engine);
+    scene.clearColor = new Color4(0, 0, 0, 1);
+    scene.skipPointerMovePicking = true;
+    scene.autoClear = false;
+    const rig = new CameraRig(scene);
+    rig.snap(player);
+    rig.update(world, player, 1, 0);
+
+    const library = new ModelLibrary(scene);
+    paintShip(library, PLAYER_PAINT, hangar.paint, hangar.neon);
+    const kinds = [...def.threats, ...def.stations.map(({ service }) => `station_${service}`)];
+    const [system, flipbooks] = await Promise.all([
+      SystemView.create(scene, description, world.obstacles.all.values(), settings.quality).then(
+        (view) => {
+          onProgress(0.65);
+          return view;
+        },
+      ),
+      loadFlipbooks(scene),
+      ...modelsFor(kinds, hangar.hull).map((name) => library.load(name)),
+    ]);
+    scene.environmentTexture = system.environment;
+    onProgress(0.8);
+
+    const pipeline = new RenderPipeline(scene, rig.camera, settings.quality);
+    const views = new EntityViews(world, library, (entity) => lookOf(entity, hangar.hull));
+    const holder: { current: MissionScene | null } = { current: null };
+    const vfx = new VfxDirector(world, scene, {
+      camera: rig.camera,
+      flipbooks,
+      pipeline,
+      quality: settings.quality,
+      shake: (amount, direction) => {
+        rig.shake(amount, direction);
+      },
+      hitStop: (seconds) => {
+        const { current } = holder;
+        if (current) current.hitStop = Math.max(current.hitStop, seconds);
+      },
+      aberration: (amount) => {
+        pipeline.pulseAberration(amount);
+      },
+      isSolid: (mesh) => mesh.material instanceof HullMaterial,
+      onHullBurst: (entityId) => {
+        views.burst(entityId);
+      },
+    });
+    vfx.frame.sunDirection.copyFrom(system.sunDirection);
+    vfx.frame.sunColor.copyFrom(system.sunLight.diffuse);
+    const effects = new ShipEffects(world, vfx);
+    const shadows = new ShipShadows(system.sunLight);
+    for (const view of views.views.values()) {
+      effects.add(view);
+      shadows.add(view);
+    }
+    views.onCreated = (view) => {
+      effects.add(view);
+      shadows.add(view);
+    };
+    views.onRemoved = (view) => {
+      effects.remove(view);
+      shadows.remove(view);
+    };
+    world.events.on('obstacleDestroyed', ({ obstacleId }) => {
+      system.removeObstacle(obstacleId);
+    });
+
+    const hud = new Hud(overlay);
+    const hologram = new ShipHologram(engine.engine);
+    const ship = views.views.get(player.id);
+    if (ship) hologram.setShip(ship.model.root);
+    hologram.setRect(hud.hologramRect);
+    hud.onLayout = () => {
+      hologram.setRect(hud.hologramRect);
+    };
+
+    const { audio, music } = setup;
+    const sound = audio && music ? new SoundDirector(world, audio, music) : null;
+    const theme = THEMES[def.chapter];
+    if (music && theme) music.play(theme);
+
+    const mission3d = new MissionScene(
+      scene,
+      world,
+      mission,
+      player,
+      setup,
+      system,
+      library,
+      views,
+      rig,
+      pipeline,
+      vfx,
+      flipbooks,
+      effects,
+      shadows,
+      new ProjectileView(world.projectiles, scene),
+      new SpaceDust(scene),
+      hud,
+      hologram,
+      new HudStateBuilder(mission, rig.camera, settings.language),
+      sound,
+    );
+    holder.current = mission3d;
+    await mission3d.warmUp(onProgress);
+    return mission3d;
+  }
+
+  applySettings(settings: Readonly<GameSettings>): void {
+    const { rig, setup } = this;
+    rig.shakeScale = settings.shake;
+    rig.distanceScale = settings.cameraDistance;
+    setup.input.settings.sensitivity = settings.sensitivity;
+    setup.input.settings.invertPitch = settings.invertPitch;
+    this.pipeline.setQuality(settings.quality);
+    this.hud.applySettings(settings);
+    this.hologram.isFlickerAllowed = !settings.flashReduction;
+    this.hudBuilder.language = settings.language;
+  }
+
+  update(frameSeconds: number): void {
+    const { world, player, rig } = this;
+    const isMoving = !this.isPaused;
+    const blend = isMoving ? this.advance(frameSeconds) : 1;
+    // Everything that runs on the clock of the fight slows down and stops with it.
+    const dt = isMoving ? frameSeconds * this.loop.timeScale : 0;
+    this.views.update(blend, dt);
+    rig.update(world, player, blend, isMoving ? frameSeconds : 0);
+    rig.camera.computeWorldMatrix();
+    this.library.update(dt);
+    this.effects.update(dt);
+    this.shadows.update(this.views.views.get(player.id)?.model.root.position ?? player.position);
+    this.projectiles.update(blend);
+    this.dust.update(isMoving ? player.velocity : Vector3.ZeroReadOnly);
+    this.system.update(dt);
+    this.vfx.update(blend);
+    this.pipeline.update(frameSeconds);
+    this.updateHud(frameSeconds);
+    if (isMoving) this.sound?.update(rig.camera, player.flight.aim, frameSeconds);
+  }
+
+  /** Call after the scene was rendered: the hologram is drawn over the finished picture. */
+  renderOverlay(): void {
+    if (this.player.isAlive && !this.hasEnded) this.hologram.render();
+  }
+
+  dispose(): void {
+    this.sound?.dispose();
+    this.hud.dispose();
+    this.hologram.dispose();
+    this.effects.dispose();
+    this.vfx.dispose();
+    this.projectiles.dispose();
+    this.dust.dispose();
+    this.shadows.dispose();
+    this.views.dispose();
+    this.system.dispose();
+    this.library.dispose();
+    this.flipbooks.dispose();
+    this.pipeline.dispose();
+    this.world.events.clear();
+    this.scene.dispose();
+  }
+
+  /** Draws hidden frames until every shader is compiled, so the first fight does not stutter. */
+  private async warmUp(onProgress: (share: number) => void): Promise<void> {
+    for (let i = 0; i < 240; i++) {
+      this.isPaused = true;
+      this.update(1 / 60);
+      this.scene.render();
+      if (this.scene.isReady() && this.vfx.isReady && i > 4) break;
+      onProgress(0.8 + 0.2 * Math.min(1, i / 60));
+      await new Promise(requestAnimationFrame);
+    }
+    this.isPaused = false;
+    onProgress(1);
+  }
+
+  private advance(frameSeconds: number): number {
+    const { loop } = this;
+    this.hitStop = Math.max(0, this.hitStop - frameSeconds);
+    this.slowMotion = Math.max(0, this.slowMotion - frameSeconds);
+    // Out of slow motion time picks up speed again instead of jumping.
+    const slow = this.slowMotion > 0 ? Math.max(0.22, 1 - this.slowMotion * 0.9) : 1;
+    loop.timeScale = this.hitStop > 0 ? 0 : slow;
+    const blend = loop.advance(frameSeconds);
+    this.watchEnding(frameSeconds);
+    return blend;
+  }
+
+  private step(): void {
+    const { setup, world, mission } = this;
+    world.step(this.pilot ? this.pilot(STEP_SECONDS) : setup.input.read());
+    mission.step(STEP_SECONDS);
+  }
+
+  private watchEnding(frameSeconds: number): void {
+    const { status } = this.mission;
+    if (status === 'running' || this.hasEnded) return;
+    this.endClock += frameSeconds;
+    if (this.endClock < ENDING_SECONDS[status]) return;
+    this.hasEnded = true;
+    this.onEnded?.(this.mission);
+  }
+
+  private updateHud(frameSeconds: number): void {
+    const { overlay, wallet } = this.setup;
+    const state = this.hudBuilder.update(overlay.clientWidth, overlay.clientHeight, wallet);
+    this.hudState = state;
+    this.hud.setVisible(this.player.isAlive && !this.hasEnded);
+    this.hud.update(state, frameSeconds);
+    this.hologram.update(state, frameSeconds);
+  }
+
+  /** State of the HUD in the last frame, for tests. */
+  get lastHudState(): HudState | null {
+    return this.hudState;
+  }
+
+  private countStats(): void {
+    const { events } = this.world;
+    const { stats, player } = this;
+    events.on('shotFired', ({ shooterId }) => {
+      if (shooterId === player.id) stats.shots++;
+    });
+    events.on('hit', ({ targetId, faction, damage }) => {
+      if (targetId === player.id) stats.lastDamage = damage;
+      else if (faction === 'alien' && damage !== 'collision') stats.hits++;
+    });
+    events.on('partChanged', ({ entityId, state }) => {
+      if (entityId === player.id && state === 3) stats.partsBroken++;
+    });
+    events.on('explosion', ({ entityId }) => {
+      const entity = this.world.entity(entityId);
+      if (entity instanceof Boss) this.slowMotion = 2.6;
+    });
+    events.on('playerDestroyed', () => {
+      this.slowMotion = 1.4;
+    });
+  }
+}

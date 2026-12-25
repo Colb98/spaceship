@@ -4,10 +4,9 @@ import { MIN_TELEGRAPH_SECONDS } from '@/contracts/telegraph';
 import { STEP_SECONDS } from '@/core/FixedLoop';
 import { Autopilot } from '@/gameplay/bot/Autopilot';
 import type { Difficulty } from '@/gameplay/CombatDirector';
-import { Mission } from '@/gameplay/Mission';
 import type { MissionDef } from '@/gameplay/Mission';
-import { PlayerShip } from '@/gameplay/PlayerShip';
-import { World } from '@/gameplay/World';
+import { BASE_LOADOUT } from '@/gameplay/PlayerShip';
+import { createMissionWorld } from '@/game/missionWorld';
 
 export interface Report {
   status: string;
@@ -29,9 +28,7 @@ export function play(
   difficulty: Difficulty,
   limitMinutes = 14,
 ): Report {
-  const world = new World(seed, difficulty);
-  const player = world.spawnPlayer(new PlayerShip());
-  const mission = new Mission(def, world, player);
+  const { world, player, mission } = createMissionWorld(def, BASE_LOADOUT, difficulty, seed);
   const pilot = new Autopilot(mission);
   let damageStates = 0;
   const sources: Record<string, number> = {};

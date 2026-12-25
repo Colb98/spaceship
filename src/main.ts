@@ -24,6 +24,7 @@ async function bootstrap(): Promise<void> {
   const frame = (seconds: number): void => {
     page.update(seconds);
     page.scene.render();
+    page.afterRender?.();
   };
   engine.runRenderLoop(() => {
     frame(Math.min(engine.getDeltaTime() / 1000, MAX_FRAME_SECONDS));
