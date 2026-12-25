@@ -269,6 +269,7 @@ const defence: MissionDef = {
       yield 9;
     }
     m.bonusDone = station.parts.conditionOf('hull') > 0.6;
+    m.concludeGoals();
     m.say('trader', t('Cả trạm nợ bạn một chầu!', 'The whole station owes you a drink!'));
     yield 3;
   },
@@ -337,6 +338,7 @@ const assault: MissionDef = {
       m.bonusDone ||= frigate.parts.countBroken(turrets) === 6;
       return !frigate.isAlive;
     };
+    m.concludeGoals();
     m.say('commander', t('Frigate đã nổ tung. Đẹp lắm!', 'Frigate destroyed. Beautiful!'));
     yield 4;
   },
@@ -424,6 +426,7 @@ const boss: MissionDef = {
     }
     if (mother.lane) m.mark(mother.lane.from, 'objective', t('Lối vào', 'Way in'));
     yield watchGuns(() => !mother.isAlive);
+    m.concludeGoals();
     m.say(
       'commander',
       t(

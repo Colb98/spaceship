@@ -16,6 +16,8 @@ export interface Pickup {
 }
 
 const MAGNET_RANGE = 260;
+/** Alien cores come to the ship from anywhere: missing one would hurt for hours. */
+const CORE_MAGNET_RANGE = 6000;
 const COLLECT_RANGE = 14;
 const LIFETIME = 90;
 /** Pieces of scrap per drop: several small ones feel richer than one large one. */
@@ -72,9 +74,11 @@ export class PickupSystem {
           player.collect(pickup.kind, pickup.amount);
           continue;
         }
-        if (distance < MAGNET_RANGE) {
+        const range = pickup.kind === 'core' ? CORE_MAGNET_RANGE : MAGNET_RANGE;
+        if (distance < range) {
           // Faster than the ship, so a piece in range always arrives.
-          const speed = player.velocity.length() + 60 + 260 * (1 - distance / MAGNET_RANGE);
+          const pull01 = Math.max(0, 1 - distance / MAGNET_RANGE);
+          const speed = player.velocity.length() + 60 + 260 * pull01 + distance * 0.4;
           const share = dampFactor(0.18, dt);
           pull.scaleInPlace(speed / distance);
           pickup.velocity.addInPlaceFromFloats(

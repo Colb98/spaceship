@@ -149,6 +149,13 @@ export class Mission {
     this.objective = { title, detail, progress };
   }
 
+  /** The task is done: only the last words remain, without goals and markers. */
+  concludeGoals(): void {
+    this.objective = null;
+    this.markers.length = 0;
+    this.deadline = null;
+  }
+
   /** Radio message. Later messages replace earlier ones. */
   say(speaker: Speaker, text: Text, seconds = 6): void {
     this.message = { speaker, text, until: this.world.time + seconds };
