@@ -31,6 +31,10 @@ export function lookOf(entity: Entity, hull: HullId): EntityLook | null {
   if (!model) return null;
   const scale = SCALES[entity.kind];
   if (scale !== undefined) return { model, scale };
+  // The only freighter without a side is the Halcyon, long lost in the ice.
+  if (entity.kind === 'ship_freighter' && entity.faction === 'neutral') {
+    return { model, paint: 'freighterFrost' };
+  }
   if (entity.kind === 'escort_drone') return { model, paint: PLAYER_PAINT, scale: 0.32 };
   if (entity.kind === 'decoy') return { model, paint: PLAYER_PAINT, scale: 0.6 };
   return entity.faction === 'player' && entity.kind === 'player'

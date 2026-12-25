@@ -1,14 +1,13 @@
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 
 import { PartState } from '@/contracts/parts';
-import { Frigate, TURRET_IDS } from '@/gameplay/enemies/Frigate';
-import { Phantom } from '@/gameplay/enemies/Phantom';
-import { clamp, damp, dampFactor, unrotateToRef } from '@/gameplay/mathUtils';
+import { damp } from '@/gameplay/mathUtils';
 import type { Entity } from '@/gameplay/Entity';
 import { PlayerShip } from '@/gameplay/PlayerShip';
 import type { World } from '@/gameplay/World';
 
 import type { ModelInstance, ModelLibrary, ModelName, ModelPart } from './ModelLibrary';
+import { moveRig } from './rigs';
 
 /** What one entity looks like: which model, in which paint. */
 export interface EntityLook {
@@ -25,8 +24,15 @@ export interface EntityView {
   readonly model: ModelInstance;
 }
 
-/** Parts that fly off when they break. An engine stays: the wing hangs on it. */
-const SEVERED = new Set(['wing_l', 'wing_r', 'lens', 'coil', 'sac', 'door']);
+/** Parts that fly off when they break. The engine of a fighter stays: the wing hangs on it. */
+const SEVERED = new Set([
+  ...['wing_l', 'wing_r', 'lens', 'coil', 'sac', 'door', 'hammer', 'ladle'],
+  ...['plate_1', 'plate_2', 'plate_3', 'plate_4', 'cargo_1', 'cargo_2', 'cargo_3'],
+  ...['dish_1', 'dish_2', 'dish_3', 'cooler_1', 'cooler_2', 'cooler_3', 'cooler_4'],
+  ...['strut_1', 'strut_2', 'strut_3', 'strut_4'],
+]);
+/** Human freighters: their engines sit on arms of their own and break off with them. */
+const FREIGHTER_PREFIX = 'ship_';
 /** Names of simulation parts of the player ship to nodes of the model. */
 const NODE_OF_PART: Readonly<Record<string, string>> = {
   wingL: 'wing_l',
@@ -89,7 +95,8 @@ export class EntityViews {
         const view = this.views.get(entityId);
         if (!view) return;
         const node = NODE_OF_PART[part] ?? part;
-        if (!SEVERED.has(node)) return;
+        const isEngine = node.startsWith('engine_') && view.entity.kind.startsWith(FREIGHTER_PREFIX);
+        if (!SEVERED.has(node) && !isEngine) return;
         const modelPart = view.model.parts.get(node);
         if (!modelPart) return;
         if (state === PartState.Broken) {
@@ -177,14 +184,7 @@ export class EntityViews {
       const damage = 1 - parts.conditionOf(id);
       part.setDamage(damp(part.damage, damage, DAMAGE_RESPONSE, dt));
     }
-    if (entity instanceof Phantom) {
-      for (const part of model.parts.values()) {
-        part.setCloak(entity.cloak);
-        // Nearly dark while it hunts; the blades light up for the strike.
-        part.setStripGlow(1 + 3 * (1 - entity.cloak));
-      }
-    }
-    if (entity instanceof Frigate) this.moveFrigate(entity, model, dt);
+    moveRig(entity, model, this.world, dt);
     if (!(entity instanceof PlayerShip)) return;
     const { flight } = entity;
     const glow = flight.isBoosting ? 1.9 : 0.35 + flight.throttle * 0.75;
@@ -197,30 +197,6 @@ export class EntityViews {
       const cough =
         state === PartState.Critical ? 0.45 + 0.55 * Math.abs(Math.sin(this.world.time * 23)) : 1;
       model.parts.get(node)?.setEngineGlow(state === PartState.Broken ? 0 : glow * cough);
-    }
-  }
-
-  /** Guns that follow the player, and shutters that open over the core. */
-  private moveFrigate(frigate: Frigate, model: ModelInstance, dt: number): void {
-    model.parts.get('core_shutter')?.setVisible(!frigate.isCoreOpen);
-    const { player } = this.world;
-    if (!player?.isAlive || frigate.stunned > 0) return;
-    for (const id of TURRET_IDS) {
-      const part = model.parts.get(id);
-      if (!part || frigate.parts.stateOf(id) === PartState.Broken) continue;
-      const { node } = part;
-      player.position.subtractToRef(frigate.position, aim);
-      unrotateToRef(aim, frigate.rotation, aim).subtractInPlace(node.position);
-      const flat = Math.hypot(aim.x, aim.z);
-      const pitch = clamp(Math.atan2(aim.y, flat), -0.5, 0.5);
-      Quaternion.RotationYawPitchRollToRef(Math.atan2(aim.x, aim.z), -pitch, 0, facing);
-      node.rotationQuaternion ??= new Quaternion();
-      Quaternion.SlerpToRef(
-        node.rotationQuaternion,
-        facing,
-        dampFactor(0.35, dt),
-        node.rotationQuaternion,
-      );
     }
   }
 
@@ -270,5 +246,3 @@ export class EntityViews {
 }
 
 const step = new Vector3();
-const aim = new Vector3();
-const facing = new Quaternion();

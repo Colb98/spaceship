@@ -1,6 +1,7 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 
 import { FireWave } from '@/gameplay/hazards/FireWave';
+import { lookRotationToRef } from '@/gameplay/mathUtils';
 import type { Mission, MissionDef, MissionMarker } from '@/gameplay/Mission';
 import type { Prop } from '@/gameplay/Prop';
 import type { Script } from '@/gameplay/Script';
@@ -74,7 +75,7 @@ export const wave: MissionDef = {
     'Read three relays, save at least four pods, reach the Anvil',
   ),
   threats: ['alien_drone', 'alien_interceptor'],
-  extras: ['prop_escape_pod'],
+  extras: ['prop_escape_pod', 'prop_relay'],
   bonus: t('Cứu cả bảy khoang cứu hộ', 'Save all seven escape pods'),
   reward: 290,
   start: { position: START, yaw: 0 },
@@ -114,7 +115,9 @@ export const wave: MissionDef = {
       () => read / RELAYS.length,
     );
     for (const [i, place] of RELAYS.entries()) {
-      m.prop('prop_buoy', place, 6, 0.25);
+      // The shield of a relay faces the sun.
+      const relay = m.prop('prop_relay', place, 12, 0.25);
+      lookRotationToRef(directionToSun(world), Vector3.UpReadOnly, relay.rotation);
       const name = t(`Trạm đo ${String(i + 1)}`, `Relay ${String(i + 1)}`);
       const marker = m.mark(place, 'objective', name);
       if (i === 1) m.drones(6, place.add(new Vector3(500, 160, 500)));

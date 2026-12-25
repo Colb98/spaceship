@@ -380,6 +380,10 @@ export class ModelPart {
     this.state.x = Math.min(1, Math.max(0, amount));
   }
 
+  get stripGlow(): number {
+    return this.state.z;
+  }
+
   /** Brightness of the neon strips, 1 is the designed level. */
   setStripGlow(level: number): void {
     this.state.z = level;

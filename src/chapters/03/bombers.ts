@@ -32,7 +32,7 @@ export const bombers: MissionDef = {
   ),
   goal: t('Bảo vệ ba tàu chở nhiên liệu khỏi Bomber', 'Protect three tankers from the Bombers'),
   threats: ['alien_bomber', 'alien_drone', 'alien_interceptor'],
-  extras: ['ship_freighter'],
+  extras: ['ship_tanker'],
   bonus: t('Không mất tàu nào', 'Do not lose a single tanker'),
   reward: 250,
   start: { position: START, yaw: 0 },
@@ -53,7 +53,7 @@ export const bombers: MissionDef = {
   *script(m) {
     const { world } = m;
     const tankers = ANCHORAGES.map(({ name, place }) => {
-      const ship = new Freighter({ toughness: 6 });
+      const ship = new Freighter({ kind: 'ship_tanker', toughness: 6 });
       ship.isHolding = true;
       ship.teleport(place);
       world.spawn(ship);
