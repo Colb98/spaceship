@@ -3,6 +3,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { GameEvents } from '@/contracts/events';
 import { Eclipse } from '@/gameplay/enemies/Eclipse';
 import { Leviathan } from '@/gameplay/enemies/Leviathan';
+import { Phantom } from '@/gameplay/enemies/Phantom';
 import { Watcher } from '@/gameplay/enemies/Watcher';
 import type { Hazard } from '@/gameplay/Hazard';
 import { ColdBreath } from '@/gameplay/hazards/ColdBreath';
@@ -27,6 +28,9 @@ export class IceSounds implements SoundLayer {
   private readonly watchers: readonly Watcher[];
   private readonly serpents: readonly Leviathan[];
   private readonly clamps: readonly IceClamp[];
+  private readonly phantoms: readonly Phantom[];
+  /** Phantoms that are out of their cloak. */
+  private readonly bare = new WeakSet<Phantom>();
   private readonly suspicion = new WeakMap<Watcher, number>();
   private readonly moods = new Changes<string>();
   private readonly crashes = new Changes<number>();
@@ -39,6 +43,7 @@ export class IceSounds implements SoundLayer {
     this.watchers = roster.of(Watcher);
     this.serpents = roster.of(Leviathan);
     this.clamps = roster.of(IceClamp);
+    this.phantoms = roster.of(Phantom);
     stage.on('abilityUsed', ({ ability, position }) => {
       if (ability === 'radarPulse') {
         audio.play('radarPulse', { volume: 1, reverb: 0.5 });
@@ -63,6 +68,7 @@ export class IceSounds implements SoundLayer {
       audio.loop('jamming', 0.1 + 0.22 * (1 - clamp(gap, 0, 1)));
     }
     for (const watcher of this.watchers) this.watch(watcher);
+    for (const phantom of this.phantoms) this.unveil(phantom);
     for (const clamped of this.clamps) {
       if (this.known.has(clamped)) continue;
       this.known.add(clamped);
@@ -74,6 +80,20 @@ export class IceSounds implements SoundLayer {
     else if (frozen < 0) audio.play('gunThaw', { volume: 0.7 });
     for (const hazard of world.hazards) this.breathe(hazard);
     for (const serpent of this.serpents) this.follow(serpent, dt);
+  }
+
+  /** A cloak gives way with a crackle, just before the strike. It closes far more quietly. */
+  private unveil(phantom: Phantom): void {
+    const { audio } = this.stage;
+    const { cloak, position: at } = phantom;
+    const isBare = this.bare.has(phantom);
+    if (!isBare && cloak < 0.45) {
+      this.bare.add(phantom);
+      audio.play('uncloak', { at, volume: 1.1, reach: 300 });
+    } else if (isBare && cloak > 0.75) {
+      this.bare.delete(phantom);
+      audio.play('uncloak', { at, volume: 0.45, rate: 0.72 });
+    }
   }
 
   /** What it hurls with its tail is ice and breaks like ice. */

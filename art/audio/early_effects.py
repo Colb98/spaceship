@@ -128,6 +128,17 @@ def leviathan_rush(_v: int) -> np.ndarray:
     )
 
 
+def uncloak(v: int) -> np.ndarray:
+    """A cloak lets go: air rushes back, and the field crackles off the hull."""
+    _, rush = take(SWOSH + '60009__qubodup__swosh_22.flac', -3, rate=1.25 + 0.15 * v, reverse=True)
+    return hall(
+        mix((0, rush), take(BREATH + 'ghostbreath.flac', -5, rate=2.1 + 0.2 * v, length=0.8, fade=0.4),
+            take(VOLT + 'teleport_1.wav', -2, at=0.12, rate=1.3 + 0.12 * v, fade=0.35),
+            take(VOLT + 'shieldhit.wav', -7, at=0.2, rate=1.9, fade=0.2)),
+        0.9, 0.3, 4200,
+    )
+
+
 ICE_EFFECTS: Effects = {
     'radarPulse': (-16, 1, radar_pulse),
     'radarEcho': (-23, 2, radar_echo),
@@ -136,6 +147,7 @@ ICE_EFFECTS: Effects = {
     'gunFreeze': (-14, 1, gun_freeze),
     'gunThaw': (-19, 1, gun_thaw),
     'iceSpine': (-17, 3, ice_spine),
+    'uncloak': (-16, 2, uncloak),
     'leviathanVoice': (-11, 1, leviathan_voice),
     'leviathanCoil': (-13, 1, leviathan_coil),
     'leviathanBreath': (-12, 1, leviathan_breath),
@@ -238,6 +250,21 @@ def metal_pour(_v: int) -> np.ndarray:
     )
 
 
+def slag_throw(v: int) -> np.ndarray:
+    """Tons of glowing slag leave the furnace: a dull shot, a wet smack and a whiff of fire."""
+    return hall(
+        drive(
+            mix(
+                take(F + 'cannon_05.ogg', 0, rate=0.62 + 0.05 * v, low=1500, fade=0.5),
+                take(SPLAT + 'impactsplat05.mp3.flac', -3, at=0.05, rate=0.6 + 0.06 * v, low=3000),
+                take(C + 'Fire_Spell_Impact_5_s06.flac', -3, at=0.06, hit=True, rate=0.75, fade=0.8),
+            ),
+            1.7,
+        ),
+        1.0, 0.25, 1800,
+    )
+
+
 FORGE_EFFECTS: Effects = {
     'stormFront': (-10, 1, storm_front),
     'titanVoice': (-11, 1, titan_voice),
@@ -245,6 +272,7 @@ FORGE_EFFECTS: Effects = {
     'titanVent': (-14, 1, titan_vent),
     'plateHot': (-16, 1, plate_hot),
     'metalPour': (-12, 1, metal_pour),
+    'slagThrow': (-13, 2, slag_throw),
 }
 
 

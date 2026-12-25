@@ -2,6 +2,7 @@ import type { GameEvents } from '@/contracts/events';
 import { Eclipse } from '@/gameplay/enemies/Eclipse';
 import { ForgeTitan } from '@/gameplay/enemies/ForgeTitan';
 import { Smelter } from '@/gameplay/enemies/Smelter';
+import { ThrownBlock } from '@/gameplay/enemies/ThrownBlock';
 import { FireWave } from '@/gameplay/hazards/FireWave';
 import { MoltenWall } from '@/gameplay/hazards/MoltenWall';
 import { SolarStorm } from '@/gameplay/hazards/SolarStorm';
@@ -22,6 +23,7 @@ export class ForgeSounds implements SoundLayer {
   private readonly titans: readonly ForgeTitan[];
   private readonly smelters: readonly Smelter[];
   private readonly eclipses: readonly Eclipse[];
+  private readonly thrown: readonly ThrownBlock[];
   private readonly steps = new Changes<number>();
   private readonly heat = new Changes<string | null>();
   private readonly vents = new Changes<boolean>();
@@ -35,6 +37,7 @@ export class ForgeSounds implements SoundLayer {
     this.titans = roster.of(ForgeTitan);
     this.smelters = roster.of(Smelter);
     this.eclipses = roster.of(Eclipse);
+    this.thrown = roster.of(ThrownBlock);
   }
 
   update(): void {
@@ -44,6 +47,12 @@ export class ForgeSounds implements SoundLayer {
     for (const { magnet } of this.eclipses) if (magnet) this.pull(magnet);
     const smelter = this.stage.nearest(this.smelters);
     if (smelter) audio.loop('forge', 0.5, 1.35, smelter.position, 180);
+    for (const block of this.thrown) {
+      if (this.known.has(block)) continue;
+      this.known.add(block);
+      if (block.kind !== 'slag_ball') continue;
+      audio.play('slagThrow', { at: block.position, volume: 1.1, reach: 340 });
+    }
     for (const hazard of world.hazards) {
       if (!(hazard instanceof MoltenWall)) continue;
       const { position } = hazard;

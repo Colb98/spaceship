@@ -89,13 +89,22 @@ const SOUNDS_OF = {
     'gunFreeze',
     'gunThaw',
     'iceSpine',
+    'uncloak',
     'leviathanVoice',
     'leviathanCoil',
     'leviathanBreath',
     'leviathanRush',
   ],
   /** Chapter 3: solar storms, molten metal and the Forge Titan. */
-  forge: ['stormFront', 'titanVoice', 'titanStep', 'titanVent', 'plateHot', 'metalPour'],
+  forge: [
+    'stormFront',
+    'titanVoice',
+    'titanStep',
+    'titanVent',
+    'plateHot',
+    'metalPour',
+    'slagThrow',
+  ],
   /** Chapter 4: spores, the inside of a giant and the Mycelion. */
   living: [
     'sporeShot',
