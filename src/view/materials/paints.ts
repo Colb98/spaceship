@@ -623,6 +623,17 @@ export const PAINTS = {
     grime: 1,
   },
   /** Its large machines: all light is on the strips, so that they are dark without power. */
+  /** Targets of the firing range: signal orange and white, impossible to miss. */
+  trainer: {
+    primary: new Color3(0.78, 0.2, 0.015),
+    secondary: new Color3(0.72, 0.7, 0.66),
+    accent: new Color3(0.05, 0.052, 0.058),
+    strip: new Color3(1, 0.62, 0.2),
+    stripIntensity: 9,
+    detailScale: 1.6,
+    wear: 0.35,
+    grime: 0.3,
+  },
   fleetMachine: {
     primary: new Color3(0.36, 0.35, 0.33),
     secondary: new Color3(0.07, 0.074, 0.08),

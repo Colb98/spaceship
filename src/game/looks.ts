@@ -11,6 +11,7 @@ export const PLAYER_PAINT = 'player';
 const STAND_INS: Readonly<Record<string, ModelName>> = {
   escort_drone: 'player_interceptor',
   decoy: 'player_interceptor',
+  practice_drone: 'player_interceptor',
 };
 
 /** Small enemies are drawn larger than life: they fight at 300 m, where 6 m is a few pixels. */
@@ -36,6 +37,7 @@ export function lookOf(entity: Entity, hull: HullId): EntityLook | null {
     return { model, paint: 'freighterFrost' };
   }
   if (entity.kind === 'escort_drone') return { model, paint: PLAYER_PAINT, scale: 0.32 };
+  if (entity.kind === 'practice_drone') return { model, paint: 'trainer', scale: 0.72 };
   if (entity.kind === 'decoy') return { model, paint: PLAYER_PAINT, scale: 0.6 };
   return entity.faction === 'player' && entity.kind === 'player'
     ? { model, paint: PLAYER_PAINT }

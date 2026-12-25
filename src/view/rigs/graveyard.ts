@@ -2,6 +2,7 @@ import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 
 import { BlackBox } from '@/gameplay/BlackBox';
 import { Collector, Ring, SentryGun, Turbine } from '@/gameplay/Derelict';
+import { Gatherer } from '@/gameplay/enemies/Gatherer';
 import { Husk, Revenant, RevenantDecoy, ScrapHeap } from '@/gameplay/enemies/Revenant';
 import { Scavenger } from '@/gameplay/enemies/Scavenger';
 import type { Entity } from '@/gameplay/Entity';
@@ -32,6 +33,7 @@ export function moveGraveyard(
   else if (entity instanceof RevenantDecoy) throwPicture(entity, model, world, dt);
   else if (entity instanceof ScrapHeap) stirHeap(entity, model, world, dt);
   else if (entity instanceof Scavenger) reachForLoot(entity, model, world, dt);
+  else if (entity instanceof Gatherer) pickApart(entity, model, world, dt);
   else if (entity instanceof BlackBox) hangOnCable(entity, model, dt);
   else if (entity instanceof ReactorWreck) burnReactor(entity, model, world, dt);
   else if (entity instanceof Turbine) spinTurbine(entity, model, dt);
@@ -297,6 +299,18 @@ function stirHeap(heap: ScrapHeap, model: ModelInstance, world: World, dt: numbe
 // --- thieves and loot -----------------------------------------------------------------------
 
 const GRASP = { folded: -0.12, ready: 0.62, holding: 0.08 } as const;
+
+/** Claws that tear at a buoy or a station by turns, and fold up as soon as it has to run. */
+function pickApart(thief: Gatherer, model: ModelInstance, world: World, dt: number): void {
+  const beat = world.time * 5.2 + thief.id * 1.7;
+  const isBusy = thief.isGathering;
+  const right = isBusy ? 0.34 + 0.34 * Math.sin(beat) : GRASP.folded;
+  const left = isBusy ? 0.34 + 0.34 * Math.sin(beat + 2.4) : GRASP.folded;
+  pose(model, 'claw_r', right, 0.1 * right, 0, 0.06, dt);
+  pose(model, 'claw_l', -left, 0.1 * left, 0, 0.06, dt);
+  const glow = carry(thief, world, 2.4);
+  for (const id of ['hull', 'engine', 'claw_l', 'claw_r']) model.parts.get(id)?.setStripGlow(glow);
+}
 
 function reachForLoot(thief: Scavenger, model: ModelInstance, world: World, dt: number): void {
   const box = world.entities.find((entity) => entity instanceof BlackBox);

@@ -2,6 +2,7 @@ import type { Text } from '@/contracts/text';
 
 /** Names of everything that can be targeted, by entity kind. */
 export const ENTITY_NAMES: Readonly<Record<string, Text>> = {
+  practice_drone: { vi: 'Bia tập bắn', en: 'Practice drone' },
   alien_drone: { vi: 'Drone', en: 'Drone' },
   alien_interceptor: { vi: 'Interceptor', en: 'Interceptor' },
   alien_courier: { vi: 'Tàu đưa tin', en: 'Courier' },

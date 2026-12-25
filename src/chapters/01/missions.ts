@@ -4,8 +4,11 @@ import { PartState } from '@/contracts/parts';
 import type { Text } from '@/contracts/text';
 import { Broodmother } from '@/gameplay/enemies/Broodmother';
 import { Courier } from '@/gameplay/enemies/Courier';
+import { Gatherer } from '@/gameplay/enemies/Gatherer';
+import { PracticeDrone } from '@/gameplay/enemies/PracticeDrone';
 import type { Entity } from '@/gameplay/Entity';
 import type { Mission, MissionDef } from '@/gameplay/Mission';
+import type { Script } from '@/gameplay/Script';
 
 const t = (vi: string, en: string): Text => ({ vi, en });
 
@@ -31,7 +34,8 @@ const patrol: MissionDef = {
     'Kiểm tra ba phao dẫn đường rồi về trạm',
     'Check three navigation buoys, then return to the station',
   ),
-  threats: ['alien_drone', 'alien_interceptor'],
+  threats: ['alien_scavenger', 'alien_drone', 'alien_interceptor'],
+  extras: ['practice_drone'],
   bonus: t('Không để khiên sập lần nào', 'Never let the shield collapse'),
   reward: 60,
   start: { position: new Vector3(0, 0, -900), yaw: 0 },
@@ -45,15 +49,24 @@ const patrol: MissionDef = {
       new Vector3(300, -160, 3100),
     ];
     // All three were shot at; the first one took the worst of it.
-    for (const [i, buoy] of buoys.entries()) m.prop('prop_buoy', buoy, 6, 0.8 - i * 0.2);
+    const wrecks = buoys.map((buoy, i) => m.prop('prop_buoy', buoy, 6, 0.8 - i * 0.2));
     yield 1;
     m.say(
       'commander',
       t(
-        'Chào mừng tới Helios Reach. Làm quen với tàu đi đã, rồi bay tới phao đầu tiên.',
-        'Welcome to Helios Reach. Get a feel for the ship, then head for the first buoy.',
+        'Chào mừng tới Helios Reach. Làm quen với tàu đi đã, không ai giục cả.',
+        'Welcome to Helios Reach. Get a feel for the ship first, nobody is in a hurry.',
       ),
-      9,
+      7,
+    );
+    yield 7;
+    yield* practise(m);
+    m.say(
+      'commander',
+      t(
+        'Tay súng ổn đấy. Giờ tới phao đầu tiên xem có chuyện gì.',
+        'Steady hands. Now head for the first buoy and see what is wrong.',
+      ),
     );
     let reached = 0;
     m.goal(
@@ -61,6 +74,9 @@ const patrol: MissionDef = {
       t('Bay qua phao dẫn đường', 'Fly past the navigation buoys'),
       () => reached / buoys.length,
     );
+    // They are at it already when the pilot comes into view.
+    const [first] = wrecks;
+    const gatherers = first ? gather(m, first, 3) : [];
     for (const [index, buoy] of buoys.entries()) {
       const marker = m.mark(
         buoy,
@@ -74,32 +90,28 @@ const patrol: MissionDef = {
         m.say(
           'commander',
           t(
-            'Phao này bị bắn thủng. Có tín hiệu lạ phía trước. Bật súng lên!',
-            'This buoy was shot to pieces. Unknown contacts ahead. Guns free!',
+            'Có thứ gì đó đang rỉa phao này! Chúng chậm và không có súng. Bắn đi!',
+            'Something is picking this buoy apart! They are slow and unarmed. Guns free!',
           ),
         );
-        const drones = m.drones(6, m.around(900, 250, 80));
-        yield m.gone(drones);
+        yield m.gone(gatherers);
         m.say(
           'engineer',
           t(
-            'Drone ngoài hành tinh. Bay ngang qua là hút được phế liệu của chúng, xưởng sẽ cần tới.',
-            'Alien drones. Fly past what is left of them to pick up the scrap, the workshop can use it.',
+            'Bọn nhặt xác. Bay ngang qua là hút được phế liệu của chúng, xưởng sẽ cần tới.',
+            'Scavengers. Fly past what is left of them to pick up the scrap, the workshop can use it.',
           ),
         );
       } else if (index === 1) {
         m.say(
           'scout',
           t(
-            'Chúng bay theo bầy! Để ý lúc cả bầy cùng lao vào.',
-            'They attack in swarms! Watch for the moment they all dive at you.',
+            'Drone, và lần này có súng! Chúng bay theo bầy: để ý lúc cả bầy cùng lao vào.',
+            'Drones, and these have guns! They fly in swarms: watch for the moment they all dive.',
           ),
         );
-        const drones = [
-          ...m.drones(6, m.around(1000, -400, 100)),
-          ...m.drones(6, m.around(1000, 400, -100)),
-        ];
-        yield m.gone(drones, 1);
+        yield m.gone(m.drones(5, m.around(1000, -300, 100)));
+        yield m.gone(m.drones(7, m.around(1000, 300, -100)), 1);
       }
     }
     m.say(
@@ -134,6 +146,46 @@ const patrol: MissionDef = {
     yield 1.5;
   },
 };
+
+/** Three targets of the firing range, each a little livelier than the last one. */
+function* practise(m: Mission): Script {
+  m.say(
+    'engineer',
+    t(
+      'Trạm vừa thả ba bia tập bắn. Chúng bay thẳng và không bắn trả: ngắm vào chấm nhỏ trước mũi chúng.',
+      'The station has sent three practice drones. They fly straight and never shoot back: aim at the small mark ahead of them.',
+    ),
+    9,
+  );
+  const targets = [
+    { distance: 330, height: 10, half: 90, pace: 22 },
+    { distance: 420, height: 60, half: 150, pace: 36 },
+    { distance: 480, height: -30, half: 190, pace: 52 },
+  ].map(({ distance, height, half, pace }, i) => {
+    const side = i % 2 === 0 ? 1 : -1;
+    const from = m.around(distance, -half * side, height);
+    const drone = new PracticeDrone(from, m.around(distance, half * side, height), pace);
+    return m.enter(drone, from);
+  });
+  m.goal(
+    t('Khởi động', 'Warm up'),
+    t('Bắn hạ ba bia tập', 'Shoot down three practice drones'),
+    m.share(targets),
+  );
+  yield m.gone(targets);
+}
+
+/** Scavengers around something that they take apart. */
+function gather(m: Mission, victim: Entity, count: number, from?: Vector3): Gatherer[] {
+  return Array.from({ length: count }, (_, i) => {
+    const angle = (i / count) * Math.PI * 2;
+    const reach = victim.boundingRadius + 30;
+    const place = from
+      ? from.add(new Vector3((i - (count - 1) / 2) * 70, (i % 2) * 40, 0))
+      : victim.position.add(new Vector3(Math.sin(angle) * reach, 0, Math.cos(angle) * reach));
+    return m.enter(new Gatherer(victim, i), place);
+  });
+}
 
 /** 1-2: a chase at full speed through the belt. */
 const chase: MissionDef = {
@@ -217,7 +269,7 @@ const defence: MissionDef = {
     'The enemy is massing around fuel station Tern. Hold it through three waves. The station can refuel you in between.',
   ),
   goal: t('Giữ trạm Tern qua ba đợt tấn công', 'Hold Station Tern through three waves'),
-  threats: ['alien_drone', 'alien_interceptor'],
+  threats: ['alien_scavenger', 'alien_drone', 'alien_interceptor'],
   bonus: t('Trạm còn trên 60% kết cấu', 'Keep the station above 60% integrity'),
   reward: 110,
   start: { position: new Vector3(0, 40, -500), yaw: 0 },
@@ -237,7 +289,8 @@ const defence: MissionDef = {
     yield 4;
     const waves: ((prey: Entity) => Entity[])[] = [
       (prey) => [
-        ...m.drones(6, new Vector3(1500, 200, 900), prey),
+        // The slow ones want to take the station apart, the fast ones keep the pilot busy.
+        ...gather(m, prey, 4, new Vector3(900, 120, 650)),
         ...m.drones(6, new Vector3(1700, 0, 700)),
       ],
       (prey) => [
@@ -261,7 +314,12 @@ const defence: MissionDef = {
         'commander',
         index === 2
           ? t('Đợt cuối, và là đợt đông nhất. Trụ vững!', 'Last wave, and the largest. Hold on!')
-          : t('Địch đang tới. Chặn chúng lại!', 'Enemies inbound. Cut them off!'),
+          : index === 0
+            ? t(
+                'Bọn nhặt xác nhắm vào trạm! Chặn chúng trước khi chúng bám được vào.',
+                'Scavengers, and they want the station! Stop them before they get their claws in.',
+              )
+            : t('Địch đang tới. Chặn chúng lại!', 'Enemies inbound. Cut them off!'),
       );
       yield m.gone(enemies);
       if (index === 2) break;
