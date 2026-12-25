@@ -72,7 +72,7 @@ def belt_patrol(pic):
     planet = pic.planet("ocean", 0.90, 0.47, 0.42, (-0.75, 0.35, -0.35), np.array(HELIOS) * 2.3, spin=(24, -17), turn=200, **EARTH)
     star = pic.star("yellow", -0.06, 0.05, 0.05, HELIOS)
     pic.sky((-26, 6, 0), 0.75, layers=[star, planet])
-    return dict(focus=28, blur=0.003, shade_left=0.35, bloom=0.4)
+    return dict(shade_left=0.35, bloom=0.4)
 
 
 @picture("1-2", fov=46, seed=12)
@@ -100,7 +100,7 @@ def chase(pic):
     planet = pic.planet("ocean", 0.20, 0.62, 0.17, sun, np.array(HELIOS) * 2.6, spin=(24, -17), turn=40, **EARTH)
     star = pic.star("yellow", 0.88, 0.09, 0.035, HELIOS)
     pic.sky((152, -4, 0), 1.0, layers=[star, planet])
-    return dict(focus=40, blur=0.004, bloom=0.4, streak=0.12, shade_left=0.25)
+    return dict(bloom=0.4, streak=0.12, shade_left=0.25)
 
 
 @picture("1-3", fov=36, seed=13)
@@ -238,7 +238,7 @@ def signals(pic):
     fog(pic, 0.25, 0.35, 150, 110, 5.0, 0.55, look=COLD)
     pic.dust(260, z=(8, 70), size=(0.004, 0.014), power=0.8)
     pic.sky((70, 4, 0), 0.62, stars=0.4)
-    return dict(haze=230, haze_gain=0.9, focus=70, blur=0.003, shade_left=0.35, bloom=0.45, exposure=1.05)
+    return dict(haze=230, haze_gain=0.9, shade_left=0.35, bloom=0.45, exposure=1.05)
 
 
 @picture("2-2", fov=36, seed=22)
@@ -304,7 +304,7 @@ def phantoms(pic):
     fog(pic, 0.18, 0.30, 130, 110, 2.0, 0.5, look=COLD)
     pic.dust(240, z=(8, 60), size=(0.004, 0.012), power=0.7, colour=(0.5, 0.85, 1.0))
     pic.sky((205, -2, 0), 0.55, stars=0.4)
-    return dict(haze=210, haze_gain=0.85, focus=30, blur=0.003, shade_left=0.35, bloom=0.42, exposure=1.05)
+    return dict(haze=210, haze_gain=0.85, shade_left=0.35, bloom=0.42, exposure=1.05)
 
 
 @picture("2-4", fov=42, seed=24)
@@ -531,7 +531,7 @@ def wave(pic):
     pic.rocks(70, stone, pic.box((-0.05, 0.85), (-0.05, 1.05), (90, 700)), (1, 20), 3.0, avoid=[(0.50, 0.57, 0.30), (0.62, 0.47, 0.15), (0.28, 0.4, 0.2)])
     cinders(pic, 260, way=(0.75, 0.05, 0.6), length=3, power=1.3)
     pic.sky((30, 0, 0), 0.8, stars=0.5)
-    return dict(shade_left=0.35, bloom=0.4, exposure=0.95, focus=44, blur=0.002)
+    return dict(shade_left=0.35, bloom=0.4, exposure=0.95)
 
 
 @picture("3-5", fov=40, seed=35)
@@ -813,7 +813,7 @@ def maze(pic):
     pic.lamp(axis(240), (0.75, 0.65, 1.0), 4.0, 70, 20)
     pic.dust(260, z=(8, 90), size=(0.003, 0.010), colour=(0.8, 0.7, 1.0), power=1.2)
     pic.sky((20, 16, 0), 1.4)
-    return dict(shade_left=0.35, bloom=0.42, haze=330, haze_colour=(0.085, 0.055, 0.20), focus=58, blur=0.002, bounces=6, samples=120)
+    return dict(shade_left=0.35, bloom=0.42, haze=330, haze_colour=(0.085, 0.055, 0.20), bounces=6, samples=120)
 
 
 @picture("5-2", fov=36, seed=52)
@@ -841,7 +841,7 @@ def duel(pic):
     pic.dust(160, z=(8, 70), size=(0.003, 0.008), colour=(0.8, 0.7, 1.0))
     world = pic.planet("crystal", 0.80, 0.16, 0.27, unit((0.2, 0.7, -0.35)), np.array(DWARF) * 2.0, turn=40, spin=(30, -24), rings=dict(inner=1.55, outer=2.05, color=(0.26, 0.22, 0.36), tint=(0.41, 0.40, 0.48), opacity=0.6))
     pic.sky((-116, -6, 0), 1.0, layers=[world])
-    return dict(shade_left=0.25, bloom=0.42, focus=32, blur=0.0035)
+    return dict(shade_left=0.25, bloom=0.42)
 
 
 @picture("5-3", fov=42, seed=53)

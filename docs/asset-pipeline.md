@@ -62,9 +62,15 @@ third to its size. Keep each file small and delete assets that are no longer use
 
 ## Pictures of the missions and the bosses
 
-`assets/ui/missions/<id>.webp` (1280 x 720, at most 130 KB, one for each mission and `endless`) and
-`assets/ui/bosses/<n>.webp` (1200 x 900 with alpha, at most 110 KB) are rendered in Blender from the
-models of the game. Never edit them by hand:
+| File                                  | Size                                                             |
+| ------------------------------------- | ---------------------------------------------------------------- |
+| `assets/ui/missions/<id>.avif`        | 3200 x 1800, at most 400 KB; one for each mission, and `endless` |
+| `assets/ui/missions/thumbs/<id>.avif` | 384 x 216, at most 12 KB; written together with the large one    |
+| `assets/ui/bosses/<n>.webp`           | 1200 x 900 with alpha, at most 110 KB                            |
+
+They are rendered in Blender from the models of the game. The picture of a mission fills the screen
+of the briefing, so it has to be about as wide as a Retina screen has pixels, or it looks soft
+beside the text. Never edit them by hand:
 
 ```bash
 blender=/Applications/Blender.app/Contents/MacOS/Blender
@@ -74,8 +80,9 @@ $blender --background --factory-startup --python art/scripts/pictures.py -- 3-4 
 $blender --background --factory-startup --python art/scripts/pictures.py -- --chapter 3 --draft
 ```
 
-`--bosses` and `--all` render more at once, `--out <folder>` writes somewhere else. A picture takes
-10 to 40 seconds on the GPU of an M5 Pro, a draft about 6.
+`--bosses` and `--all` render more at once, `--out <folder>` writes somewhere else. A mission
+takes about a minute on an M5 Pro and a draft 7 seconds. Render in one Blender at a time: at this size
+it needs 10 to 12 GB of memory, and two of them share one GPU anyway.
 
 | File in `art/scripts/`                  | Holds                                                                                |
 | --------------------------------------- | ------------------------------------------------------------------------------------ |
@@ -92,7 +99,8 @@ $blender --background --factory-startup --python art/scripts/pictures.py -- --ch
 - **To add a picture**, write a function with `@picture('<id>', fov=..., seed=...)`. Everything is placed
   by where it shows: `pic.at(0.65, 0.5, 40)` is the point at 65 percent of the width and half the height,
   40 m away. A heading of 0 flies into the picture, 90 to the right, 180 towards the eye. The function
-  returns the arguments of `Picture.finish`: exposure, bloom, haze, focus.
+  returns the arguments of `Picture.finish`: exposure, bloom, haze. There is no depth of field: beside
+  sharp text, a soft background looks like a picture that is too small.
 - The text of the briefing covers the left 45 percent and a panel the right 20: put the subject at 55 to 75
   percent of the width, keep the left third calm, and look at the result at 160 x 90 as well. Red beams and
   zones only where the picture shows exactly such an attack.

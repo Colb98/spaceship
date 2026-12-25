@@ -44,7 +44,14 @@ const portraits = byId(
 
 // Only addresses: each of these is loaded by the screen that shows it. Any of them may be missing.
 const missions = byId(
-  import.meta.glob<string>('../../assets/ui/missions/*.webp', {
+  import.meta.glob<string>('../../assets/ui/missions/*.avif', {
+    eager: true,
+    query: '?url',
+    import: 'default',
+  }),
+);
+const missionThumbs = byId(
+  import.meta.glob<string>('../../assets/ui/missions/thumbs/*.avif', {
     eager: true,
     query: '?url',
     import: 'default',
@@ -109,6 +116,11 @@ export function systemColour(id: string): string {
 /** Address of the picture of a mission, `3-2` or `endless`, or null when there is none. */
 export function missionPictureUrl(id: string): string | null {
   return missions.get(id) ?? null;
+}
+
+/** The same picture for a list. The large one fills a screen and takes long to decode. */
+export function missionThumbUrl(id: string): string | null {
+  return missionThumbs.get(id) ?? null;
 }
 
 /** Address of the cut-out of the boss of a chapter, or null when there is none. */

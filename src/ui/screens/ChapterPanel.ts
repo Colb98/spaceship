@@ -1,4 +1,4 @@
-import { bossPictureUrl, glyph, itemPicture, latePicture, missionPictureUrl } from '../art';
+import { bossPictureUrl, glyph, itemPicture, latePicture, missionThumbUrl } from '../art';
 import { button, lockMark, stars, wallet } from '../controls';
 import { el } from '../dom';
 import { formatTime, t, tId } from '../i18n';
@@ -216,7 +216,7 @@ function bestTime(seconds: number): HTMLElement {
 
 /** Small picture of a mission, dark behind a lock while there is no way to it. */
 function thumbnail(mission: MissionView): HTMLElement {
-  const url = missionPictureUrl(mission.id);
+  const url = missionThumbUrl(mission.id);
   return el(
     'span',
     `thumb is-${mission.progress}`,

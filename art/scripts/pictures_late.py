@@ -173,7 +173,7 @@ def salvage(pic):
     pic.dust(260, z=(8, 90), size=(0.003, 0.010), colour=(1.0, 0.85, 0.7), power=0.7)
     star = pic.star("neutron", 0.12, 0.10, 0.008, PULSAR, corona=18, beam_axis=(0.55, 0.8, 0.0))
     pic.sky((-10, 6, 0), 1.7, layers=[star])
-    return dict(shade_left=0.25, bloom=0.42, haze=1300, streak=0.1, focus=36, blur=0.002)
+    return dict(shade_left=0.25, bloom=0.42, haze=1300, streak=0.1)
 
 
 def _hang(up, spin=0.0):
@@ -305,7 +305,7 @@ def revenant(pic):
     pic.dust(300, z=(6, 90), size=(0.003, 0.010), colour=(1.0, 0.85, 0.7), power=0.8)
     star = pic.star("neutron", 0.80, 0.10, 0.012, PULSAR, corona=18, beam_axis=(-0.6, 0.75, 0.0))
     pic.sky((-22, 14, 0), 1.9, layers=[star])
-    return dict(shade_left=0.25, bloom=0.42, haze=900, streak=0.12, focus=40, blur=0.003)
+    return dict(shade_left=0.25, bloom=0.42, haze=900, streak=0.12)
 
 
 # --- chapter 7, Tempest Crown: over the storms of a gas giant ----------------------------------
@@ -427,7 +427,7 @@ def stormcallers(pic):
     fog(pic, 0.16, 0.76, 190, 160, 14.0, 0.8, 1.8, sun, STORM)
     pic.dust(300, z=(6, 80), size=(0.004, 0.012), way=(-0.5, 0.1, 0.5), length=2, colour=(0.8, 0.8, 1.0), power=0.8)
     pic.sky((52, 24, 0), 0.95, stars=0.6)
-    return dict(shade_left=0.3, bloom=0.42, haze=1100, focus=36, blur=0.002)
+    return dict(shade_left=0.3, bloom=0.42, haze=1100)
 
 
 @picture("7-4", fov=46, seed=74)
@@ -1051,7 +1051,7 @@ def aces(pic):
     pic.lamp(ship + (3, 7, 3), FIRE, 1.7, 9)
     pic.dust(240, z=(6, 80), size=(0.003, 0.010), colour=(1.0, 0.8, 0.6), power=0.9)
     pic.sky((150, 8, 0), 1.1, hole=hole(pic, 0.625, 0.40, 0.205, 82, -9))
-    return dict(shade_left=0.35, bloom=0.42, focus=36, blur=0.0025)
+    return dict(shade_left=0.35, bloom=0.42)
 
 
 @picture("10-3", fov=42, seed=103)
@@ -1227,4 +1227,4 @@ def endless(pic):
     spiral = sk.galaxy(pic.lens, pic.work, (0.555, 0.265), 0.98, tilt=58, roll=-20, gain=1.6)
     pic.sky((180, 40, 0), 1.0, chapter=10, stars=1.6)
     pic.backdrop[..., :3] += np.nan_to_num(spiral[..., :3])
-    return dict(shade_left=0.3, bloom=0.42, haze=1700, haze_gain=1.0, focus=19, blur=0.002)
+    return dict(shade_left=0.3, bloom=0.42, haze=1700, haze_gain=1.0)

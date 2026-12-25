@@ -6,31 +6,31 @@ import { chromium } from 'playwright-core';
 
 const PICTURES = {
   dawn: 'assets/ui/art/title.webp',
-  abyss: 'assets/ui/missions/10-1.webp',
-  ignite: 'assets/ui/missions/1-1.webp',
+  abyss: 'assets/ui/missions/10-1.avif',
+  ignite: 'assets/ui/missions/1-1.avif',
   boost: '.shots/1-1_20.png',
   dogfight: '.shots/1-1_explosion.png',
   missiles: '.shots/2-4_25.png',
-  crystals: 'assets/ui/missions/5-1.webp',
-  portal: 'assets/ui/missions/8-1.webp',
+  crystals: 'assets/ui/missions/5-1.avif',
+  portal: 'assets/ui/missions/8-1.avif',
   firestorm: '.shots/3-1_42.png',
-  lightning: 'assets/ui/missions/7-4.webp',
-  broodmother: 'assets/ui/missions/1-5.webp',
-  leviathan: 'assets/ui/missions/2-5.webp',
-  titan: 'assets/ui/missions/3-5.webp',
-  mycelion: 'assets/ui/missions/4-5.webp',
-  prism: 'assets/ui/missions/5-5.webp',
-  revenant: 'assets/ui/missions/6-5.webp',
-  weaver: 'assets/ui/missions/8-5.webp',
-  twins: 'assets/ui/missions/7-5.webp',
-  bastion: 'assets/ui/missions/9-5.webp',
+  lightning: 'assets/ui/missions/7-4.avif',
+  broodmother: 'assets/ui/missions/1-5.avif',
+  leviathan: 'assets/ui/missions/2-5.avif',
+  titan: 'assets/ui/missions/3-5.avif',
+  mycelion: 'assets/ui/missions/4-5.avif',
+  prism: 'assets/ui/missions/5-5.avif',
+  revenant: 'assets/ui/missions/6-5.avif',
+  weaver: 'assets/ui/missions/8-5.avif',
+  twins: 'assets/ui/missions/7-5.avif',
+  bastion: 'assets/ui/missions/9-5.avif',
   torn: '.shots/6-1_40.png',
-  drift: 'assets/ui/missions/6-1.webp',
+  drift: 'assets/ui/missions/6-1.avif',
   trench: '.shots/8-2_12.png',
-  crown: 'assets/ui/missions/10-5.webp',
+  crown: 'assets/ui/missions/10-5.avif',
   finale: '.shots/1-1_explosion.png',
 };
-const FALLBACK = 'assets/ui/missions/4-1.webp';
+const FALLBACK = 'assets/ui/missions/4-1.avif';
 
 export async function makeStandins({ root, work, cues }) {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
@@ -84,7 +84,7 @@ export async function makeStandins({ root, work, cues }) {
     const wanted = PICTURES[clip.shot] ?? FALLBACK;
     const file = join(root, existsSync(join(root, wanted)) ? wanted : FALLBACK);
     const data = readFileSync(file).toString('base64');
-    const type = file.endsWith('.png') ? 'image/png' : 'image/webp';
+    const type = `image/${file.split('.').pop()}`;
     await page.evaluate((url) => window.open_(url), `data:${type};base64,${data}`);
     const last = clip.from + clip.end - clip.start + 40;
     for (let frame = clip.from; frame < last; frame++) {

@@ -95,9 +95,15 @@ def clean(source):
     return source
 
 
+# How many times 720 lines the picture has that is being painted; `Picture` sets it. The sizes of fires
+# and clouds below, and the bands of `run`, are those that suit 720 lines.
+finer = 1.0
+
+
 def run(source, size, maps=(), tiles=1):
     """Runs `vec4 paint(vec2 at)` for every pixel; `at` runs from (0, 0) at the top left to (1, 1)."""
     width, height = size
+    tiles = math.ceil(tiles * finer**2)
     info = gpu.types.GPUShaderCreateInfo()
     face = gpu.types.GPUStageInterfaceInfo("picture_face")
     face.smooth("VEC2", "spot")
@@ -135,6 +141,11 @@ void main() {
         out[top:bottom] = np.array(pixels, np.float32).reshape(rows, width, 4)[::-1]
         canvas.free()
     return out
+
+
+def run_finer(source, size, tiles):
+    """`run` for what hangs in the scene as a picture: as fine as the picture it is in."""
+    return run(source, tuple(round(side * finer) for side in size), tiles=tiles)
 
 
 def texture_of(array):
@@ -633,7 +644,7 @@ vec4 paint(vec2 at) {
   float edge = smoothstep(1.3, 0.95, dot(s, s));
   return vec4(light * edge, (1.0 - T) * edge);
 }"""
-    return run(source, (size, size), tiles=6)
+    return run_finer(source, (size, size), tiles=6)
 
 
 def cloud(size=(1024, 640), seed=1.0, light=(0.4, 0.7, -0.4), light_color=(1.0, 1.0, 1.0), albedo=(0.6, 0.65, 0.7), ambient=(0.05, 0.06, 0.08),
@@ -678,7 +689,7 @@ vec4 paint(vec2 at) {
   float edge = smoothstep(1.0, 0.35, pow(pow(rim.x, 3.0) + pow(rim.y, 3.0), 1.0 / 3.0));
   return vec4(light * edge, (1.0 - T) * edge);
 }"""
-    return run(source, size, tiles=6)
+    return run_finer(source, size, tiles=6)
 
 
 def fire_front(size=(1280, 720), seed=1.0, way=(-0.9, 0.1, -0.4), at=0.0, hot=(1.0, 0.62, 0.26), warm=(1.0, 0.19, 0.018), bend=0.25, scale=1.0, soot=0.05):
@@ -721,7 +732,7 @@ vec4 paint(vec2 at) {
   }
   return vec4(light, 1.0 - T);
 }"""
-    return run(source, size, tiles=8)
+    return run_finer(source, size, tiles=8)
 
 
 def vortex(size=768, seed=1.0, glow=(1.0, 0.62, 0.24), deep=(0.02, 0.10, 0.12), far=(0.10, 0.45, 0.50), turns=2.6):
@@ -744,7 +755,7 @@ vec4 paint(vec2 at) {
   float edge = smoothstep(1.0, 0.985, r);
   return vec4(c * edge, edge);
 }"""
-    return run(source, (size, size), tiles=2)
+    return run_finer(source, (size, size), tiles=2)
 
 
 def tear(size=(700, 1280), seed=1.0, glow=(0.36, 0.55, 1.0), inside=(0.05, 0.20, 0.24), width=0.16, hot=1.0):
@@ -777,7 +788,7 @@ vec4 paint(vec2 at) {
   vec2 rim = smoothstep(vec2(1.0), vec2(0.75), abs(vec2(x / ASPECT, y)));
   return vec4(c * rim.x, open);
 }"""
-    return run(source, size, tiles=3)
+    return run_finer(source, size, tiles=3)
 
 
 def well(size=768, disc=None, tilt=74.0, roll=-20.0, seed=3.0, tint=None, distance=9.0):
@@ -792,7 +803,7 @@ vec4 paint(vec2 at) {{
   float edge = smoothstep(1.0, 0.8, length(s));
   return vec4(hole.rgb * edge * {vec(tint or (1.0, 1.0, 1.0))}, (1.0 - hole.w) * edge);
 }}"""
-    return run(source, (size, size), tiles=4)
+    return run_finer(source, (size, size), tiles=4)
 
 
 def galaxy(lens, size, at, radius, tilt=62.0, roll=-24.0, seed=4.0, gain=1.0):

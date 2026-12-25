@@ -14,12 +14,13 @@ are in `picturekit.py`, and the sky comes from the shaders of the game (`skykit.
 """
 
 import os
+import subprocess
 import sys
-import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
 
+import bpy  # noqa: E402
 import gpu  # noqa: E402
 
 gpu.init()
@@ -58,16 +59,19 @@ def main(args):
             names.append(word)
         else:
             sys.exit(f"No picture or option {word}. Pictures: {' '.join(PICTURES)}")
-    failed = []
-    for name in dict.fromkeys(names):
-        file = name.removeprefix("boss-") if name.startswith("boss-") and not (draft or out) else name
-        try:
-            PICTURES[name]("draft" if draft else "final", os.path.join(folder(name, draft, out), file + ".webp"))
-        except Exception:
-            traceback.print_exc()
-            failed.append(name)
-    if failed:
-        sys.exit(f"Failed: {' '.join(failed)}")
+    names = list(dict.fromkeys(names))
+    if len(names) > 1:
+        # Blender gives gigabytes of the GPU back only when it quits: one Blender for each picture.
+        options = (["--draft"] if draft else []) + (["--out", out] if out else [])
+        blender = [bpy.app.binary_path, "--background", "--factory-startup", "--python-exit-code", "1", "--python", __file__, "--"]
+        failed = [name for name in names if subprocess.run([*blender, name, *options]).returncode]
+        if failed:
+            sys.exit(f"Failed: {' '.join(failed)}")
+        return
+    for name in names:
+        is_boss = name.startswith("boss-")
+        file = (name.removeprefix("boss-") if is_boss and not (draft or out) else name) + (".webp" if is_boss else ".avif")
+        PICTURES[name]("draft" if draft else "final", os.path.join(folder(name, draft, out), file))
 
 
 main(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])

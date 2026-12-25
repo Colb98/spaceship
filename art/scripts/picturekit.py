@@ -10,7 +10,7 @@ The space is that of the game: x right, y up, z into the picture, metres. A ship
     skykit      sky, planets, explosions and clouds, painted by shaders and laid behind or into it
 
 The sky is not in the scene: Cycles renders what is near on a transparent film, and `finish` lays it
-over the sky, adds haze, bloom and grading, and writes the WebP.
+over the sky, adds haze, bloom and grading, and writes the file.
 """
 
 import json
@@ -28,6 +28,8 @@ from skykit import ROOT, turned, unit
 
 TO_BLENDER = np.array([[-1.0, 0, 0], [0, 0, -1], [0, 1, 0]])
 TEXTURES = os.path.join(ROOT, "assets", "textures", "hull")
+# Size of the small pictures in the list of a chapter.
+THUMB = (384, 216)
 
 
 def blender(p):
@@ -777,15 +779,20 @@ def _streak_material():
 class Picture:
     """See the head of this file. Nothing is rendered before `finish`."""
 
-    def __init__(self, chapter=None, fov=38.0, size=(1280, 720), quality="final", seed=1, alpha=False):
+    def __init__(self, chapter=None, fov=38.0, size=(3200, 1800), quality="final", seed=1, alpha=False):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         for cache in (_hulls, _models):
             cache.clear()
         self.scene = bpy.context.scene
         self.chapter, self.quality, self.alpha = chapter, quality, alpha
+        if quality == "draft":
+            size = tuple(round(s * 1280 / size[0]) for s in size)
         self.size = size
-        # Rendered larger than it is shown, so that thin lines of light stay clean.
-        self.work = tuple(int(s * (0.75 if quality == "draft" else 1.5)) for s in size)
+        # Rendered larger than it is kept, so that thin lines of light stay clean. A mission needs less
+        # of that: most screens make its picture smaller once more.
+        self.work = tuple(int(s * (0.75 if quality == "draft" else 1.5 if alpha else 1.2)) for s in size)
+        # Portraits have no fires and no clouds.
+        sk.finer = 1.0 if alpha else size[1] / 720
         self.lens = sk.Lens(fov, size[0] / size[1])
         self.rng = np.random.default_rng(seed)
         self.streaks = []
@@ -1348,7 +1355,7 @@ class Picture:
 
     # -- the render --
 
-    def render(self, samples=160, focus=None, blur=0.0, bounces=6, haze_reach=None):
+    def render(self, samples=160, bounces=6, haze_reach=None):
         """Cycles on the GPU. Returns light, coverage and mist as arrays."""
         self._flush_streaks()
         scene = self.scene
@@ -1375,13 +1382,9 @@ class Picture:
         scene.render.resolution_percentage = 100
         scene.render.use_persistent_data = False
         scene.view_settings.view_transform = "Raw"
-        if blur and focus:
-            # `blur` is how far a point at infinity spreads, as a share of the height of the picture.
-            self.camera.data.dof.use_dof = True
-            self.camera.data.dof.focus_distance = focus
-            self.camera.data.dof.aperture_fstop = self.camera.data.lens / 1000 / (2 * blur * self.span(focus))
-        else:
-            self.camera.data.dof.use_dof = False
+        # Everything is in focus, as in the game: beside the sharp text of a screen, a soft background
+        # looks like a picture that is too small.
+        self.camera.data.dof.use_dof = False
         path = os.path.join(bpy.app.tempdir, "render.exr")
         scene.render.image_settings.media_type = "MULTI_LAYER_IMAGE"
         scene.render.image_settings.color_depth = "32"
@@ -1401,11 +1404,11 @@ class Picture:
         near = np.stack([passes[f"{name}.Combined.{c}"] for c in "RGBA"], -1)
         return near, passes[next(k for k in passes if "Mist" in k)]
 
-    def finish(self, path, samples=160, focus=None, blur=0.0, exposure=1.0, bloom=0.35, streak=0.0, vignette=0.35, grade=None, limit=130_000,
+    def finish(self, path, samples=160, exposure=1.0, bloom=0.35, streak=0.0, vignette=0.35, grade=None, limit=400_000,
                saturation=1.05, contrast=1.06, overlay=None, shade_left=0.0, lift=0.0, grain=0.008, bounces=6, haze=None, haze_colour=None, haze_share=0.95, haze_gain=1.0):  # fmt: skip
-        """Renders, lays the picture over the sky, and writes it as WebP of at most `limit` bytes.
+        """Renders, lays the picture over the sky, and writes it, at most `limit` bytes large.
         `haze` is the distance at which two thirds of the light are lost in it."""
-        near, mist = self.render(samples, focus, blur, bounces, haze * 8 if haze else None)
+        near, mist = self.render(samples, bounces, haze * 8 if haze else None)
         coverage = np.clip(near[..., 3:4], 0, 1)
         light = near[..., :3]
         if haze:
@@ -1415,7 +1418,7 @@ class Picture:
             if self.backdrop is not None and haze_colour is None:
                 small = self.backdrop[..., :3]
                 small = np.minimum(small, 1.2)
-                for _ in range(5):
+                for _ in range(5 + _extra_halvings(small)):
                     small = _halve(small)
                 behind = _grow(_blur(_blur(small)), light.shape[:2])
             light = light * (1 - veil) + behind * haze_gain * veil
@@ -1447,7 +1450,11 @@ class Picture:
             colour = np.where(cover > 1e-3, colour, 0)
         else:
             cover = np.ones((height, width, 1), np.float32)
-        size, quality = write_webp(np.concatenate([colour, cover], -1), path, limit, self.alpha)
+        size, quality = write_picture(np.concatenate([colour, cover], -1), path, limit, self.alpha)
+        if self.quality != "draft" and not self.alpha:
+            # The star map lists five missions at once: too much work for the large files.
+            small = _shrink(np.concatenate([colour, cover], -1), THUMB)
+            write_picture(small, os.path.join(os.path.dirname(path), "thumbs", os.path.basename(path)), 12_000, False)
         print(f"PICTURE {os.path.basename(path)} {size / 1000:.0f} KB q{quality} render {self.render_seconds:.1f} s, all {time.time() - self.clock:.1f} s", flush=True)
         return size
 
@@ -1522,6 +1529,11 @@ def _halve(p):
     return (p[0::2, 0::2] + p[1::2, 0::2] + p[0::2, 1::2] + p[1::2, 1::2]) * 0.25
 
 
+def _extra_halvings(p):
+    """Glow and haze are tuned at 1080 lines. Halving finer pictures this often more keeps their reach."""
+    return max(0, round(math.log2(p.shape[0] / 1080)))
+
+
 def _blur(p):
     for axis in (0, 1):
         q = np.pad(p, [(2, 2) if a == axis else (0, 0) for a in range(3)], mode="edge")
@@ -1553,7 +1565,9 @@ def _bloom(light, amount, streak):
         return 0.0
     bright = np.maximum(light - 0.85, 0)
     bright = bright / (1 + bright.max(-1, keepdims=True) * 0.04)
-    base = _halve(bright)
+    base = bright
+    for _ in range(1 + _extra_halvings(bright)):
+        base = _halve(base)
     level, total = base, 0
     weights = (0.9, 0.85, 0.8, 0.75, 0.7, 0.6)
     for w in weights:
@@ -1602,16 +1616,17 @@ def _tone(light, saturation, contrast, lift, grade):
     return c.astype(np.float32)
 
 
-def write_webp(pixels, path, limit, alpha):
-    """Writes the best quality that fits the limit."""
+def write_picture(pixels, path, limit, alpha):
+    """Writes the best quality that fits the limit, as AVIF or WebP by the name of the file."""
     height, width = pixels.shape[:2]
     image = bpy.data.images.new("final", width, height, alpha=alpha, float_buffer=False)
     image.colorspace_settings.name = "sRGB"
     image.alpha_mode = "STRAIGHT" if alpha else "NONE"
     image.pixels.foreach_set(np.ascontiguousarray(pixels[::-1], np.float32).reshape(-1))
-    image.file_format = "WEBP"
+    image.file_format = "AVIF" if path.endswith(".avif") else "WEBP"
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    low, high, best = 30, 92, None
+    # The scales differ: AVIF at 66 looks like WebP at 88, and nobody sees what more would add.
+    low, high, best = 30, 66 if path.endswith(".avif") else 92, None
     while low <= high:
         middle = (low + high + 1) // 2
         image.save(filepath=path, quality=middle)
