@@ -1,8 +1,11 @@
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 
+import { Bastion } from '@/gameplay/enemies/Bastion';
 import { BurningGlass } from '@/gameplay/enemies/BurningGlass';
+import { Cruiser } from '@/gameplay/enemies/Cruiser';
 import { ForgeTitan } from '@/gameplay/enemies/ForgeTitan';
 import { Frigate, TURRET_IDS } from '@/gameplay/enemies/Frigate';
+import { GunTower } from '@/gameplay/enemies/GunTower';
 import { Hauler } from '@/gameplay/enemies/Hauler';
 import { Jammer } from '@/gameplay/enemies/Jammer';
 import { Leviathan } from '@/gameplay/enemies/Leviathan';
@@ -10,6 +13,11 @@ import { LeviathanSegment } from '@/gameplay/enemies/LeviathanSegment';
 import { LightningRod } from '@/gameplay/enemies/LightningRod';
 import { Phantom } from '@/gameplay/enemies/Phantom';
 import { Mirage, PrismWarden, WardenMirror } from '@/gameplay/enemies/PrismWarden';
+import { RadarDish } from '@/gameplay/enemies/RadarDish';
+import { RiftAnchor } from '@/gameplay/enemies/RiftAnchor';
+import { Riftweaver } from '@/gameplay/enemies/Riftweaver';
+import { ShieldProjector } from '@/gameplay/enemies/ShieldProjector';
+import { SiegeGun } from '@/gameplay/enemies/SiegeGun';
 import { Smelter } from '@/gameplay/enemies/Smelter';
 import { TempestTwin } from '@/gameplay/enemies/TempestTwins';
 import { Watcher } from '@/gameplay/enemies/Watcher';
@@ -23,8 +31,17 @@ import { StormGate } from '@/gameplay/StormGate';
 import type { World } from '@/gameplay/World';
 
 import type { ModelInstance } from '../ModelLibrary';
+import {
+  aimTower,
+  loadSiegeGun,
+  moveBastion,
+  openCruiser,
+  spinProjector,
+  turnDish,
+} from './citadel';
 import { pose, warm, works } from './pose';
 import { chargeLens, lightMirror, narrowPupil, openWarden, shiver, strainPods } from './prism';
+import { openClaws, weave } from './rift';
 import { lightTwin, markPassed, openRod, showLevel } from './storm';
 
 /**
@@ -51,6 +68,14 @@ export function moveRig(entity: Entity, model: ModelInstance, world: World, dt: 
   else if (entity instanceof TempestTwin) lightTwin(entity, model, world, dt);
   else if (entity instanceof GasCollector) showLevel(entity, model);
   else if (entity instanceof StormGate) markPassed(entity, model);
+  else if (entity instanceof RiftAnchor) openClaws(entity, model, dt);
+  else if (entity instanceof Riftweaver) weave(entity, model, world, dt);
+  else if (entity instanceof GunTower) aimTower(entity, model, dt);
+  else if (entity instanceof SiegeGun) loadSiegeGun(entity, model, dt);
+  else if (entity instanceof ShieldProjector) spinProjector(entity, model, world, dt);
+  else if (entity instanceof RadarDish) turnDish(entity, model, dt);
+  else if (entity instanceof Cruiser) openCruiser(entity, model, world, dt);
+  else if (entity instanceof Bastion) moveBastion(entity, model, world, dt);
   else if (entity instanceof IceClamp) {
     // It pushes out of the hull that it holds. The model has a radius of 1.
     model.root.scaling.setAll(entity.boundingRadius * (0.12 + 0.88 * entity.growth));

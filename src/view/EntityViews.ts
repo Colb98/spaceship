@@ -31,9 +31,12 @@ const SEVERED = new Set([
   ...['dish_1', 'dish_2', 'dish_3', 'cooler_1', 'cooler_2', 'cooler_3', 'cooler_4'],
   ...['strut_1', 'strut_2', 'strut_3', 'strut_4', 'horn'],
   ...['prism_1', 'prism_2', 'prism_3', 'prism_4'],
+  ...['leg_1', 'leg_2', 'leg_3', 'leg_4', 'leg_5', 'leg_6'],
+  ...['projector_1', 'projector_2', 'projector_3', 'projector_4', 'hangar'],
+  ...['battery_1', 'battery_2', 'battery_3', 'battery_4', 'battery_5', 'battery_6'],
 ]);
-/** Human freighters: their engines sit on arms of their own and break off with them. */
-const FREIGHTER_PREFIX = 'ship_';
+/** Large ships: their engines sit on arms of their own and break off with them. */
+const LOSES_ENGINES = /^(ship_|alien_cruiser)/;
 /** Names of simulation parts of the player ship to nodes of the model. */
 const NODE_OF_PART: Readonly<Record<string, string>> = {
   wingL: 'wing_l',
@@ -96,8 +99,7 @@ export class EntityViews {
         const view = this.views.get(entityId);
         if (!view) return;
         const node = NODE_OF_PART[part] ?? part;
-        const isEngine =
-          node.startsWith('engine_') && view.entity.kind.startsWith(FREIGHTER_PREFIX);
+        const isEngine = node.startsWith('engine_') && LOSES_ENGINES.test(view.entity.kind);
         if (!SEVERED.has(node) && !isEngine) return;
         const modelPart = view.model.parts.get(node);
         if (!modelPart) return;
