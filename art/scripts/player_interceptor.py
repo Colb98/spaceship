@@ -8,7 +8,6 @@ src/gameplay/PlayerShip.ts are. The game camera looks from behind and slightly a
 tail, the nozzles and the upper decks get most of the detail.
 """
 
-import math
 import os
 import sys
 
@@ -16,9 +15,10 @@ import numpy as np
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fighterkit import edge_light, foil_core, nozzle, panel_ring  # noqa: E402
 from shipkit import (  # noqa: E402
-    ACCENT, BARE, DECAL_ACCENT, DECAL_DARK, ENGINE, HIDDEN, HOT, LAMP, LENS, MACHINERY, PRIMARY, RUBBER, SECONDARY, STRIP,
-    UPRIGHT, Foil, Geo, Loft, Model, Plane, Tube, bolts, box, cut_corners, decal, lathe,
+    ACCENT, BARE, DECAL_ACCENT, DECAL_DARK, ENGINE, HOT, LAMP, LENS, MACHINERY, PRIMARY, RUBBER, SECONDARY, STRIP,
+    UPRIGHT, Foil, Geo, Loft, Model, Plane, bolts, box, decal, lathe,
     light_strip, look, matrix, move, neon, panel_grid, pipe, plate, port, prism, profile, rotate, seam,
     skin, unit, vec, vent,
 )  # fmt: skip
@@ -356,7 +356,7 @@ def engine():
         return {"code": SECONDARY, "height": 0.035, "tone": shade}
 
     # The section is not folded: seams index its own eight feature lines.
-    _panel_grid_closed(geo, NACELLE, seams, facets, style)
+    panel_ring(geo, NACELLE, seams, facets, style)
 
     # Open ring: coils and a glowing seam
     for i, z in enumerate((-2.04, -2.14, -2.24)):
@@ -382,7 +382,7 @@ def engine():
     box(geo, (0.16, 0.20, 3.3), move(2.96, -0.06, -1.55), 0.03, MACHINERY)
 
     _intake(geo)
-    _nozzle(geo)
+    nozzle(geo, look((NX, NY, -5.35), (0, 0, -1)))
     _fin(geo)
     _shear_intake(geo)
 
@@ -392,27 +392,6 @@ def engine():
         model.point(f"exhaust_{side}", (x * NX, NY, -6.45), (0, 0, -1), 0.62)
         model.point(f"smoke_engine_{side}", (x * (NX + 0.2), 1.05, -2.3), (0, 1, -0.4))
         model.point(f"beacon_fin_{side}", (x * 3.62, 2.36, -6.05), (x * 0.4, 1, 0))
-
-
-def _panel_grid_closed(geo, loft, seams, facets, spec):
-    for bay in range(len(seams) - 1):
-        front, back = seams[bay], seams[bay + 1]
-        for facet in facets:
-            style = spec(bay, facet)
-            if style is None:
-                continue
-            k, j = facet % loft.k, (facet + 1) % loft.k
-            split = style.get("split", 1)
-            for s in range(split):
-                b0, b1 = facet + s / split, facet + (s + 1) / split
-                f = [front[k] + (front[j] - front[k]) * t / split for t in (s, s + 1)]
-                r = [back[k] + (back[j] - back[k]) * t / split for t in (s, s + 1)]
-                polygon = [(f[0], b0), (f[1], b1), (r[1], b1), (r[0], b0)]
-                if "cuts" in style:
-                    polygon = cut_corners(polygon, style["cuts"])
-                support = 0.035 if style["code"] == PRIMARY else 0
-                plate(geo, loft, polygon, profile(style["height"], 0.010, support=support, gap=0.016), style["code"],
-                      tone=style["tone"], da=0.62, db=0.5)  # fmt: skip
 
 
 def _intake(geo):
@@ -453,46 +432,6 @@ def _shear_intake(geo):
         geo.v[i] = p + (0, 0, t * (p[1] + 0.05) * 0.75)
 
 
-def _nozzle(geo):
-    m = look((NX, NY, -5.35), (0, 0, -1))  # local z points aft
-    # Collar with stiffening rings
-    lathe(geo, [(-0.05, 0.80), (0.04, 0.885), (0.10, 0.895), (0.13, 0.86), (0.22, 0.86), (0.25, 0.89), (0.33, 0.885),
-                (0.38, 0.80)], m, 32, codes=[SECONDARY, SECONDARY, BARE, MACHINERY, BARE, SECONDARY, SECONDARY],
-          wear=[0, 1, 1, 0.3, 0.3, 1, 1, 0], cap=(False, False), tone=0.3)  # fmt: skip
-    # Inner shell: from the collar over the lip into the chamber
-    lathe(geo, [(0.30, 0.78), (0.70, 0.72), (1.16, 0.615), (1.18, 0.60), (1.15, 0.585), (0.80, 0.615), (0.42, 0.60),
-                (0.24, 0.56)], m, 32, HOT, codes=[RUBBER, HOT, HOT, HOT, HOT, HOT, RUBBER],
-          wear=[0, 0, 0.6, 1, 0.6, 0, 0, 0], cap=(False, False), tone=0.2)  # fmt: skip
-    # Petals: overlapping plates that can open and close
-    cone = Tube(lambda z: 0.835 - 0.215 * np.clip((z - 0.34) / 0.86, 0, 1) ** 1.3, m)
-    for i in range(14):
-        b0, b1 = i * 360 / 14 + 1.6, (i + 1) * 360 / 14 - 1.6
-        low = i % 2
-        plate(geo, cone, [(0.36, b0), (0.36, b1), (1.12, b1 - 1.2), (1.21, (b0 + b1) / 2), (1.12, b0 + 1.2)],
-              profile(0.028 + 0.016 * low, 0.008, base=-0.012, support=0), HOT, da=0.30, db=None,
-              tone=0.35 + 0.35 * low)  # fmt: skip
-        if low:
-            am = math.radians((b0 + b1) / 2)
-            r = 0.885
-            rod = m @ matrix(vec(math.cos(am) * r, math.sin(am) * r, 0.47), vec(-math.sin(am), math.cos(am), 0),
-                             vec(math.cos(am), math.sin(am), 0), vec(0, 0, 1))  # fmt: skip
-            box(geo, (0.05, 0.045, 0.30), rod, 0.008, BARE)
-    # Fire: a hot ring between the wall and the plug, in front of it the flame holder
-    lathe(geo, [(0.0, 0.565), (0.25, 0.565), (0.29, 0.47), (0.31, 0.34), (0.30, 0.20), (0.0, 0.20)], m, 32,
-          codes=[HIDDEN, ENGINE, ENGINE, ENGINE, HIDDEN], emit=[0.1, 0.1, 0.42, 1.0, 0.7, 0.7],
-          cap=(False, False))  # fmt: skip
-    lathe(geo, [(0.10, 0.20), (0.36, 0.215), (0.46, 0.19), (0.66, 0.09), (0.74, 0.0)], m, 20, HOT,
-          wear=[0, 0.2, 0.4, 0.2, 0], cap=(False, False), tone=0.15)  # fmt: skip
-    lathe(geo, [(0.62, 0.600), (0.66, 0.590), (0.70, 0.600)], m, 32, ENGINE, emit=[0.2, 0.5, 0.2], cap=(False, False))
-    lathe(geo, [(0.35, 0.375), (0.375, 0.40), (0.40, 0.375), (0.375, 0.35), (0.35, 0.375)], m, 24, HOT,
-          cap=(False, False))  # fmt: skip
-    for i in range(8):
-        am = math.radians(i * 45 + 22.5)
-        vane = m @ matrix(vec(math.cos(am) * 0.44, math.sin(am) * 0.44, 0.37), vec(-math.sin(am), math.cos(am), 0),
-                          vec(math.cos(am), math.sin(am), 0), vec(0, 0, 1))  # fmt: skip
-        box(geo, (0.028, 0.28, 0.05), vane, 0.006, HOT)
-
-
 def _fin(geo):
     root, tip = vec(2.62, 0.86, 0), vec(3.62, 2.32, 0)
     span = tip - root
@@ -505,7 +444,7 @@ def _fin(geo):
         ],
         up=up,
     )
-    _foil_core(geo, fin, 8)
+    foil_core(geo, fin, 8)
     for surface, outer in ((fin.top, False), (fin.bottom, True)):
         panels = [
             ([(0.06, 0.02), (0.94, 0.02), (0.94, 0.17), (0.06, 0.17)], BARE, 0.014),
@@ -525,40 +464,13 @@ def _fin(geo):
     prism(geo, [(-2.2, 2.52), (-2.6, 2.44), (-5.1, 2.46), (-5.35, 2.56), (-5.1, 2.76), (-2.6, 2.74)], 0.22,
           move(0, 0.86, 0) @ rotate("z", 0), 0.04, SECONDARY)  # fmt: skip
     a, b = fin.top.points(np.array([0.25, 0.98]), np.array([1.0, 1.0]))
-    _edge_light(geo, a, b, up, 0.075)
+    edge_light(geo, a, b, up, 0.075)
     a, b = fin.top.points(np.array([1.02, 1.72]), np.array([1.0, 1.0]))
-    _edge_light(geo, a, b, up, 0.065)
+    edge_light(geo, a, b, up, 0.065)
     # Tip cap
     cap = matrix(tip, up, unit(span), vec(0, 0, 1))
     prism(geo, [(-4.86, 0), (-5.0, -0.05), (-6.2, -0.045), (-6.32, 0), (-6.2, 0.045), (-5.0, 0.05)], 0.07, cap, 0.015,
           SECONDARY)  # fmt: skip
-
-
-def _edge_light(geo, a, b, side, width):
-    """Light bar along a trailing edge from a to b, facing aft."""
-    along = unit(b - a)
-    out = unit(np.cross(side, along))
-    if out[2] > 0:
-        out = -out
-    middle, length = (a + b) / 2, np.linalg.norm(b - a)
-    base = Plane(matrix(middle + out * 0.005, np.cross(out, along), out, along))
-    light_strip(geo, base, -length / 2, length / 2, -width / 2, width / 2, height=0.03, frame=0.008)
-
-
-def _foil_core(geo, foil, steps, code=MACHINERY):
-    """Closed body of a foil, a little inside its surface."""
-    chords = np.array([0, 0.03, 0.12, 0.3, 0.5, 0.75, 1.0])
-    isle = Geo.new_isle()
-    rings = []
-    for a in np.linspace(0, foil.count - 1, (foil.count - 1) * max(1, steps // 4) + 1):
-        aa = np.full(len(chords), a)
-        up = foil.top.points(aa, chords)
-        down = foil.bottom.points(aa, chords)
-        rings.append(geo.verts(np.concatenate([up, down[::-1]])))
-    for i in range(len(rings) - 1):
-        geo.strip(rings[i], rings[i + 1], code, isle, 0.3)
-    geo.face(rings[0], code, isle, 0.3)
-    geo.face(rings[-1], code, isle, 0.3)
 
 
 # --- wings ----------------------------------------------------------------------------------
@@ -574,7 +486,7 @@ WING = Foil(
 
 def wing():
     geo = Geo()
-    _foil_core(geo, WING, 8)
+    foil_core(geo, WING, 8)
     top = [
         # leading edge
         ([(0.06, 0.012), (0.48, 0.012), (0.48, 0.12), (0.06, 0.12)], SECONDARY, 0.02),
@@ -620,7 +532,7 @@ def wing():
     bolts(geo, WING.top, [(a, b) for a in (0.58, 0.95) for b in (0.46, 0.71)], 0.031, 0.02)
     vent(geo, WING.top.frame(0.31, 0.59, 0.026) @ rotate("y", 90), 0.80, 0.30, 8, SECONDARY, SECONDARY)
     a, b = WING.top.points(np.array([1.06, 1.92]), np.array([1.0, 1.0]))
-    _edge_light(geo, a - (0, 0.01, 0), b - (0, 0.01, 0), vec(0, 1, 0), 0.06)
+    edge_light(geo, a - (0, 0.01, 0), b - (0, 0.01, 0), vec(0, 1, 0), 0.06)
 
     _tip(geo)
     _gun(geo)
@@ -658,7 +570,7 @@ def _tip(geo):
         up = unit(vec(-span[1], span[0], 0)) * (1 if span[1] > 0 else -1)
         lead = tip + (0, 0, root[2] - sweep)
         foil = Foil([(root, root + (0, 0, -chord), 0.10), (lead, lead + (0, 0, -tip_chord), 0.05)], up=up)
-        _foil_core(geo, foil, 4)
+        foil_core(geo, foil, 4)
         for surface in (foil.top, foil.bottom):
             for polygon, code in (
                 ([(0.10, 0.02), (0.97, 0.02), (0.97, 0.20), (0.10, 0.17)], BARE),
@@ -668,7 +580,7 @@ def _tip(geo):
                 plate(geo, surface, polygon, profile(0.014, 0.006, base=-0.02, support=0, gap=0.006), code,
                       db=0.4, tone=tone(0.3))  # fmt: skip
         a, b = foil.top.points(np.array([0.12, 0.96]), np.array([1.0, 1.0]))
-        _edge_light(geo, a, b, up, 0.07)
+        edge_light(geo, a, b, up, 0.07)
 
 
 def _gun(geo):

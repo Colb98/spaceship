@@ -1021,6 +1021,7 @@ def _finish_mesh(geo, smooth):
         if geo.flat[i] is None:
             closed.append(face)
     bmesh.ops.recalc_face_normals(bm, faces=closed)
+    _turn_out(closed, layers["isle"])
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[layers["code"]] == HIDDEN], context="FACES_ONLY")
     bmesh.ops.triangulate(bm, faces=bm.faces[:], quad_method="BEAUTY", ngon_method="BEAUTY")
     bad = [f for f in bm.faces if f.calc_area() < 1e-9]
@@ -1058,6 +1059,21 @@ def _finish_mesh(geo, smooth):
         "game": game, "position": position, "tris": tris, "uvs": uvs, "colours": colours,
         "normals": _from_blender(normals.reshape(-1, 3)).reshape(-1, 3, 3), "blender_normals": normals,
     }  # fmt: skip
+
+
+def _turn_out(faces, isle):
+    """Blender guesses the outside of a solid from one far face; where bevels cross in a narrow
+    corner it guesses wrong. A closed solid with negative volume is turned round."""
+    volume, open_ones = {}, set()
+    for face in faces:
+        name = face[isle]
+        corners = [loop.vert.co for loop in face.loops]
+        volume[name] = volume.get(name, 0.0) + sum(corners[0].dot(p.cross(q)) for p, q in zip(corners[1:], corners[2:]))
+        if any(len(edge.link_faces) != 2 for edge in face.edges):
+            open_ones.add(name)
+    for face in faces:
+        if volume[face[isle]] < -1e-6 and face[isle] not in open_ones:
+            face.normal_flip()
 
 
 def _from_blender(p):

@@ -76,6 +76,142 @@ class Sweep(Surface):
         return self.points(np.full(count, a), b, scale)
 
 
+class Blade(Surface):
+    """Thin organic wing, fin or shell plate, given by its two edges.
+
+    `stations` lists (leading edge, trailing edge, thickness[, camber]) from root to tip; the
+    edges are smooth curves through them. a runs 0..1 from root to tip. b runs around the
+    section: 0 is the leading edge, 0.25 the middle of the top, 0.5 the trailing edge, 0.75 the
+    middle of the underside. `keel` above 1 sharpens the edges, `camber` lifts the middle.
+    `ring` and `centre` make it a drop-in for Sweep in `core`, `shells` and `band`.
+    """
+
+    eps = (1e-3, 1e-3)
+
+    def __init__(self, stations, up=(0, 1, 0), keel=1.25, front=0.25):
+        stations = [(*s, 0.0) if len(s) == 3 else s for s in stations]
+        middle = np.array([(vec(*s[0]) + vec(*s[1])) / 2 for s in stations])
+        steps = np.linalg.norm(np.diff(middle, axis=0), axis=1)
+        self.length = float(steps.sum())
+        self.t = np.concatenate([[0], np.cumsum(steps)]) / self.length
+        self.curve = Curve(self.t, np.array([[*s[0], *s[1], s[2], s[3]] for s in stations], float))
+        self.up, self.keel, self.front = unit(up), keel, front
+
+    def _frame(self, a):
+        a = np.clip(np.atleast_1d(np.asarray(a, float)), 0, 1)
+        row = self.curve(a)
+        le, te = row[:, 0:3], row[:, 3:6]
+        ahead, behind = self.curve(np.minimum(a + 2e-3, 1)), self.curve(np.maximum(a - 2e-3, 0))
+        along = (ahead[:, 0:3] + ahead[:, 3:6] - behind[:, 0:3] - behind[:, 3:6]) / 2
+        up = unit(np.cross(te - le, along))
+        up = up * np.where(up @ self.up < 0, -1, 1)[:, None]
+        return le, te, np.maximum(row[:, 6], 0.004), row[:, 7], up
+
+    def centre(self, a):
+        le, te, _, camber, up = self._frame(a)
+        return (le + te) / 2 + up * camber[:, None]
+
+    def points(self, a, b, scale=1.0):
+        a, b = np.broadcast_arrays(np.atleast_1d(np.asarray(a, float)), np.atleast_1d(np.asarray(b, float)))
+        le, te, thick, camber, up = self._frame(a)
+        t = b * 2 * math.pi
+        x, y = -np.cos(t) * scale, np.sin(t)
+        lift = np.sign(y) * np.abs(y) ** self.keel * (1 - self.front * x) * thick / 2 * scale + camber * (1 - x * x)
+        return (le + te) / 2 + (te - le) * (x / 2)[:, None] + up * lift[:, None]
+
+    def at(self, a, b):
+        p, n = super().at(a, b)
+        *_, up = self._frame(np.broadcast_to(np.atleast_1d(np.asarray(a, float)), (len(p),)))
+        side = np.sin(np.broadcast_to(np.atleast_1d(np.asarray(b, float)), (len(p),)) * 2 * math.pi)
+        flip = np.sign(np.sum(n * up, -1) * np.where(side < 0, -1, 1))
+        return p, n * np.where(flip == 0, 1, flip)[:, None]
+
+    def ring(self, a, count, scale=1.0):
+        return self.points(np.full(count, a), np.arange(count) / count, scale)
+
+
+def blade(geo, surface, count=10, steps=6, code=SHELL, tone=0.5, a0=0.0, a1=1.0, scale=1.0):
+    """Closed skin of a Blade or a Sweep: one smooth plate of shell."""
+    isle = Geo.new_isle()
+    rings = [geo.verts(surface.ring(float(a), count, scale)) for a in np.linspace(a0, a1, steps)]
+    for i in range(len(rings) - 1):
+        geo.strip(rings[i], rings[i + 1], code, isle, tone)
+    geo.face(rings[0], code, isle, tone)
+    geo.face(rings[-1], code, isle, tone)
+
+
+def facet(geo, points, outward, code, isle, emit=0.0, tone=0.5):
+    """Single flat face with its own corners and its own light, for cut crystal."""
+    points = [np.asarray(p, float) for p in points]
+    emit = [emit] * len(points) if np.isscalar(emit) else list(emit)
+    n = np.cross(points[1] - points[0], points[2] - points[0])
+    if np.dot(n, outward) > 0:  # game space is left-handed, see shipkit.decal
+        points, emit = points[::-1], emit[::-1]
+    uv = ((0, 0),) * len(points) if code >= STRIP else None
+    geo.face([geo.vert(p, 0, e) for p, e in zip(points, emit)], code, isle, tone, uv=uv, decal=0.0)
+
+
+def hewn(geo, rings, code=SHELL, codes=None, tones=None, shift=(0, 0, 0)):
+    """Body with flat faces and hard edges between rings of points, like flint. `codes` and
+    `tones` go with the sides of the ring. Returns the rings moved by `shift`."""
+    rings = [np.array(r, float) + np.asarray(shift, float) for r in rings]
+    count = len(rings[0])
+    for i in range(count):
+        j = (i + 1) % count
+        isle = Geo.new_isle()
+        for one, two in zip(rings, rings[1:]):
+            middle = (one.mean(0) + two.mean(0)) / 2
+            quad = [one[i], one[j], two[j], two[i]]
+            facet(geo, quad, sum(quad) / 4 - middle, codes[i] if codes else code, isle, 0.0, tones[i] if tones else 0.5)
+    for ring, other in ((rings[0], rings[1]), (rings[-1], rings[-2])):
+        facet(geo, list(ring), ring.mean(0) - other.mean(0), code, Geo.new_isle(), 0.0, 0.5)
+    return rings
+
+
+def crystal(geo, base, tip, radius, rng, sides=6, light=STRIP, emit=(0.05, 0.5), taper=0.8, point=0.32, spread=0.6,
+            foot=0.0):  # fmt: skip
+    """Raw crystal: a prism with a skew point. Every face has its own light, dim at the root and
+    bright at the tip, so that it reads as cut glass lit from inside."""
+    base, tip = vec(*base), vec(*tip)
+    axis = tip - base
+    length = np.linalg.norm(axis)
+    axis = axis / length
+    side = unit(np.cross(axis, (0, 1, 0) if abs(axis[1]) < 0.9 else (1, 0, 0)))
+    other = np.cross(axis, side)
+    start = rng.uniform(0, 2 * math.pi)
+    t = start + (np.arange(sides) + rng.uniform(-0.16, 0.16, sides)) * 2 * math.pi / sides
+    around = np.cos(t)[:, None] * side + np.sin(t)[:, None] * other
+    r = radius * rng.uniform(0.86, 1.12, sides)[:, None]
+    neck = length * (1 - point) + rng.uniform(-0.10, 0.10, sides) * length * point
+    low = base + axis * foot + around * r * 0.82
+    high = base + axis * neck[:, None] + around * r * taper
+    isle = Geo.new_isle()
+    dim, bright = emit
+    for i in range(sides):
+        j = (i + 1) % sides
+        out = around[i] + around[j]
+        k = float(rng.uniform(1 - spread, 1))
+        knee = dim + (bright - dim) * 0.62
+        facet(geo, [low[i], low[j], high[j], high[i]], out, light, isle, [dim * k, dim * k, knee * k, knee * k])
+        k = float(rng.uniform(1 - spread, 1))
+        facet(geo, [high[i], high[j], tip], out + axis, light, isle, [knee * k, knee * k, bright * k])
+
+
+def cluster(geo, base, outward, length, radius, rng, count=3, emit=(0.05, 0.45), lean=0.55, light=STRIP):
+    """Druse: one long crystal with smaller ones that lean away from it."""
+    base, outward = vec(*base), unit(vec(*outward))
+    side = unit(np.cross(outward, (0, 1, 0) if abs(outward[1]) < 0.9 else (1, 0, 0)))
+    other = np.cross(outward, side)
+    turn = rng.uniform(0, 2 * math.pi)
+    for i in range(count):
+        k = 1.0 if i == 0 else float(rng.uniform(0.38, 0.68))
+        t = turn + i * 2.4
+        away = side * math.cos(t) + other * math.sin(t)
+        way = unit(outward + away * (0.0 if i == 0 else lean * float(rng.uniform(0.7, 1.3))))
+        start = base + away * radius * (0.0 if i == 0 else 0.95) - way * radius * 0.8
+        crystal(geo, start, start + way * length * k, radius * (1.0 if i == 0 else 0.45 + 0.4 * k), rng, emit=(emit[0], emit[1] * (0.6 + 0.4 * k)), light=light)
+
+
 def core(geo, sweep, count=10, steps=10, scale=0.86, code=SINEW, a0=0.0, a1=1.0):
     """The flesh under the shells."""
     isle = Geo.new_isle()
@@ -155,7 +291,7 @@ def eye(geo, position, forward, radius, light=STRIP, emit=1.0, sides=16):
 
 
 def maw(geo, position, aft, radius, petals=7, depth=1.0, sides=18, rng=None, plain=False,
-        throat=MACHINERY, claws=SHELL, reach=1.0):  # fmt: skip
+        throat=MACHINERY, claws=SHELL, reach=1.0, light=False):  # fmt: skip
     """Living nozzle: fleshy throat, glowing gullet and a ring of claws that close over it.
     `plain` uses single thorns for the claws of small ones."""
     m = look(position, aft)
@@ -183,7 +319,7 @@ def maw(geo, position, aft, radius, petals=7, depth=1.0, sides=18, rng=None, pla
             ],
             up=out, keel=1.1,
         )  # fmt: skip
-        shells(geo, claw, [0.0, 0.42, 1.0], count=8, flare=0.16, rng=rng, code=claws)
+        shells(geo, claw, [0.0, 0.42, 1.0], count=8, flare=0.16, rng=rng, code=claws, light=light)
 
 
 def scales(geo, surface, rows, around, rng, thick=0.5, rise=0.9, b0=0.0, b1=1.0, point=0.45, code=SHELL,
@@ -225,6 +361,15 @@ def pores(geo, surface, spots, rng, size=0.4, code=STRIP, lift=0.1, lit=0.7, emi
     for a, b in spots:
         if rng.random() < lit:
             quad(geo, surface, a, b, size, size * rng.uniform(0.6, 1.6), code, float(rng.uniform(*emit)), lift)
+
+
+def organ(geo, surface, a, b, size, code=STRIP, emit=0.6, lift=0.0, sides=8, long=1.4):
+    """Light organ in soft skin: a lens of light in a lip of flesh, drawn out along the body."""
+    m = surface.frame(a, b, lift)
+    m = np.stack([m[:, 0], m[:, 2], m[:, 1], m[:, 3]], 1)  # z outwards, y along the body
+    lathe(geo, [(-size * 0.3, size * 1.35), (size * 0.16, size * 1.12), (size * 0.10, size * 0.88)], m, sides, SINEW, cap=(False, False), squash=(1, long))
+    lathe(geo, [(-size * 0.2, size * 0.92), (size * 0.12, size * 0.84), (size * 0.32, 0.0)], m, sides, codes=[HIDDEN, code], emit=[emit * 0.4, emit * 0.5, emit],
+          cap=(False, False), squash=(1, long))  # fmt: skip
 
 
 def rib(geo, path, width, height, rng, breaks=4, count=9, up=(0, 0, 1), flare=0.10, glow=False, tip=0.25, keel=1.1,

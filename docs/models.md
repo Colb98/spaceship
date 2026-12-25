@@ -31,6 +31,8 @@ Empties mark places the code attaches things to. Local -Y (Blender) is the outwa
 | `smoke_*`   | Where smoke comes out when the part is damaged                          |
 | `light_*`   | Good place for a point light of the game; its scale is the range        |
 
+Every point whose name starts with `exhaust` gets a flame; `_l` or `_r` at the end is its engine.
+
 A part turns about the middle of its bounds, or about the point its script gives with
 `Model.pivot`: turrets and weapons turn about the centre of their base.
 
@@ -47,6 +49,7 @@ Scripts in `art/scripts/` build every model from the shared kit, bake occlusion 
 | --------------- | ----------------------------------------------------------------------------- |
 | `shipkit.py`    | Surfaces, armour plates, vents, ports, neon, lettering, normals, bake, export |
 | `alienkit.py`   | Sweeps, shells, armour scales, ribs, light seams, eyes, eggs, living nozzles  |
+| `fighterkit.py` | Shared by the player's hulls: wing cores, light bars, nozzles, guns, cockpit  |
 | `stationkit.py` | Beams, drums, trusses, tank plating, windows, dishes, robot arms              |
 
 - Scripts work in **game space** (x right, y up, z forward); only `Model.finish` converts.
@@ -55,6 +58,9 @@ Scripts in `art/scripts/` build every model from the shared kit, bake occlusion 
 - The exporter writes 16-bit positions and texture coordinates and 8-bit normals
   (`KHR_mesh_quantization`), about 20 bytes per vertex. Models hold no textures.
 - UVs are in metres. The node's `extras.uvScale` says how many metres 1 stands for.
+
+`python3 art/scripts/silhouettes.py` draws all enemies in black at one scale, and as they look at
+300 m. Every enemy has to be told apart there; add new ones to `FLEET`.
 
 Add a new model to `MODELS` in `src/view/ModelLibrary.ts`, and look at it on `?page=models`.
 With `shapes=1` the page also draws the collision volumes of the simulation over the model.
@@ -147,3 +153,38 @@ on both sides between z = 30 and z = 74, with a pump column at x = 17.5 on each 
 
 The Broodmother's spires and claws reach beyond her nominal size. Her tunnel is free over 90 x 56 m
 with rounded corners, from z = -190 to the heart at z = 30.
+
+## Hulls of the player and enemies of the later chapters
+
+| File                | Size (length x span x height, m) | Zones besides `hull`          | Told apart by                                                   | Paint          |
+| ------------------- | -------------------------------- | ----------------------------- | --------------------------------------------------------------- | -------------- |
+| `player_gunship`    | 12.9 x 13.5 x 3.7                | see player ships              | Four nozzles in a row under a tail beam, rocket drums, guns     | `player`       |
+| `player_vanguard`   | 13.5 x 13.1 x 3.2                | see player ships              | Two humps, flat nozzles, ring emitters, end plates, a ram       | `player`       |
+| `alien_phantom`     | 17.5 x 17.9 x 2.3                | `wing_l`, `wing_r`            | A manta: a thin line from the front, sickle wings from above    | `alienPhantom` |
+| `alien_bomber`      | 31.3 x 23.1 x 13.7               | `bay`, `engine_l`, `engine_r` | Three circles and a burning belly in a cage of ribs             | `alienHeavy`   |
+| `alien_lancer`      | 23.5 x 5.5 x 12.5                | `lens` (with glass)           | A drawn bow, upright, with a gem in front                       | `alienCrystal` |
+| `alien_stormcaller` | 22.4 x 7.3 x 9.2                 | `coil`                        | A crowned tower on a low, broad shell                           | `alienStorm`   |
+| `alien_minelayer`   | 28.6 x 11.8 x 8.5                | `sac` (with glass)            | A big, clear, green ball behind a small body in a ruff of gills | `alienFlesh`   |
+| `alien_leech`       | 5.3 x 3.9 x 4.1                  | none                          | Six hooks around a mouth, a curled tail                         | `alien`        |
+| `alien_blinker`     | 17.6 x 9.0 x 4.5                 | none                          | An arrowhead in slices around a cross of light                  | `alienRift`    |
+| `alien_ace`         | 17.0 x 16.8 x 5.6                | `wing_l`, `wing_r`, `engine`  | A trident on a crescent, a gold halo around the engine          | `alienAce`     |
+
+| File                | Triangles | Attachment points                                                                                |
+| ------------------- | --------- | ------------------------------------------------------------------------------------------------ |
+| `player_gunship`    | 51,876    | as `player_interceptor`, but `exhaust_inner_l/r` and `exhaust_outer_l/r`; also `muzzle_long_l/r` |
+| `player_vanguard`   | 41,411    | as `player_interceptor`                                                                          |
+| `alien_phantom`     | 11,298    | `muzzle_slash`, `exhaust_1/2`, `smoke_hull`, `smoke_wing_l/r`                                    |
+| `alien_bomber`      | 15,653    | `muzzle_bay`, `muzzle_tail`, `exhaust_l/r`, `smoke_engine_l/r`, `smoke_bay`, `smoke_hull`        |
+| `alien_lancer`      | 8,466     | `muzzle_lens`, `exhaust_tail`, `smoke_lens`, `smoke_hull`                                        |
+| `alien_stormcaller` | 14,346    | `muzzle_coil`, `exhaust_1/2`, `smoke_coil`, `smoke_hull`                                         |
+| `alien_minelayer`   | 15,279    | `muzzle_sac`, `exhaust_1/2`, `smoke_sac`, `smoke_hull`                                           |
+| `alien_leech`       | 3,993     | `muzzle_mouth`, `exhaust_tail`, `smoke_hull`                                                     |
+| `alien_blinker`     | 5,704     | `muzzle_nose`, `exhaust_tail`, `smoke_hull`                                                      |
+| `alien_ace`         | 15,564    | `muzzle_l/r`, `muzzle_nose`, `exhaust_tail`, `smoke_engine`, `smoke_wing_l/r`, `smoke_hull`      |
+
+- The phantom's lights are embers in its paint. A `setStripGlow` of about 4 lights it up for a
+  strike.
+- `alienFlesh` uses the engine colour for its rose light organs and the strips for the green ones.
+- Both hulls wear every livery of the interceptor. The gunship's long guns, rocket drums and second
+  barrels are for show until the simulation fires from them.
+- Parts that `EntityViews` tears off (`lens`, `coil`, `sac`, wings) leave a finished socket behind.
