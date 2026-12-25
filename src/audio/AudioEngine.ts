@@ -14,6 +14,12 @@ const HALF_DISTANCE = 170;
 const MAX_VOICES = 40;
 /** The same sound does not start twice within this time, or it only gets louder. */
 const MIN_REPEAT_SECONDS = 0.028;
+/** Whole fans and cages of beams start together: one warning is enough for all of them. */
+const REPEAT_SECONDS: Partial<Record<SoundName, number>> = {
+  warning: 0.3,
+  warningLocked: 0.25,
+  beam: 0.12,
+};
 
 export interface Volumes {
   master: number;
@@ -133,7 +139,8 @@ export class AudioEngine {
     const buffers = this.buffers.get(name);
     if (!buffers || context.state !== 'running') return;
     const now = context.currentTime;
-    if (now - (this.lastPlayed.get(name) ?? -1) < MIN_REPEAT_SECONDS) return;
+    if (now - (this.lastPlayed.get(name) ?? -1) < (REPEAT_SECONDS[name] ?? MIN_REPEAT_SECONDS))
+      return;
 
     let volume = options.volume ?? 1;
     let pan = 0;

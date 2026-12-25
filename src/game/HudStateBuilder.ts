@@ -2,11 +2,13 @@ import type { Camera } from '@babylonjs/core/Cameras/camera';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 
 import type { HudMarker, HudState, HudZone, RadarContact } from '@/contracts/hud';
-import { SHIP_PARTS } from '@/contracts/parts';
+import { PartState, SHIP_PARTS } from '@/contracts/parts';
 import type { ShipPartId } from '@/contracts/parts';
 import type { Language, Text } from '@/contracts/text';
 import { leadPointToRef } from '@/gameplay/ballistics';
 import { Boss } from '@/gameplay/enemies/Boss';
+import { Mirage } from '@/gameplay/enemies/PrismWarden';
+import { TempestTwin } from '@/gameplay/enemies/TempestTwins';
 import type { Entity } from '@/gameplay/Entity';
 import { clamp, forwardToRef, rotationErrorToRef, unrotateToRef } from '@/gameplay/mathUtils';
 import type { Mission } from '@/gameplay/Mission';
@@ -17,6 +19,7 @@ import { statusesOf } from './statuses';
 import { ENTITY_NAMES, ZONE_NAMES } from './names';
 
 const RADAR_RANGE = 2600;
+const TWINS_NAME: Text = { vi: 'Tempest Twins', en: 'Tempest Twins' };
 /** Enemies further away than this get no marker of their own. */
 const MARKER_RANGE = 3200;
 const EDGE_MARGIN = 42;
@@ -192,7 +195,8 @@ export class HudStateBuilder {
     for (const entity of world.entities) {
       if (!entity.isAlive || entity === player || isHidden(world, entity)) continue;
       const kind: RadarContact['kind'] =
-        entity instanceof Boss
+        // The images of the Prism Warden must not give themselves away on the radar.
+        entity instanceof Boss || entity instanceof Mirage
           ? 'boss'
           : entity.faction === 'alien' || UNMARKED.has(entity.kind)
             ? entity.boundingRadius > 40
@@ -222,7 +226,8 @@ export class HudStateBuilder {
     if (!target?.isAlive) return;
     const name = ENTITY_NAMES[target.kind];
     state.targetName = name ? this.text(name) : target.kind;
-    if (!(target instanceof Boss)) state.targetZones = this.zones(target);
+    if (!(target instanceof Boss) && !(target instanceof Mirage))
+      state.targetZones = this.zones(target);
     const speed =
       player.loadout.primary.speed +
       Math.max(0, Vector3.Dot(player.velocity, forwardToRef(player.flight.heading, offset)));
@@ -251,6 +256,21 @@ export class HudStateBuilder {
     return zones;
   }
 
+  /** Two ships, one panel: the hull of each, and which of them the shield leaves open. */
+  private twinPanel(twins: readonly TempestTwin[]): HudState['boss'] {
+    const zones = twins.map((twin): HudZone => {
+      const name = ENTITY_NAMES[twin.kind];
+      return {
+        id: twin.kind,
+        label: name ? this.text(name) : twin.kind,
+        state: twin.isDown ? PartState.Broken : twin.parts.stateOf('hull'),
+        isExposed: !twin.isShielded && !twin.isDown,
+      };
+    });
+    const phase = Math.max(1, ...twins.map((twin) => twin.phase));
+    return { name: this.text(TWINS_NAME), phase, phases: 3, zones };
+  }
+
   private updateMission(): void {
     const { state, mission } = this;
     const { objective, message, def, world } = mission;
@@ -268,6 +288,11 @@ export class HudStateBuilder {
     state.message = message && { speaker: message.speaker, text: this.text(message.text) };
     state.statuses = statusesOf(world);
     state.boss = null;
+    const twins = world.entities.filter((entity) => entity instanceof TempestTwin);
+    if (twins.length > 0) {
+      state.boss = this.twinPanel(twins);
+      return;
+    }
     for (const entity of world.entities) {
       if (!(entity instanceof Boss) || !entity.isAlive) continue;
       const name = ENTITY_NAMES[entity.kind];
