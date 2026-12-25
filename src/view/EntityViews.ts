@@ -3,7 +3,6 @@ import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { PartState } from '@/contracts/parts';
 import { damp } from '@/gameplay/mathUtils';
 import type { Entity } from '@/gameplay/Entity';
-import { IceClamp } from '@/gameplay/IceClamp';
 import { PlayerShip } from '@/gameplay/PlayerShip';
 import type { World } from '@/gameplay/World';
 
@@ -96,7 +95,8 @@ export class EntityViews {
         const view = this.views.get(entityId);
         if (!view) return;
         const node = NODE_OF_PART[part] ?? part;
-        const isEngine = node.startsWith('engine_') && view.entity.kind.startsWith(FREIGHTER_PREFIX);
+        const isEngine =
+          node.startsWith('engine_') && view.entity.kind.startsWith(FREIGHTER_PREFIX);
         if (!SEVERED.has(node) && !isEngine) return;
         const modelPart = view.model.parts.get(node);
         if (!modelPart) return;
@@ -123,8 +123,6 @@ export class EntityViews {
           root.rotationQuaternion,
         );
       }
-      // Ice pushes out of the hull it holds, it is not simply there.
-      if (entity instanceof IceClamp) root.scaling.setAll(0.12 + 0.88 * entity.growth);
       this.showCondition(entity, model, dt);
     }
     for (const { entity, model } of this.dying.values()) {

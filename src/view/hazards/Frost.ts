@@ -289,7 +289,13 @@ export class Frost implements HazardView {
       Vector3.LerpToRef(from.previousPosition, from.position, rng.next(), spec.position);
       kit.anyDirectionToRef(away).scaleInPlace(rng.range(8, 15));
       spec.position.addInPlace(away);
-      this.vapour(rng.range(9, 15), rng.range(42, 70) * (0.7 + 0.5 * rush), 2, 0.05 + 0.08 * rush);
+      // Thin while it swims: the joints on its back are what one aims at.
+      this.vapour(
+        rng.range(8, 13),
+        rng.range(30, 52) * (0.6 + 0.6 * rush),
+        1.5,
+        0.018 + 0.085 * rush ** 1.5,
+      );
       away.scaleToRef(0.5, spec.velocity);
       spec.drift.setAll(0);
       puffs.emit(now - rng.next() * dt);

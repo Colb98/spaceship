@@ -30,8 +30,8 @@ export function moveRig(entity: Entity, model: ModelInstance, world: World, dt: 
   else if (entity instanceof Smelter) showHeat(entity, model, world);
   else if (entity instanceof Watcher) turnLamp(entity, model, world, dt);
   else if (entity instanceof IceClamp) {
-    // It grows out of the hull that it holds.
-    model.root.scaling.setAll(Math.max(0.01, entity.boundingRadius * entity.growth));
+    // It pushes out of the hull that it holds. The model has a radius of 1.
+    model.root.scaling.setAll(entity.boundingRadius * (0.12 + 0.88 * entity.growth));
   }
 }
 
