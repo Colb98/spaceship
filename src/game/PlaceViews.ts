@@ -6,6 +6,7 @@ import { LivingBody } from '@/gameplay/hazards/LivingBody';
 import { WreckPassage } from '@/gameplay/hazards/WreckPassage';
 import { clamp } from '@/gameplay/mathUtils';
 import type { World } from '@/gameplay/World';
+import type { QualityLevel } from '@/vfx/RenderPipeline';
 import type { EntityViews } from '@/view/EntityViews';
 import { LivingTunnelView } from '@/world/render/places/LivingTunnelView';
 import { MothershipView } from '@/world/render/places/MothershipView';
@@ -50,6 +51,7 @@ export class PlaceViews {
     system: SystemView,
     views: EntityViews,
     kinds: readonly string[],
+    quality: QualityLevel,
   ): Promise<PlaceViews> {
     const sun = {
       direction: system.sunDirection,
@@ -64,7 +66,9 @@ export class PlaceViews {
     const wrecks = await Promise.all(
       world.hazards
         .filter((hazard) => hazard instanceof WreckPassage)
-        .map(({ ship, placement }) => MothershipView.create(scene, ship, placement, sun)),
+        .map(({ ship, placement }) =>
+          MothershipView.create(scene, ship, placement, sun, undefined, quality),
+        ),
     );
     const living = hasLivingThings(kinds) ? new LivingViews(world, scene, system) : null;
     const graveyard = belongsToGraveyard(world, kinds)

@@ -6,6 +6,7 @@ import type { Color3 } from '@babylonjs/core/Maths/math.color';
 import type { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
 
+import type { QualityLevel } from '@/vfx/RenderPipeline';
 import { HullMaterial } from '@/view/materials/HullMaterial';
 import type { HullPaint } from '@/view/materials/HullMaterial';
 import type { HullTextures } from '@/view/materials/HullTextures';
@@ -14,6 +15,13 @@ import type { HullTextures } from '@/view/materials/HullTextures';
 export const LAMP_COUNT = 8;
 /** Rooms around the eye that are filled with dust. */
 export const ROOM_COUNT = 3;
+
+/** What the inside of a place costs per pixel at each quality level. */
+const DETAIL: Readonly<Record<QualityLevel, { steps: number; lights: number }>> = {
+  high: { steps: 8, lights: 4 },
+  medium: { steps: 6, lights: 3 },
+  low: { steps: 4, lights: 2 },
+};
 
 /** Light inside a place, shared by all its materials. Free to change every frame. */
 export class PlaceLight {
@@ -43,11 +51,16 @@ export class PlaceHullMaterial extends HullMaterial {
     textures: HullTextures,
     paint: Partial<HullPaint>,
     light: PlaceLight,
+    quality: QualityLevel = 'high',
   ) {
     super(name, scene, textures, paint);
+    const { steps, lights } = DETAIL[quality];
     this.backFaceCulling = true;
-    this.maxSimultaneousLights = 6;
-    new PlaceLightPlugin(this, light);
+    this.maxSimultaneousLights = lights;
+    // Nobody has polished these walls for a long time, and a second layer of light on every
+    // pixel of the screen is expensive.
+    this.clearCoat.isEnabled = false;
+    new PlaceLightPlugin(this, light, steps);
   }
 
   override getClassName(): string {
@@ -141,7 +154,7 @@ const LAMPS = `
 `;
 
 /** Walks from the eye to the surface and adds the light that hangs in the dust. */
-const DUST = `
+const dustCode = (steps: number): string => `
 {
   vec3 way = vPositionW - vEyePosition.xyz;
   float far = length(way);
@@ -149,7 +162,7 @@ const DUST = `
   float reach = min(far, 460.0);
   float mu = dot(way, placeSunWay.xyz);
   float phase = 0.42 + 2.2 * pow(max(mu, 0.0), 5.0) + 0.35 * pow(max(-mu, 0.0), 3.0);
-  const int STEPS = 10;
+  const int STEPS = ${String(steps)};
   // The four pixels of a block walk to different places and share what they found, which is as
   // good as four times the steps.
   ivec2 pixel = ivec2(gl_FragCoord.xy);
@@ -186,6 +199,7 @@ class PlaceLightPlugin extends MaterialPluginBase {
   constructor(
     material: PlaceHullMaterial,
     private readonly light: PlaceLight,
+    private readonly steps: number,
   ) {
     // After the plugin of the hull, whose results it reads.
     super(material, 'PLACELIGHT', 220, { PLACELIGHT_ON: false }, true, true);
@@ -264,7 +278,7 @@ class PlaceLightPlugin extends MaterialPluginBase {
       // The star is always the first light, see SystemView.
       CUSTOM_LIGHT0_COLOR: 'diffuse0.rgb *= placeSunShare;',
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: LAMPS,
-      CUSTOM_FRAGMENT_BEFORE_FOG: DUST,
+      CUSTOM_FRAGMENT_BEFORE_FOG: dustCode(this.steps),
     };
   }
 }

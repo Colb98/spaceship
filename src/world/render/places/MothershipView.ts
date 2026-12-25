@@ -9,6 +9,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { Rng } from '@/core/Rng';
 import { HULL_STATE_KIND } from '@/view/materials/HullMaterial';
 import type { HullPaint } from '@/view/materials/HullMaterial';
+import type { QualityLevel } from '@/vfx/RenderPipeline';
 import { HullTextures } from '@/view/materials/HullTextures';
 import { SHELL_SIDES } from '@/world/gen/places/OctShell';
 import type { Placement } from '@/world/gen/places/place';
@@ -89,6 +90,7 @@ export class MothershipView implements PlaceView {
     private readonly toSun: Vector3,
     private readonly textures: HullTextures,
     private readonly ownsTextures: boolean,
+    private readonly quality: QualityLevel,
   ) {
     this.depth = new DepthFirst(scene);
     this.root = new TransformNode('wreckMothership', scene);
@@ -107,9 +109,10 @@ export class MothershipView implements PlaceView {
     placement: Readonly<Placement>,
     sun: { direction: Vector3; color: Color3 },
     textures?: HullTextures,
+    quality: QualityLevel = 'high',
   ): Promise<MothershipView> {
     const own = textures ?? new HullTextures(scene);
-    const view = new MothershipView(scene, ship, placement, sun.direction, own, !textures);
+    const view = new MothershipView(scene, ship, placement, sun.direction, own, !textures, quality);
     await view.build(sun.color);
     return view;
   }
@@ -199,7 +202,14 @@ export class MothershipView implements PlaceView {
   }
 
   private material(name: string, paint: Partial<HullPaint>): PlaceHullMaterial {
-    const material = new PlaceHullMaterial(name, this.scene, this.textures, paint, this.light);
+    const material = new PlaceHullMaterial(
+      name,
+      this.scene,
+      this.textures,
+      paint,
+      this.light,
+      this.quality,
+    );
     this.materials.push(material);
     return material;
   }

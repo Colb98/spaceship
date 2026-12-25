@@ -218,7 +218,7 @@ export class MissionScene {
       system.removeObstacle(obstacleId);
     });
 
-    const places = await PlaceViews.create(world, scene, system, views, kinds);
+    const places = await PlaceViews.create(world, scene, system, views, kinds, settings.quality);
 
     const hud = new Hud(overlay);
     const hologram = new ShipHologram(engine.engine);
