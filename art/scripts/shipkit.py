@@ -30,10 +30,10 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 # --- surface codes, shared with src/view/materials/HullMaterial.ts --------------------------
 
 BARE, PRIMARY, SECONDARY, MACHINERY, ACCENT, RUBBER, HOT, DECAL_LIGHT, DECAL_DARK = range(9)
-SHELL, SINEW, LENS, FOIL, DECAL_ACCENT = range(9, 14)
+SHELL, SINEW, LENS, FOIL, DECAL_ACCENT, HORN = range(9, 15)
 HIDDEN = -1  # closes a solid while normals are worked out; never exported
 # Light channels are codes of faces built with emit > 0.
-STRIP, ENGINE, LAMP, SIGNAL = range(20, 24)
+STRIP, ENGINE, LAMP, SIGNAL, HEART = range(20, 25)
 
 DECAL_CELLS = {
     "number": (0, 0), "name": (1, 0), "danger": (2, 0), "no_step": (3, 0),
@@ -386,13 +386,14 @@ def _cross_splits(p, q, step, origin=0.0):
 
 
 def plate(geo, surface, polygon, rings, code=PRIMARY, codes=None, tone=0.5, da=None, db=None,
-          fill=True, emit=0.0, fill_code=None):  # fmt: skip
+          fill=True, emit=0.0, fill_code=None, lift=None):  # fmt: skip
     """Solid plate on a surface.
 
     `polygon` is the outline in (a, b); `rings` the section from foot to top, as made by
     `profile`; `codes` optionally gives the code of each band between rings; `da` and `db` are
     the steps in which the plate follows the curvature. `fill=False` leaves the top open: the
-    caller closes it.
+    caller closes it. `lift(a, b)` raises the plate by a height that varies over it, for scales
+    that stand up at one end.
     """
     corners = np.array(polygon, float)
     outline, count = [], len(corners)
@@ -425,8 +426,11 @@ def plate(geo, surface, polygon, rings, code=PRIMARY, codes=None, tone=0.5, da=N
     isle = Geo.new_isle()
     codes = codes or [code] * (len(rings) - 1)
     loops = []
-    for inset, height, wear in rings:
-        loops.append(geo.verts(points + miter * inset + normals * height, wear))
+    raised = np.zeros(n) if lift is None else lift(outline[:, 0], outline[:, 1])
+    for i, (inset, height, wear) in enumerate(rings):
+        # The foot stays down, so no gap opens under a raised edge.
+        h = height + (raised if i else 0 * raised)
+        loops.append(geo.verts(points + miter * inset + normals * h[:, None], wear))
     for i in range(len(rings) - 1):
         geo.strip(loops[i], loops[i + 1], codes[i], isle, tone)
     geo.face(loops[0], HIDDEN, isle)
@@ -465,7 +469,8 @@ def plate(geo, surface, polygon, rings, code=PRIMARY, codes=None, tone=0.5, da=N
         return last, isle
     grid = np.array(grid)
     p, nrm = surface.at(grid[:, 0], grid[:, 1])
-    inside = geo.verts(p + nrm * top_height, 0.0, emit)
+    rise = 0 if lift is None else lift(grid[:, 0], grid[:, 1])[:, None]
+    inside = geo.verts(p + nrm * (top_height + rise), 0.0, emit)
     coords = [Vector(q) for q in np.concatenate([outline, grid]) * scale]
     result = delaunay_2d_cdt(coords, [], [list(range(n))], 1, 1e-7, True)
     ids = [o[0] if o else None for o in result[3]]
@@ -815,6 +820,7 @@ class Model:
         self.parts = {}
         self.glass = {}
         self.points = {}
+        self.pivots = {}
 
     def part(self, name):
         return self.parts.setdefault(name, Geo())
@@ -823,11 +829,17 @@ class Model:
         """Geometry of a part that uses the glass material."""
         return self.glass.setdefault(name, Geo())
 
+    def pivot(self, name, position):
+        """Point about which the game turns a part. The middle of its bounds by default."""
+        self.pivots[name] = vec(*position)
+
     def point(self, name, position, outward=(0, 0, 1), radius=1.0):
         """Empty whose local -Y (Blender) or +Z (game) looks outwards."""
         self.points[name] = (vec(*position), unit(outward), radius)
 
-    def finish(self, ao_distance=1.6, ao_samples=96, smooth=52.0, save_blend=True):
+    def finish(self, ao_distance=1.6, ao_samples=96, smooth=52.0, save_blend=True, spill=0.0):
+        """Bakes and writes the model. `spill` above 0 also bakes the light that the glowing faces
+        throw on alien surfaces around them; it is the gain of that light."""
         bpy.ops.wm.read_factory_settings(use_empty=True)
         root = bpy.data.objects.new(self.name, None)
         bpy.context.scene.collection.objects.link(root)
@@ -847,6 +859,8 @@ class Model:
             empty.scale = (radius,) * 3
             empty.parent = root
             bpy.context.scene.collection.objects.link(empty)
+        if spill:
+            _bake_spill(records, spill)
         _bake_occlusion(records, ao_distance, ao_samples)
         if save_blend:
             path = os.path.join(ROOT, "art", "blender", self.name + ".blend")
@@ -865,6 +879,12 @@ class Model:
         print(f"{self.name}: {total} triangles, {size / 1024:.0f} KB, "
               f"length {extent[2]:.2f} span {extent[0]:.2f} height {extent[1]:.2f}, "
               f"min {np.round(low, 2)} max {np.round(high, 2)}")  # fmt: skip
+
+    def _pivot(self, name):
+        if name not in self.pivots:
+            return {}
+        x, y, z = self.pivots[name]
+        return {"pivot": [-float(x), float(y), float(z)]}  # in glTF space
 
     def _write_glb(self, records):
         """Compact glTF: 16-bit positions, normals, UVs and 8-bit colours (KHR_mesh_quantization)."""
@@ -929,7 +949,7 @@ class Model:
             meshes.append({"name": name, "primitives": primitives})
             nodes[0]["children"].append(len(nodes))
             nodes.append({"name": name, "mesh": len(meshes) - 1, "scale": [float(half)] * 3,
-                          "extras": {"uvScale": uv_scale},
+                          "extras": {"uvScale": uv_scale, **self._pivot(name)},
                           "translation": [float(-centre[0]), float(centre[1]), float(centre[2])]})  # fmt: skip
         for name, (position, outward, radius) in self.points.items():
             q = _quaternion_from_z(np.array([-outward[0], outward[1], outward[2]]))
@@ -1140,3 +1160,51 @@ def _bake_occlusion(records, distance, samples):
         r["colours"][..., 0] = np.clip(ao, 0, 1)
         mask = r["object"].data.color_attributes["mask"]
         mask.data.foreach_set("color", r["colours"].reshape(-1).astype(np.float32))
+
+
+def _bake_spill(records, gain):
+    """Light from glowing faces on the alien surfaces near them, without shadows, into G.
+
+    Those surfaces show no wear, so the channel is free. Stored as a square root, which keeps
+    the dark end smooth in 8 bits.
+    """
+    hull = [r for r in records if r["kind"] == "hull"]
+    places, facing, power = [], [], []
+    for r in hull:
+        packed = np.round(r["colours"][:, 0, 2] * 255).astype(int)
+        lit = r["colours"][..., 3].max(1) > 0.02
+        if not lit.any():
+            continue
+        corners = r["game"][r["tris"][lit]]
+        cross = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+        area = np.linalg.norm(cross, axis=1) / 2
+        # The plasma of a heart is dark in most places.
+        strength = np.where(packed[lit] // 16 == HEART - STRIP, 0.35, 1.0)
+        places.append(corners.mean(1))
+        facing.append(r["normals"][lit].mean(1))
+        power.append(r["colours"][lit, :, 3].mean(1) * area * strength)
+    if not places:
+        return
+    places, facing, power = np.concatenate(places), unit(np.concatenate(facing)), np.concatenate(power)
+    for r in hull:
+        code = np.round(r["colours"][:, 0, 2] * 255).astype(int) // 16
+        takes = np.isin(code, (SHELL, SINEW, HORN)) & (r["colours"][..., 3].max(1) < 0.02)
+        r["colours"][takes, :, 1] = 0
+        corner = r["tris"][takes].reshape(-1)
+        if not len(corner):
+            continue
+        point, normal = r["game"][corner], r["normals"][takes].reshape(-1, 3)
+        key = np.concatenate([corner[:, None], np.round(normal * 16).astype(int)], 1)
+        _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True)
+        point, normal = point[first].astype(np.float32), normal[first].astype(np.float32)
+        total = np.zeros(len(first), np.float32)
+        for i in range(0, len(places), 64):
+            d = places[i : i + 64][None].astype(np.float32) - point[:, None]
+            square = np.sum(d * d, -1)
+            inverse = 1 / np.sqrt(square + 1e-6)
+            here = np.clip(np.einsum("ijk,ik->ij", d, normal) * inverse, 0, 1)
+            there = np.clip(-np.einsum("ijk,jk->ij", d, facing[i : i + 64].astype(np.float32)) * inverse, 0, 1)
+            soft = square + power[i : i + 64][None].astype(np.float32) * 0.5
+            total += np.sum(power[i : i + 64] * here * (0.25 + 0.75 * there) / (math.pi * soft), -1)
+        glow = np.sqrt(np.clip(total * gain, 0, 1))
+        r["colours"][takes, :, 1] = glow[back.reshape(-1)].reshape(-1, 3)

@@ -9,8 +9,9 @@ import math
 
 import numpy as np
 from shipkit import (
-    ENGINE, HIDDEN, LENS, MACHINERY, SHELL, SINEW, STRIP, Geo, Surface, lathe, look, unit, vec,
+    ENGINE, HEART, HIDDEN, HORN, LENS, MACHINERY, SHELL, SINEW, STRIP, Curve, Geo, Surface, lathe, look, plate, unit, vec,
 )  # fmt: skip
+from stationkit import quad
 
 
 class Sweep(Surface):
@@ -86,8 +87,9 @@ def core(geo, sweep, count=10, steps=10, scale=0.86, code=SINEW, a0=0.0, a1=1.0)
 
 
 def shells(geo, sweep, breaks, count=12, flare=0.13, code=SHELL, rng=None, lip=0.05, tuck=0.06, glow=False,
-           end=True):  # fmt: skip
-    """Overlapping segments between the breaks, flaring towards the tip side of each one."""
+           end=True, light=False):  # fmt: skip
+    """Overlapping segments between the breaks, flaring towards the tip side of each one.
+    `light` leaves out a ring where nobody comes close."""
     for i in range(len(breaks) - 1):
         a0, a1 = breaks[i], breaks[i + 1]
         span = a1 - a0
@@ -95,8 +97,10 @@ def shells(geo, sweep, breaks, count=12, flare=0.13, code=SHELL, rng=None, lip=0
         shade = 0.5 if rng is None else float(np.clip(rng.normal(0.5, 0.2), 0, 1))
         last = end and i == len(breaks) - 2
         rows = [(a0 - tuck * span, 0.90), (a0 + 0.12 * span, 1.0), (a0 + 0.55 * span, 1.0 + flare * 0.55)]
+        if light:
+            del rows[1]
         if last:
-            rows += [(a0 + 0.85 * span, 1.0), (a1, 0.9)]
+            rows += [(a1, 0.9)] if light else [(a0 + 0.85 * span, 1.0), (a1, 0.9)]
         else:
             rows += [(a1 - lip * span, 1.0 + flare), (a1, 1.0 + flare * 0.8), (a1 - 0.10 * span, 0.92)]
         rings = [geo.verts(sweep.ring(float(np.clip(a, 0, 1)), count, s)) for a, s in rows]
@@ -150,13 +154,14 @@ def eye(geo, position, forward, radius, light=STRIP, emit=1.0, sides=16):
           codes=[HIDDEN, light, light], emit=[0.4, 0.5, emit, emit], cap=(False, False))  # fmt: skip
 
 
-def maw(geo, position, aft, radius, petals=7, depth=1.0, sides=18, rng=None, plain=False):
+def maw(geo, position, aft, radius, petals=7, depth=1.0, sides=18, rng=None, plain=False,
+        throat=MACHINERY, claws=SHELL, reach=1.0):  # fmt: skip
     """Living nozzle: fleshy throat, glowing gullet and a ring of claws that close over it.
     `plain` uses single thorns for the claws of small ones."""
     m = look(position, aft)
     r = radius
     lathe(geo, [(-0.9 * r, 0.9 * r), (0.0, 1.0 * r), (0.35 * r, 0.93 * r), (0.38 * r, 0.80 * r), (-0.35 * r * depth, 0.62 * r)],
-          m, sides, codes=[SINEW, SINEW, SINEW, MACHINERY], cap=(False, False))  # fmt: skip
+          m, sides, codes=[SINEW, SINEW, SINEW, throat], cap=(False, False))  # fmt: skip
     lathe(geo, [(-1.2 * r, 0.7 * r), (-0.30 * r * depth, 0.72 * r), (-0.20 * r, 0.45 * r), (-0.24 * r, 0.0)], m, sides,
           codes=[HIDDEN, ENGINE, ENGINE], emit=[0.1, 0.12, 0.6, 1.0], cap=(False, False))  # fmt: skip
     for i in range(petals):
@@ -167,15 +172,149 @@ def maw(geo, position, aft, radius, petals=7, depth=1.0, sides=18, rng=None, pla
         origin = m[:3, 3]
         if plain:
             spike(geo, origin + out * r * 0.92 - along * r * 0.8, origin + out * r * 0.85 + along * r * 1.3, r * 0.34,
-                  bend=out * r * 0.42, sides=5)  # fmt: skip
+                  code=claws, bend=out * r * 0.42, sides=5)  # fmt: skip
             continue
         claw = Sweep(
             [
                 (origin + out * r * 0.96 - along * r * 1.1, r * 0.30, r * 0.10),
                 (origin + out * r * 1.20 - along * r * 0.2, r * 0.36, r * 0.13),
-                (origin + out * r * 1.10 + along * r * 0.6, r * 0.24, r * 0.09),
-                (origin + out * r * 0.74 + along * r * (1.25 + jitter * 2), r * 0.03, r * 0.02),
+                (origin + out * r * 1.10 + along * r * 0.6 * reach, r * 0.24, r * 0.09),
+                (origin + out * r * (1 - 0.26 * reach) + along * r * (1.25 + jitter * 2) * reach, r * 0.03, r * 0.02),
             ],
             up=out, keel=1.1,
         )  # fmt: skip
-        shells(geo, claw, [0.0, 0.42, 1.0], count=8, flare=0.16, rng=rng)
+        shells(geo, claw, [0.0, 0.42, 1.0], count=8, flare=0.16, rng=rng, code=claws)
+
+
+def scales(geo, surface, rows, around, rng, thick=0.5, rise=0.9, b0=0.0, b1=1.0, point=0.45, code=SHELL,
+           skip=None, step=None, lights=0.0, bevel=None):  # fmt: skip
+    """Armour of overlapping scales, laid like tiles: rows run along a, every other one is
+    shifted by half a scale, and each scale starts under the tips of the row before.
+
+    `skip(row, a, b)` returns True where there should be none. `lights` is the share of scales
+    with a glowing pore under the tip. `around` may be a function of the row.
+    """
+    bevel = thick * 0.35 if bevel is None else bevel
+    closed = abs(b1 - b0 - 1) < 1e-6
+    for i in range(len(rows) - 1):
+        start, stop = rows[i], rows[i + 1]
+        span = stop - start
+        count = around(i) if callable(around) else around
+        width = (b1 - b0) / count
+        for j in range(count + (0 if closed or i % 2 == 0 else 1)):
+            middle = b0 + width * (j + (0.5 if i % 2 == 0 else 0.0))
+            low, high = middle - width * 0.485, middle + width * 0.485
+            if not closed:
+                low, high = max(low, b0), min(high, b1)
+            if high - low < width * 0.3 or (skip and skip(i, (start + stop) / 2, middle)):
+                continue
+            tip = float(rng.uniform(0.85, 1.15)) * point * span
+            a0, a1 = start - span * 0.22, stop + tip * 0.35
+            outline = [(a0, low), (a0, high), (a1 - tip, high), (a1, middle + width * rng.uniform(-0.06, 0.06)), (a1 - tip, low)]
+            tall = rise * float(rng.uniform(0.75, 1.25))
+            t = float(rng.uniform(0.6, 1.4)) * thick
+            plate(geo, surface, outline, [(0, -thick * 1.5, 0), (0, t - bevel, 0.4), (bevel, t, 0.6)], code,
+                  tone=float(np.clip(rng.normal(0.5, 0.22), 0, 1)), db=step,
+                  lift=lambda a, _b, a0=a0, a1=a1, tall=tall: tall * np.clip((a - a0) / (a1 - a0), 0, 1))  # fmt: skip
+            if rng.random() < lights:
+                quad(geo, surface, a1 + span * 0.10, middle, thick * 1.5, thick * 0.7, STRIP, float(rng.uniform(0.3, 0.9)), thick * 0.4)
+
+
+def pores(geo, surface, spots, rng, size=0.4, code=STRIP, lift=0.1, lit=0.7, emit=(0.2, 0.8)):
+    """Small lights in the skin: what windows are on a station. They give a hull its size."""
+    for a, b in spots:
+        if rng.random() < lit:
+            quad(geo, surface, a, b, size, size * rng.uniform(0.6, 1.6), code, float(rng.uniform(*emit)), lift)
+
+
+def rib(geo, path, width, height, rng, breaks=4, count=9, up=(0, 0, 1), flare=0.10, glow=False, tip=0.25, keel=1.1,
+        code=HORN):  # fmt: skip
+    """Curved horn of even thickness that ends in a point: ribs, claws, tusks."""
+    n = len(path)
+    stations = []
+    for i, p in enumerate(path):
+        t = i / (n - 1)
+        k = 1.0 if t < 0.55 else 1 - (1 - 0.06) * ((t - 0.55) / 0.45) ** (1 + tip * 2)
+        stations.append((p, width * k, height * k))
+    sweep = Sweep(stations, up=up, keel=keel)
+    shells(geo, sweep, list(np.linspace(0, 1, breaks + 1)), count=count, flare=flare, rng=rng, glow=glow, code=code, light=True)
+    return sweep
+
+
+def seam_light(geo, surface, points, width, emit=0.8, lift=0.15, code=STRIP):
+    """Glowing line that follows a surface through (a, b) points: light from inside, between
+    two rows of armour."""
+    isle = Geo.new_isle()
+    points = np.array(points, float)
+    p, n = surface.at(points[:, 0], points[:, 1])
+    p = p + n * lift
+    along = unit(np.gradient(p, axis=0))
+    side = np.cross(n, along)
+    t = np.linspace(-1, 1, len(p))
+    half = (width / 2 * (1 - 0.75 * np.abs(t) ** 3))[:, None]
+    rows = [geo.verts(p - side * half, 0, emit * 0.6), geo.verts(p + n * width * 0.12, 0, emit), geo.verts(p + side * half, 0, emit * 0.6)]
+    for a, b in zip(rows, rows[1:]):
+        for i in range(len(p) - 1):
+            q = (a[i], a[i + 1], b[i + 1], b[i])
+            c = np.cross(geo.v[q[1]] - geo.v[q[0]], geo.v[q[2]] - geo.v[q[0]])
+            if np.dot(c, n[i]) > 0:  # game space is left-handed, see shipkit.decal
+                q = q[::-1]
+            geo.face(q, code, isle, 0.5, uv=((0, 0),) * 4, decal=0.0)
+
+
+class Vessel(Surface):
+    """Body along z with a rounded-box section, for hulls and for the tunnels inside them.
+
+    `stations` lists (z, half width, half height, middle y). `square` is 2 for an ellipse and
+    grows towards a box. a is z itself, b runs 0..1 around: 0 right, 0.25 top, 0.5 left. With
+    `inside` the normals look inwards.
+    """
+
+    eps = (0.05, 1e-3)
+
+    def __init__(self, stations, square=3.2, inside=False):
+        stations = sorted(stations)
+        self.curve = Curve([s[0] for s in stations], np.array([s[1:] for s in stations], float))
+        self.square, self.inside = square, inside
+        self.z0, self.z1 = stations[0][0], stations[-1][0]
+
+    def points(self, a, b, scale=1.0):
+        a, b = np.atleast_1d(np.asarray(a, float)), np.atleast_1d(np.asarray(b, float))
+        a, b = np.broadcast_arrays(a, b)
+        size = self.curve(np.clip(a, self.z0, self.z1))
+        t = b * 2 * math.pi
+        c, s, n = np.cos(t), np.sin(t), self.square
+        r = (np.abs(c) ** n + np.abs(s) ** n) ** (-1 / n) * scale
+        return np.stack([c * r * size[:, 0], s * r * size[:, 1] + size[:, 2], a], -1)
+
+    def at(self, a, b):
+        p, n = super().at(a, b)
+        a = np.broadcast_to(np.atleast_1d(np.asarray(a, float)), (len(p),))
+        middle = np.stack([np.zeros(len(p)), self.curve(np.clip(a, self.z0, self.z1))[:, 2], a], -1)
+        out = p - middle
+        flip = np.sign(np.sum(n * out, -1, keepdims=True)) * (-1 if self.inside else 1)
+        return p, n * np.where(flip == 0, 1, flip)
+
+    def ring(self, z, count, scale=1.0):
+        return self.points(np.full(count, float(z)), np.arange(count) / count, scale)
+
+
+def sac(geo, centre, outward, radius, rng, claws=6, sides=18, stretch=1.15, light=HEART, emit=1.0, grip=0.95,
+        fine=False):  # fmt: skip
+    """Glowing egg held by horn claws in a fleshy cup. Without `fine` the claws are plain thorns."""
+    m = look(centre, outward, (0, 1, 0) if abs(unit(outward)[1]) < 0.9 else (0, 0, 1))
+    r = radius
+    lathe(geo, [(r * stretch * math.sin(x), r * math.cos(x)) for x in np.linspace(-0.75, math.pi / 2, max(5, sides // 3))], m, sides, light,
+          emit=[emit] * max(5, sides // 3), cap=(False, False))  # fmt: skip
+    lathe(geo, [(-1.05 * r, 0.75 * r), (-0.55 * r, 1.16 * r), (-0.22 * r, 1.20 * r), (-0.12 * r, 1.02 * r)], m, sides,
+          codes=[SHELL, SINEW, SINEW], cap=(False, False), tone=0.6)  # fmt: skip
+    for i in range(claws):
+        t = 2 * math.pi * (i + rng.uniform(-0.15, 0.15)) / claws
+        out = m[:3, 0] * math.cos(t) + m[:3, 1] * math.sin(t)
+        c, along = m[:3, 3], m[:3, 2]
+        if not fine:
+            spike(geo, c + out * r * 1.12 - along * r * 0.3, c + out * r * 0.35 + along * r * 1.35, r * 0.2, code=HORN,
+                  bend=out * r * 0.62 + along * r * 0.1, sides=4)  # fmt: skip
+            continue
+        rib(geo, [c + out * r * 1.10 - along * r * 0.75, c + out * r * 1.22 + along * r * 0.1, c + out * r * grip + along * r * 0.85,
+                  c + out * r * grip * 0.45 + along * r * (1.25 + rng.uniform(-0.1, 0.1))], r * 0.14, r * 0.10, rng, breaks=3, count=7, up=out)
