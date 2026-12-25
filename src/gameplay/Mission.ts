@@ -12,6 +12,7 @@ import { Interceptor } from './enemies/Interceptor';
 import type { Entity } from './Entity';
 import { forwardToRef, lookRotationToRef, rotateToRef } from './mathUtils';
 import type { PlayerShip } from './PlayerShip';
+import { Prop } from './Prop';
 import { ScriptRunner } from './Script';
 import type { Script } from './Script';
 import { Station } from './Station';
@@ -203,6 +204,13 @@ export class Mission {
     frigate.anchor = anchor;
     this.brief([frigate], prey);
     return frigate;
+  }
+
+  /** Places something that only floats there. `damage` from 0 to 1 is how battered it looks. */
+  prop(kind: string, at: Vector3, radius: number, damage = 0): Prop {
+    const prop = new Prop(kind, radius, { damage });
+    prop.position.copyFrom(at);
+    return this.world.spawn(prop);
   }
 
   /** Spawns an enemy that faces the player. */

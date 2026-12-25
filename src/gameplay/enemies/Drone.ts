@@ -9,7 +9,7 @@ import type { World } from '../World';
 import { EnemyShip } from './EnemyShip';
 
 const SHAPES: readonly ColliderShape[] = [
-  { kind: 'sphere', part: 'hull', center: Vector3.Zero(), radius: 3 },
+  { kind: 'sphere', part: 'hull', center: Vector3.Zero(), radius: 5 },
 ];
 
 type SwarmPhase = 'gather' | 'dive' | 'pass';
@@ -85,7 +85,7 @@ export class DroneSwarm {
 export class Drone extends EnemyShip {
   readonly parts = new PartModel([{ id: 'hull', toughness: 22, isVital: true }]);
   readonly shapes = SHAPES;
-  readonly boundingRadius = 3.2;
+  readonly boundingRadius = 5.4;
   override scrap = 2;
   protected readonly flight = { speed: 250, turnRate: 2.7, thrustResponse: 0.4 };
 

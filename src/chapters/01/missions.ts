@@ -44,6 +44,8 @@ const patrol: MissionDef = {
       new Vector3(-900, 220, 1900),
       new Vector3(300, -160, 3100),
     ];
+    // All three were shot at; the first one took the worst of it.
+    for (const [i, buoy] of buoys.entries()) m.prop('prop_buoy', buoy, 6, 0.8 - i * 0.2);
     yield 1;
     m.say(
       'commander',
@@ -65,7 +67,7 @@ const patrol: MissionDef = {
         'objective',
         t(`Phao ${String(index + 1)}`, `Buoy ${String(index + 1)}`),
       );
-      yield () => m.distanceTo(buoy) < 130;
+      yield () => m.distanceTo(buoy) < 150;
       m.unmark(marker);
       reached++;
       if (index === 0) {

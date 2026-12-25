@@ -14,25 +14,25 @@ const SHAPES: readonly ColliderShape[] = [
   {
     kind: 'capsule',
     part: 'hull',
-    from: new Vector3(0, 0, -3),
-    to: new Vector3(0, 0, 5),
-    radius: 2.1,
+    from: new Vector3(0, 0, -3.75),
+    to: new Vector3(0, 0, 6.25),
+    radius: 2.625,
   },
   {
     kind: 'capsule',
     part: 'wing_l',
-    from: new Vector3(-2.4, 0, -1),
-    to: new Vector3(-7, 0, -1.5),
-    radius: 1.3,
+    from: new Vector3(-3, 0, -1.25),
+    to: new Vector3(-8.75, 0, -1.875),
+    radius: 1.625,
   },
   {
     kind: 'capsule',
     part: 'wing_r',
-    from: new Vector3(2.4, 0, -1),
-    to: new Vector3(7, 0, -1.5),
-    radius: 1.3,
+    from: new Vector3(3, 0, -1.25),
+    to: new Vector3(8.75, 0, -1.875),
+    radius: 1.625,
   },
-  { kind: 'sphere', part: 'engine', center: new Vector3(0, 0, -5.4), radius: 1.9 },
+  { kind: 'sphere', part: 'engine', center: new Vector3(0, 0, -6.75), radius: 2.375 },
 ];
 
 type State = 'approach' | 'attack' | 'break' | 'evade';
@@ -46,7 +46,7 @@ export class Interceptor extends EnemyShip {
     { id: 'engine', toughness: 60, overflow: 1 },
   ]);
   readonly shapes = SHAPES;
-  readonly boundingRadius = 8.5;
+  readonly boundingRadius = 10.6;
   override scrap = 7;
   protected readonly flight = { speed: 235, turnRate: 1.75, thrustResponse: 0.6 };
 
