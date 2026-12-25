@@ -24,9 +24,31 @@ export class Courier extends EnemyShip {
   override scrap = 24;
   protected readonly flight = { speed: 190, turnRate: 1.1, thrustResponse: 0.9 };
   private time = 0;
+  private legTime = 0;
+  private readonly goal = new Vector3();
 
   constructor() {
     super('alien_courier');
+  }
+
+  /** Next rock to slip past: the chase should lead through the belt, not away from it. */
+  private chooseGoal(world: World): void {
+    this.legTime = world.rng.range(5, 8);
+    forwardToRef(this.rotation, side).scaleInPlace(1300).addInPlace(this.position);
+    const rocks = world.obstacles.near(side, 900).filter(({ radius }) => radius > 12);
+    if (rocks.length > 0) {
+      const rock = world.rng.pick(rocks);
+      const pass = new Vector3(world.rng.gaussian(), world.rng.gaussian(), world.rng.gaussian());
+      pass.normalize().scaleInPlace(rock.radius + 55);
+      this.goal.copyFrom(rock.position).addInPlace(pass);
+      return;
+    }
+    // Out in the open: back to where the rocks are.
+    this.goal.set(
+      world.rng.gaussian() * 900,
+      world.rng.gaussian() * 250,
+      world.rng.gaussian() * 900,
+    );
   }
 
   protected think(world: World, dt: number): void {
@@ -35,20 +57,19 @@ export class Courier extends EnemyShip {
     const gap = player ? Vector3.Distance(player.position, this.position) : 1000;
     // Rubber band: it stays in sight without ever being easy.
     const speed = this.flight.speed * clamp(1.95 - gap / 1300, 0.7, 1.75);
-    // One large loop through the belt, so the chase never leaves the mission area.
-    const turn = this.time * 0.075;
-    direction.set(
-      Math.sin(turn * 2.1) * 0.9 + Math.sin(turn),
-      Math.sin(turn * 5) * 0.35,
-      Math.cos(turn),
-    );
+    this.legTime -= dt;
+    this.goal.subtractToRef(this.position, direction);
+    if (this.legTime <= 0 || direction.lengthSquared() < 160 * 160) {
+      this.chooseGoal(world);
+      this.goal.subtractToRef(this.position, direction);
+    }
+    direction.normalize();
     direction.addInPlace(
       rightToRef(this.rotation, side).scaleInPlace(Math.sin(this.time * 1.9) * 0.5),
     );
     direction.addInPlace(
       upToRef(this.rotation, side).scaleInPlace(Math.cos(this.time * 1.4) * 0.35),
     );
-    if (direction.lengthSquared() < 0.01) forwardToRef(this.rotation, direction);
     this.fly(world, direction, speed, dt);
   }
 }
