@@ -28,6 +28,7 @@ import { VfxDirector } from '@/vfx/VfxDirector';
 import { CameraRig } from '@/view/CameraRig';
 import { EntityViews } from '@/view/EntityViews';
 import { HullMaterial } from '@/view/materials/HullMaterial';
+import { LooseModels } from '@/view/LooseModels';
 import { ModelLibrary } from '@/view/ModelLibrary';
 import { PickupView } from '@/view/PickupView';
 import { ProjectileView } from '@/view/ProjectileView';
@@ -42,6 +43,7 @@ import { ShipEffects } from './ShipEffects';
 
 /** Aim assist cone at the middle of its slider. */
 const AIM_ASSIST = 0.022;
+const SKY_LIGHT = 2.1;
 /** Real seconds between the end of the mission and the result screen. */
 const ENDING_SECONDS = { won: 3.2, lost: 3.4 } as const;
 
@@ -81,6 +83,7 @@ export class MissionScene {
   private slowMotion = 0;
   private endClock = 0;
   private hasEnded = false;
+  private isReported = false;
   private hudState: HudState | null = null;
 
   private constructor(
@@ -101,6 +104,7 @@ export class MissionScene {
     private readonly projectiles: ProjectileView,
     private readonly dust: SpaceDust,
     private readonly pickups: PickupView,
+    private readonly loose: LooseModels,
     private readonly hud: Hud,
     private readonly hologram: ShipHologram,
     private readonly hudBuilder: HudStateBuilder,
@@ -135,6 +139,7 @@ export class MissionScene {
     const library = new ModelLibrary(scene);
     paintShip(library, PLAYER_PAINT, hangar.paint, hangar.neon);
     const kinds = [...def.threats, ...def.stations.map(({ service }) => `station_${service}`)];
+    const models = modelsFor(kinds, hangar.hull);
     const [system, flipbooks] = await Promise.all([
       SystemView.create(scene, description, world.obstacles.all.values(), settings.quality).then(
         (view) => {
@@ -143,9 +148,11 @@ export class MissionScene {
         },
       ),
       loadFlipbooks(scene),
-      ...modelsFor(kinds, hangar.hull).map((name) => library.load(name)),
+      ...models.map((name) => library.load(name)),
     ]);
     scene.environmentTexture = system.environment;
+    // More light from the sky than is real: the dark side of a ship still has to be readable.
+    scene.environmentIntensity = SKY_LIGHT;
     onProgress(0.8);
 
     const pipeline = new RenderPipeline(scene, rig.camera, settings.quality);
@@ -223,6 +230,7 @@ export class MissionScene {
       new ProjectileView(world.projectiles, scene),
       new SpaceDust(scene),
       new PickupView(world.pickups, scene),
+      new LooseModels(world, library, (name) => models.includes(name)),
       hud,
       hologram,
       new HudStateBuilder(mission, rig.camera, settings.language),
@@ -259,12 +267,18 @@ export class MissionScene {
     this.shadows.update(this.views.views.get(player.id)?.model.root.position ?? player.position);
     this.projectiles.update(blend);
     this.pickups.update(blend);
+    this.loose.update(blend);
     this.dust.update(isMoving ? player.velocity : Vector3.ZeroReadOnly);
     this.system.update(dt);
     this.vfx.update(blend);
     this.pipeline.update(frameSeconds);
     this.updateHud(frameSeconds);
     if (isMoving) this.sound?.update(rig.camera, player.flight.aim, frameSeconds);
+    // Last of all: whoever listens takes this scene apart.
+    if (this.hasEnded && !this.isReported) {
+      this.isReported = true;
+      this.onEnded?.(this.mission);
+    }
   }
 
   /** Call after the scene was rendered: the hologram is drawn over the finished picture. */
@@ -281,6 +295,7 @@ export class MissionScene {
     this.projectiles.dispose();
     this.dust.dispose();
     this.pickups.dispose();
+    this.loose.dispose();
     this.shadows.dispose();
     this.views.dispose();
     this.system.dispose();
@@ -329,7 +344,6 @@ export class MissionScene {
     this.endClock += frameSeconds;
     if (this.endClock < ENDING_SECONDS[status]) return;
     this.hasEnded = true;
-    this.onEnded?.(this.mission);
   }
 
   private get isHudVisible(): boolean {

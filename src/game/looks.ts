@@ -13,11 +13,14 @@ const STAND_INS: Readonly<Record<string, ModelName>> = {
   player_vanguard: 'player_interceptor',
   escort_drone: 'player_interceptor',
   decoy: 'player_interceptor',
-  alien_courier: 'alien_interceptor',
 };
 
 /** Small enemies are drawn larger than life: they fight at 300 m, where 6 m is a few pixels. */
-const SCALES: Readonly<Record<string, number>> = { alien_drone: 1.75, alien_interceptor: 1.25 };
+const SCALES: Readonly<Record<string, number>> = {
+  alien_drone: 1.75,
+  alien_interceptor: 1.25,
+  alien_courier: 1.4,
+};
 
 export function modelFor(kind: string): ModelName | null {
   return MODEL_NAMES.find((name) => name === kind) ?? STAND_INS[kind] ?? null;
@@ -37,10 +40,12 @@ export function lookOf(entity: Entity, hull: HullId): EntityLook | null {
     : { model };
 }
 
+const ALWAYS = ['prop_buoy', 'alien_mine', 'pickup_scrap', 'pickup_core', 'projectile_missile'];
+
 /** Models that have to be loaded before a mission starts. */
 export function modelsFor(kinds: readonly string[], hull: HullId): ModelName[] {
   const names = new Set<ModelName>();
-  const all = [`player_${hull}`, 'escort_drone', 'prop_buoy', 'alien_mine', ...kinds];
+  const all = [`player_${hull}`, 'escort_drone', ...ALWAYS, ...kinds];
   for (const kind of all) {
     const model = modelFor(kind);
     if (model) names.add(model);

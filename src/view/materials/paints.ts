@@ -30,7 +30,7 @@ export const PAINTS = {
   },
   /** Iridescent black-violet shell, magenta light. */
   alien: {
-    shell: new Color3(0.055, 0.035, 0.085),
+    shell: new Color3(0.12, 0.075, 0.175),
     veins: 1,
     strip: new Color3(0.86, 0.1, 1),
     stripIntensity: 7,
@@ -40,7 +40,7 @@ export const PAINTS = {
   },
   /** Alien things of a few metres: mines, pickups. */
   alienSmall: {
-    shell: new Color3(0.055, 0.035, 0.085),
+    shell: new Color3(0.12, 0.075, 0.175),
     veins: 0.6,
     strip: new Color3(0.86, 0.1, 1),
     stripIntensity: 6,
