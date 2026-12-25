@@ -32,6 +32,7 @@ exporting. A model is accepted on how it looks in the game, not on the script fi
 
 ### Model rules
 
+- Ships, stations and bosses follow [models.md](models.md): node names, nose direction, sizes.
 - Real-world scale in metres. `+Y` up and `-Z` forward in the exported glTF (the Blender
   exporter's default `+Y Up` setting).
 - Origin at the point the game positions the object by: the base centre for props and

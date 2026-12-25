@@ -60,6 +60,14 @@ export interface GameEvents {
   dodged: { entityId: number; direction: Vector3 };
   boostChanged: { entityId: number; isOn: boolean };
   weaponOverheated: { entityId: number };
+  /** A rock, ice block or wreck broke apart. `variant` and `radius` describe its look. */
+  obstacleDestroyed: {
+    obstacleId: number;
+    position: Vector3;
+    radius: number;
+    surface: SurfaceKind;
+    variant: number;
+  };
   entitySpawned: { entityId: number };
   entityRemoved: { entityId: number };
   playerDestroyed: { position: Vector3; velocity: Vector3 };

@@ -1,0 +1,101 @@
+import type { PartState, ShipPartId } from './parts';
+
+/** Something the HUD marks in the world. Screen positions are in CSS pixels. */
+export interface HudMarker {
+  id: number;
+  kind: 'enemy' | 'elite' | 'boss' | 'objective' | 'station' | 'pickup' | 'ally' | 'danger';
+  x: number;
+  y: number;
+  /** False when behind the camera or outside the frame: draw an arrow at the edge instead. */
+  isOnScreen: boolean;
+  /** Direction from the screen centre for the edge arrow, radians, 0 right, clockwise. */
+  edgeAngle: number;
+  /** Metres. */
+  distance: number;
+  isTargeted: boolean;
+  label?: string;
+}
+
+/** One dot on the radar, in the frame of the pilot: x right, y up, z ahead, from -1 to 1. */
+export interface RadarContact {
+  id: number;
+  kind: HudMarker['kind'];
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** Condition of a named part of the target or boss. */
+export interface HudZone {
+  id: string;
+  label: string;
+  state: PartState;
+  /** Shot at this right now is worthwhile: open core, weak spot. */
+  isExposed: boolean;
+}
+
+export interface HudAbility {
+  /** Icon and name key, for example `emp`. */
+  id: string;
+  /** 0 just used, 1 ready. */
+  readiness: number;
+  isActive: boolean;
+}
+
+export interface HudMessage {
+  /** Portrait and name key, for example `commander`. */
+  speaker: string;
+  text: string;
+}
+
+/**
+ * Everything the HUD shows, refreshed every frame by the game and only read by the HUD.
+ * There is deliberately no health number: ship condition is `parts` and `shield` only.
+ */
+export interface HudState {
+  /** Metres per second. */
+  speed: number;
+  throttle: number;
+  isBoosting: boolean;
+  /** 0 to 1. */
+  fuel: number;
+  heat: number;
+  isOverheated: boolean;
+  /** 0 just dodged, 1 ready. */
+  dodgeReadiness: number;
+
+  parts: Record<ShipPartId, PartState>;
+  /** 0 to 1. */
+  shield: number;
+  repairKits: number;
+  /** Attitude of the ship relative to the camera, radians, for the hologram. */
+  shipPitch: number;
+  shipYaw: number;
+  shipRoll: number;
+
+  primaryWeapon: string;
+  secondaryWeapon: string;
+  secondaryAmmo: number;
+  /** 0 to 1 while the missile lock builds up, 1 when locked. */
+  lockProgress: number;
+  abilities: readonly (HudAbility | null)[];
+
+  markers: readonly HudMarker[];
+  /** Where to aim to hit the target, or null. */
+  leadPoint: { x: number; y: number } | null;
+  /** Condition of the selected target, empty when there is none. */
+  targetZones: readonly HudZone[];
+  targetName: string | null;
+  radar: readonly RadarContact[];
+
+  objective: { title: string; detail: string; progress: number | null } | null;
+  bonusObjective: { title: string; isDone: boolean; isFailed: boolean } | null;
+  /** Seconds left, or null when the mission has no clock. */
+  countdown: number | null;
+  boss: { name: string; phase: number; phases: number; zones: readonly HudZone[] } | null;
+  message: HudMessage | null;
+  /** Text key of a short action hint, for example `dock`. */
+  prompt: string | null;
+  scrap: number;
+  cores: number;
+}
