@@ -7,10 +7,14 @@ import { Courier } from '@/gameplay/enemies/Courier';
 import { Gatherer } from '@/gameplay/enemies/Gatherer';
 import { PracticeDrone } from '@/gameplay/enemies/PracticeDrone';
 import type { Entity } from '@/gameplay/Entity';
+import { forwardToRef, rightToRef } from '@/gameplay/mathUtils';
 import type { Mission, MissionDef } from '@/gameplay/Mission';
 import type { Script } from '@/gameplay/Script';
 
 const t = (vi: string, en: string): Text => ({ vi, en });
+
+/** Metres. The practice drones of 1-1 fly round in a circle of this size. */
+const RANGE_RADIUS = 750;
 
 /** Bonus goal: the shield never goes down. */
 function trackShield(m: Mission): void {
@@ -147,7 +151,7 @@ const patrol: MissionDef = {
   },
 };
 
-/** Three targets of the firing range, each a little livelier than the last one. */
+/** Three targets of the firing range, just ahead of the ship wherever it flies. */
 function* practise(m: Mission): Script {
   m.say(
     'engineer',
@@ -157,16 +161,17 @@ function* practise(m: Mission): Script {
     ),
     9,
   );
+  const { heading } = m.player.flight;
+  const onward = forwardToRef(heading, new Vector3());
+  // Round to the left: the station and the buoys lie elsewhere.
+  const out = rightToRef(heading, new Vector3()).scaleInPlace(RANGE_RADIUS);
+  const range = { center: m.player.position.subtract(out), out, onward };
+  // Each a little livelier than the one before.
   const targets = [
-    { distance: 330, height: 10, half: 90, pace: 22 },
-    { distance: 420, height: 60, half: 150, pace: 36 },
-    { distance: 480, height: -30, half: 190, pace: 52 },
-  ].map(({ distance, height, half, pace }, i) => {
-    const side = i % 2 === 0 ? 1 : -1;
-    const from = m.around(distance, -half * side, height);
-    const drone = new PracticeDrone(from, m.around(distance, half * side, height), pace);
-    return m.enter(drone, from);
-  });
+    { lead: 230, height: 8, sway: 26, seconds: 5 },
+    { lead: 300, height: 40, sway: -50, seconds: 4.5 },
+    { lead: 360, height: -24, sway: 80, seconds: 4 },
+  ].map((run) => m.world.spawn(new PracticeDrone(range, run)));
   m.goal(
     t('Khởi động', 'Warm up'),
     t('Bắn hạ ba bia tập', 'Shoot down three practice drones'),

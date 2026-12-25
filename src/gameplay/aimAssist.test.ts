@@ -7,8 +7,8 @@ import type { Difficulty } from './CombatDirector';
 import { Broodmother } from './enemies/Broodmother';
 import { Interceptor } from './enemies/Interceptor';
 import { Jammer } from './enemies/Jammer';
-import { PracticeDrone } from './enemies/PracticeDrone';
 import { PlayerShip } from './PlayerShip';
+import { Prop } from './Prop';
 import { weakSpotsToRef } from './weakSpots';
 import { World } from './World';
 
@@ -17,14 +17,14 @@ const idle = createPilotCommand();
 const angleBetween = (a: Vector3, b: Vector3): number =>
   Math.acos(Math.min(1, Vector3.Dot(a.normalizeToNew(), b.normalizeToNew())));
 
-/** A drone that crosses the line of sight, `off` radians beside the crosshair. */
+/** A target that floats 300 m ahead, `off` radians beside the crosshair. */
 function range(difficulty: Difficulty, off: number): { world: World; player: PlayerShip } {
   const world = new World('range', difficulty);
   const player = world.spawnPlayer(new PlayerShip());
   player.place(Vector3.Zero(), Quaternion.Identity());
   player.flight.throttle = 0;
   const place = new Vector3(Math.sin(off) * 300, 3, Math.cos(off) * 300);
-  const drone = new PracticeDrone(place, place.add(new Vector3(0, 0, 500)), 0);
+  const drone = new Prop('practice_drone', 8.5, { faction: 'alien', toughness: 1e6 });
   drone.teleport(place);
   world.spawn(drone);
   return { world, player };
@@ -36,7 +36,7 @@ function miss(difficulty: Difficulty, off: number): number {
   world.step(idle);
   let angle = Infinity;
   world.events.on('shotFired', ({ position, direction }) => {
-    const target = world.entities.find((entity) => entity instanceof PracticeDrone);
+    const target = world.entities.find((entity) => entity instanceof Prop);
     if (target) angle = angleBetween(direction, target.position.subtract(position));
   });
   world.step({ ...idle, firePrimary: true });
@@ -64,7 +64,7 @@ describe('aim assist', () => {
   it('lets the view follow a passing target, and the more the easier the game is', () => {
     const turned = (difficulty: Difficulty): number => {
       const { world, player } = range(difficulty, 0);
-      const target = world.entities.find((entity) => entity instanceof PracticeDrone);
+      const target = world.entities.find((entity) => entity instanceof Prop);
       for (let i = 0; i < 30; i++) {
         target?.teleport(new Vector3(i * 0.8, 3, 300));
         target?.velocity.set(48, 0, 0);
