@@ -2,6 +2,7 @@ import type { Camera } from '@babylonjs/core/Cameras/camera';
 import { Constants } from '@babylonjs/core/Engines/constants';
 import type { Material } from '@babylonjs/core/Materials/material';
 import type { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { DepthRenderer } from '@babylonjs/core/Rendering/depthRenderer';
 import '@babylonjs/core/Rendering/depthRendererSceneComponent';
 import type { Scene } from '@babylonjs/core/scene';
@@ -19,6 +20,11 @@ export class SceneDepth {
   constructor(
     scene: Scene,
     private readonly camera: Camera,
+    /**
+     * Chooses the meshes that count. Shaders that place their vertices themselves would leave
+     * huge wrong shapes in the picture and cut smoke along straight lines.
+     */
+    isSolid?: (mesh: AbstractMesh) => boolean,
   ) {
     const engine = scene.getEngine();
     this.renderer = scene.enableDepthRenderer(
@@ -29,6 +35,7 @@ export class SceneDepth {
       true,
     );
     this.texture = this.renderer.getDepthMap();
+    if (isSolid) this.texture.renderListPredicate = isSolid;
     const resized = engine.onResizeObservable.add(() => {
       this.texture.resize({ width: engine.getRenderWidth(), height: engine.getRenderHeight() });
     });

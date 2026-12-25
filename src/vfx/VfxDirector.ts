@@ -1,8 +1,9 @@
 import type { Camera } from '@babylonjs/core/Cameras/camera';
 import type { Material } from '@babylonjs/core/Materials/material';
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
-import type { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 
@@ -54,6 +55,8 @@ export interface VfxDirectorOptions {
    * large ones (see `chainSeconds`). Hide the model here.
    */
   onHullBurst?: (entityId: number) => void;
+  /** Meshes that smoke fades against. By default everything that writes depth. */
+  isSolid?: (mesh: AbstractMesh) => boolean;
 }
 
 /** Things to do later, in simulation time. */
@@ -111,7 +114,7 @@ export class VfxDirector {
     private readonly options: VfxDirectorOptions,
   ) {
     const { camera, quality = 'high', pipeline } = options;
-    this.depth = quality === 'low' ? null : new SceneDepth(scene, camera);
+    this.depth = quality === 'low' ? null : new SceneDepth(scene, camera, options.isSolid);
     this.frame = new VfxFrame(scene, this.depth);
     this.distortion = pipeline && quality !== 'low' ? new Distortion(this.frame, camera) : null;
     if (pipeline) pipeline.distortion = this.distortion;
@@ -333,6 +336,13 @@ export class VfxDirector {
       }),
       events.on('boostChanged', ({ entityId, isOn }) => {
         this.onBoost(entityId, isOn);
+      }),
+      events.on('beamFired', ({ origin, end, radius, seconds }) => {
+        // Heavy beams are drawn when their telegraph lands; these are the short arcs.
+        if (seconds >= 0.2) return;
+        end.subtractToRef(origin, at);
+        const length = at.length();
+        if (length > 0) this.fireBeam(origin, at.scale(1 / length), length, radius, ARC, seconds);
       }),
       events.on('telegraphStarted', ({ telegraph }) => {
         this.telegraphs.start(telegraph);
@@ -822,6 +832,7 @@ const REST = new Vector3();
 const VAPOUR = SHIELD_COLORS.neutral.scale(0.4).add(surfaceColor('ice').scale(0.6));
 /** Heavy enemy lasers: hot magenta, far enough from the red of the warnings. */
 const BEAM = FACTION_COLORS.alien;
+const ARC = new Color3(0.35, 0.75, 1);
 const scratch = new Vector3();
 const at = new Vector3();
 const impact: Impact = {

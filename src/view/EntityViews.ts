@@ -51,10 +51,14 @@ export class EntityViews {
   readonly views = new Map<number, EntityView>();
   /** Called with each new view, so effects can attach engine trails and beacons. */
   onCreated: ((view: EntityView) => void) | null = null;
+  /** Dead ships stay until `burst` is called for them. */
+  burstsLater = true;
   /** Called right before a view goes away. */
   onRemoved: ((view: EntityView) => void) | null = null;
 
   private readonly wrecks: Wreck[] = [];
+  /** Dead hulls that are still burning; the effects say when they are torn apart. */
+  private readonly dying = new Map<number, EntityView>();
   private readonly unsubscribe: (() => void)[];
 
   constructor(
@@ -69,7 +73,14 @@ export class EntityViews {
         if (entity) this.create(entity);
       }),
       world.events.on('entityRemoved', ({ entityId }) => {
-        this.remove(entityId);
+        const view = this.views.get(entityId);
+        if (!view) return;
+        if (view.entity.isAlive || !this.burstsLater) this.remove(entityId);
+        else {
+          this.views.delete(entityId);
+          this.onRemoved?.(view);
+          this.dying.set(entityId, view);
+        }
       }),
       world.events.on('partChanged', ({ entityId, part, previous, state }) => {
         const view = this.views.get(entityId);
@@ -103,12 +114,25 @@ export class EntityViews {
       }
       this.showCondition(entity, model, dt);
     }
+    for (const { entity, model } of this.dying.values()) {
+      model.root.position.addInPlace(entity.velocity.scaleToRef(dt, step));
+    }
     this.moveWrecks(dt);
+  }
+
+  /** The hull of a dead ship is gone: takes its model away. */
+  burst(entityId: number): void {
+    const view = this.dying.get(entityId) ?? this.views.get(entityId);
+    if (!view) return;
+    if (this.views.delete(entityId)) this.onRemoved?.(view);
+    this.dying.delete(entityId);
+    view.model.dispose();
   }
 
   dispose(): void {
     for (const off of this.unsubscribe) off();
     for (const id of [...this.views.keys()]) this.remove(id);
+    for (const id of [...this.dying.keys()]) this.burst(id);
     for (const { model } of this.wrecks) model.dispose();
     this.wrecks.length = 0;
   }
