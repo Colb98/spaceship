@@ -1,0 +1,327 @@
+{
+  "fps": 60,
+  "bpm": 125,
+  "beats": 68,
+  "bars": [
+    {
+      "at": 0,
+      "ratio": 2.39
+    },
+    {
+      "at": 12,
+      "ratio": 1.7778,
+      "beats": 0.25
+    },
+    {
+      "at": 40,
+      "ratio": 2.39,
+      "beats": 2
+    },
+    {
+      "at": 48,
+      "ratio": 1.7778,
+      "beats": 0.25
+    }
+  ],
+  "clips": [
+    {
+      "shot": "dawn",
+      "at": 0,
+      "beats": 4
+    },
+    {
+      "shot": "abyss",
+      "at": 4,
+      "beats": 4,
+      "in": "dip"
+    },
+    {
+      "shot": "ignite",
+      "at": 8,
+      "beats": 3
+    },
+    {
+      "shot": "boost",
+      "at": 12,
+      "beats": 4,
+      "from": 5
+    },
+    {
+      "shot": "dogfight",
+      "at": 16,
+      "beats": 2,
+      "from": 8
+    },
+    {
+      "shot": "missiles",
+      "at": 18,
+      "beats": 2,
+      "from": 6
+    },
+    {
+      "shot": "crystals",
+      "at": 20,
+      "beats": 2,
+      "from": 20
+    },
+    {
+      "shot": "portal",
+      "at": 22,
+      "beats": 2,
+      "from": 4
+    },
+    {
+      "shot": "firestorm",
+      "at": 24,
+      "beats": 2,
+      "from": 20
+    },
+    {
+      "shot": "lightning",
+      "at": 26,
+      "beats": 2,
+      "from": 4
+    },
+    {
+      "shot": "broodmother",
+      "at": 28,
+      "beats": 2,
+      "from": 6
+    },
+    {
+      "shot": "leviathan",
+      "at": 30,
+      "beats": 2
+    },
+    {
+      "shot": "titan",
+      "at": 32,
+      "beats": 2,
+      "from": 12,
+      "in": "cut"
+    },
+    {
+      "shot": "mycelion",
+      "at": 34,
+      "beats": 1,
+      "from": 40
+    },
+    {
+      "shot": "prism",
+      "at": 35,
+      "beats": 1,
+      "from": 44
+    },
+    {
+      "shot": "revenant",
+      "at": 36,
+      "beats": 1,
+      "from": 26
+    },
+    {
+      "shot": "twins",
+      "at": 37,
+      "beats": 1,
+      "from": 40
+    },
+    {
+      "shot": "weaver",
+      "at": 38,
+      "beats": 1,
+      "from": 20
+    },
+    {
+      "shot": "bastion",
+      "at": 39,
+      "beats": 1,
+      "from": 6
+    },
+    {
+      "shot": "torn",
+      "at": 40,
+      "beats": 4,
+      "from": 2
+    },
+    {
+      "shot": "drift",
+      "at": 44,
+      "beats": 4,
+      "from": 8
+    },
+    {
+      "shot": "trench",
+      "at": 48,
+      "beats": 3,
+      "from": 6
+    },
+    {
+      "shot": "crown",
+      "at": 51,
+      "beats": 2,
+      "from": 26
+    },
+    {
+      "shot": "finale",
+      "at": 53,
+      "beats": 4,
+      "from": 14
+    },
+    {
+      "shot": "logo",
+      "at": 62,
+      "beats": 6
+    }
+  ],
+  "titles": [
+    {
+      "kind": "line",
+      "text": "TEN STARS.",
+      "at": 1,
+      "beats": 2.75
+    },
+    {
+      "kind": "line",
+      "text": "TEN\nMONSTERS.",
+      "at": 5,
+      "beats": 2.75,
+      "y": -0.015,
+      "tracking": 0.3,
+      "width": 0.265
+    },
+    {
+      "kind": "line",
+      "text": "ONE SHIP.",
+      "at": 8.5,
+      "beats": 2.5,
+      "x": -0.16,
+      "y": -0.27
+    },
+    {
+      "kind": "slam",
+      "text": "50 MISSIONS",
+      "at": 20,
+      "beats": 2
+    },
+    {
+      "kind": "name",
+      "text": "BROODMOTHER",
+      "number": "01",
+      "at": 28,
+      "beats": 2
+    },
+    {
+      "kind": "name",
+      "text": "LEVIATHAN",
+      "number": "02",
+      "at": 30,
+      "beats": 2
+    },
+    {
+      "kind": "name",
+      "text": "FORGE TITAN",
+      "number": "03",
+      "at": 32,
+      "beats": 2
+    },
+    {
+      "kind": "name",
+      "text": "MYCELION",
+      "number": "04",
+      "at": 34,
+      "beats": 1
+    },
+    {
+      "kind": "name",
+      "text": "PRISM WARDEN",
+      "number": "05",
+      "at": 35,
+      "beats": 1
+    },
+    {
+      "kind": "name",
+      "text": "REVENANT",
+      "number": "06",
+      "at": 36,
+      "beats": 1
+    },
+    {
+      "kind": "name",
+      "text": "TEMPEST TWINS",
+      "number": "07",
+      "at": 37,
+      "beats": 1
+    },
+    {
+      "kind": "name",
+      "text": "RIFTWEAVER",
+      "number": "08",
+      "at": 38,
+      "beats": 1
+    },
+    {
+      "kind": "name",
+      "text": "BASTION",
+      "number": "09",
+      "at": 39,
+      "beats": 1
+    },
+    {
+      "kind": "line",
+      "text": "NO HEALTH BAR.",
+      "at": 40.5,
+      "beats": 3.25
+    },
+    {
+      "kind": "line",
+      "text": "JUST WHAT'S LEFT OF YOU.",
+      "at": 44,
+      "beats": 4,
+      "y": -0.285
+    },
+    {
+      "kind": "name",
+      "text": "ECLIPSE",
+      "number": "10",
+      "at": 51,
+      "beats": 2
+    },
+    {
+      "kind": "line",
+      "text": "ALL OF THIS RUNS IN\nA BROWSER TAB.",
+      "at": 56.75,
+      "beats": 5.15,
+      "land": 3
+    },
+    {
+      "kind": "logo",
+      "text": "10 STAR SYSTEMS   50 MISSIONS   NO DOWNLOAD",
+      "at": 62,
+      "beats": 6
+    }
+  ],
+  "flashes": [
+    {
+      "at": 12,
+      "strength": 1,
+      "beats": 0.4
+    },
+    {
+      "at": 28,
+      "strength": 0.6
+    },
+    {
+      "at": 48,
+      "strength": 1
+    },
+    {
+      "at": 56,
+      "strength": 1.4,
+      "beats": 1,
+      "from": [0.435, 0.56]
+    },
+    {
+      "at": 62,
+      "strength": 1
+    }
+  ]
+}
