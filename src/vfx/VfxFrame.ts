@@ -55,6 +55,8 @@ export class VfxFrame {
   readonly eyeForward = new Vector3(0, 0, 1);
   readonly eyeUp = new Vector3(0, 1, 0);
   pixel = 0.001;
+  /** Strength of flashes: 1 = full. Less when the player has asked for fewer flashes. */
+  glare = 1;
   /** Points towards the sun. */
   readonly sunDirection = new Vector3(0.6, 0.35, -0.7).normalize();
   /** Light of the sun on a white surface that faces it. */

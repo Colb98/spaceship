@@ -8,6 +8,8 @@ import type { VfxFrame } from './VfxFrame';
 const REQUESTS = 48;
 /** Irradiance below which a light is not worth its place. Sunlight is about 4. */
 const FAINTEST = 0.04;
+/** Seconds. Lights with a shorter life than this are meant to be renewed all the time. */
+const STEADY = 0.1;
 
 class LightRequest {
   birth = -1;
@@ -70,8 +72,10 @@ export class LightPool {
     chosen.r = color.r;
     chosen.g = color.g;
     chosen.b = color.b;
-    chosen.intensity = intensity;
-    chosen.flicker = flicker;
+    // Lights that are renewed in every frame shine steadily. The others are flashes.
+    const { glare } = this.frame;
+    chosen.intensity = life > STEADY ? intensity * glare : intensity;
+    chosen.flicker = flicker * glare;
     chosen.weight = Infinity;
   }
 

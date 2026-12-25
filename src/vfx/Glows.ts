@@ -197,7 +197,10 @@ export class Glows {
   readonly batch: ParticleBatch<'origin' | 'drift' | 'axis' | 'look' | 'tint'>;
   private seed = 1;
 
-  constructor(frame: VfxFrame, capacity: number) {
+  constructor(
+    private readonly frame: VfxFrame,
+    capacity: number,
+  ) {
     const material = frame.createMaterial('glows', {
       vertexSource,
       fragmentSource,
@@ -222,6 +225,8 @@ export class Glows {
   emit(birth: number): void {
     const { spec, batch } = this;
     const { data } = batch.quads;
+    // Molten metal is no flash: it stays as it is.
+    const glare = spec.kind === GlowKind.Spot ? 1 : this.frame.glare;
     const i = batch.allocate(birth + spec.life);
     data[i] = spec.position.x;
     data[i + 1] = spec.position.y;
@@ -239,9 +244,9 @@ export class Glows {
     data[i + 13] = spec.startSize;
     data[i + 14] = spec.endSize;
     data[i + 15] = this.seed * 0.137;
-    data[i + 16] = spec.tint.r;
-    data[i + 17] = spec.tint.g;
-    data[i + 18] = spec.tint.b;
+    data[i + 16] = spec.tint.r * glare;
+    data[i + 17] = spec.tint.g * glare;
+    data[i + 18] = spec.tint.b * glare;
     data[i + 19] = spec.heatShare;
     this.seed = (this.seed % 499) + 1;
   }

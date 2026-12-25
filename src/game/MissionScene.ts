@@ -297,6 +297,7 @@ export class MissionScene {
     this.pipeline.setQuality(settings.quality);
     this.hud.applySettings(settings);
     this.hologram.isFlickerAllowed = !settings.flashReduction;
+    this.vfx.isCalm = settings.flashReduction;
     this.hudBuilder.language = settings.language;
   }
 

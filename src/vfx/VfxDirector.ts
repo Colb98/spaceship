@@ -102,6 +102,9 @@ interface MissileTrack {
 /** Drawing twice covers materials that only become ready during the first draw. */
 const WARM_FRAMES = 2;
 
+/** Strength of flashes that is left when the player wants fewer of them. */
+const CALM_GLARE = 0.3;
+
 const DENSITY: Readonly<Record<QualityLevel, number>> = { low: 0.45, medium: 0.75, high: 1 };
 
 /**
@@ -159,6 +162,12 @@ export class VfxDirector {
     this.frame.now = world.time;
     this.unsubscribe = this.subscribe();
     this.warmUp();
+  }
+
+  /** For players who asked for fewer flashes: everything still burns, but it blinds nobody. */
+  set isCalm(value: boolean) {
+    this.frame.glare = value ? CALM_GLARE : 1;
+    if (this.options.pipeline) this.options.pipeline.isCalm = value;
   }
 
   /** Particles the graphics card works on at the moment. */

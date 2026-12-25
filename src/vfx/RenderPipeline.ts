@@ -17,6 +17,9 @@ export type QualityLevel = 'low' | 'medium' | 'high';
 /** Light above this starts to bloom, softly. */
 const BLOOM_THRESHOLD = 0.85;
 const BLOOM_WEIGHT = 0.3;
+/** With fewer flashes: share of the bloom that stays, and the brightest light there is. */
+const CALM = { bloom: 0.55, ceiling: 1.6 } as const;
+const NO_CEILING = 1e6;
 const STREAK_WEIGHT = 0.05;
 const BASE_EXPOSURE = 1.05;
 
@@ -168,6 +171,7 @@ ${MATH_GLSL}
 uniform sampler2D picture;
 uniform sampler2D bloom;
 uniform vec4 weights;
+uniform float ceiling;
 void main() {
   vec3 color = texture2D(picture, vUV).rgb;
   vec3 glow = texture2D(bloom, vUV).rgb * weights.x;
@@ -184,6 +188,9 @@ void main() {
   color += glow * (smear * 0.9 + blob * 0.28) * weights.w;
   color += texture2D(textureSampler, vUV).rgb * vec3(0.55, 0.8, 1.25) * weights.y;
 #endif
+  // Bends light above 1 so that it never gets past the ceiling, and keeps its colour.
+  float over = max(max(color.r, max(color.g, color.b)) - 1.0, 0.0);
+  color *= (1.0 + over / (1.0 + over / (ceiling - 1.0))) / (1.0 + over);
   gl_FragColor = vec4(color, 1.0);
 }`;
 
@@ -203,6 +210,8 @@ export class RenderPipeline {
   readonly pipeline: DefaultRenderingPipeline;
   /** Set by the effects director: bends the picture behind shock waves and hot gas. */
   distortion: Distortion | null = null;
+  /** For players who asked for fewer flashes: less glare, and no overexposed picture. */
+  isCalm = false;
   private readonly passes: PostProcess[] = [];
   private quality: QualityLevel;
   private aberration = 0;
@@ -282,6 +291,7 @@ export class RenderPipeline {
 
   /** Overexposes the picture for a moment. 0.2 is a strong flash. */
   pulseExposure(amount: number): void {
+    if (this.isCalm) return;
     this.flash = Math.min(0.5, Math.max(this.flash, amount));
   }
 
@@ -412,15 +422,16 @@ export class RenderPipeline {
     }
     const picture = downs[0];
     const compose = this.addPass('vfxCompose', hasLens ? 1 / 8 : 1 / 2, {
-      uniforms: ['weights'],
+      uniforms: ['weights', 'ceiling'],
       samplers: ['picture', 'bloom'],
       defines: hasLens ? '#define LENS' : '',
       onApply: (effect) => {
         if (picture) effect.setTextureFromPostProcess('picture', picture);
         effect.setTextureFromPostProcess('bloom', bloomHolder ?? compose);
+        effect.setFloat('ceiling', this.isCalm ? CALM.ceiling : NO_CEILING);
         effect.setFloat4(
           'weights',
-          (BLOOM_WEIGHT / levels) * 3,
+          (BLOOM_WEIGHT / levels) * 3 * (this.isCalm ? CALM.bloom : 1),
           STREAK_WEIGHT,
           picture?.aspectRatio ?? 1,
           1,
