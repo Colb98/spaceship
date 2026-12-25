@@ -27,6 +27,8 @@ import type { World } from '../World';
 
 /** Fastest hand movement of the bot, radians of aim per second. */
 const HAND_SPEED = 3.2;
+/** Nobody reacts at once, and neither does the bot. */
+const REACTION_SECONDS = 0.4;
 
 /**
  * Plays missions through the same commands as a person, so tests can tell whether every
@@ -38,6 +40,7 @@ export class Autopilot {
   private breakAway = 0;
   private readonly breakDirection = new Vector3();
   private waypointTime = 0;
+  private carryTime = 0;
   /** Unsteady hand: the aim wanders around the target like that of a person. */
   private readonly tremor = new Vector3();
 
@@ -67,7 +70,8 @@ export class Autopilot {
     const isCarrying = world.entities.some(
       (entity) => entity instanceof Leech && entity.isAttached,
     );
-    if (isCarrying) command.dodge = true;
+    this.carryTime = isCarrying ? this.carryTime + dt : 0;
+    if (this.carryTime > REACTION_SECONDS) command.dodge = true;
     this.avoidRocks(world, player);
     this.look(player, dt);
     command.repairKit = player.repairKits > 0 && this.isBadlyHurt(player);
