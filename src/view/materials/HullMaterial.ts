@@ -243,6 +243,12 @@ class HullPlugin extends HullInputsPlugin {
       CUSTOM_FRAGMENT_UPDATE_ALPHA: HULL_FRAGMENT_SURFACE,
       CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS:
         'metallicRoughness = vec2(hullMetallic, hullRoughness);',
+      // Direct sun on polished metal would burn out to white: strong highlights are rolled off.
+      CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
+finalSpecularScaled /= 1. + max(max(finalSpecularScaled.r, finalSpecularScaled.g), finalSpecularScaled.b) / 1.6;
+#ifdef CLEARCOAT
+finalClearCoatScaled /= 1. + max(max(finalClearCoatScaled.r, finalClearCoatScaled.g), finalClearCoatScaled.b) / 1.2;
+#endif`,
       CUSTOM_FRAGMENT_BEFORE_FOG:
         'finalColor.rgb += hullEmission + hullCloakSeam * hullStrip.rgb * hullStrip.a * .5;',
       // No hook exists for these two, so the calls themselves are extended.
