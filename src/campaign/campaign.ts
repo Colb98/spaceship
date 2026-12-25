@@ -1,11 +1,17 @@
 import { CHAPTER_1 } from '@/chapters/01/missions';
+import { CHAPTER_2 } from '@/chapters/02/missions';
+import { CHAPTER_3 } from '@/chapters/03/missions';
 import type { Mission, MissionDef } from '@/gameplay/Mission';
 import { CHAPTER_UNLOCKS, levelCap } from '@/gameplay/progression';
 
 import type { SaveData } from './save';
 
 /** Missions by chapter, in order. */
-export const CHAPTERS: Readonly<Record<number, readonly MissionDef[]>> = { 1: CHAPTER_1 };
+export const CHAPTERS: Readonly<Record<number, readonly MissionDef[]>> = {
+  1: CHAPTER_1,
+  2: CHAPTER_2,
+  3: CHAPTER_3,
+};
 
 export const CHAPTER_COUNT = 10;
 export const MISSIONS_PER_CHAPTER = 5;

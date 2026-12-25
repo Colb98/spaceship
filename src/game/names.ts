@@ -15,7 +15,17 @@ export const ENTITY_NAMES: Readonly<Record<string, Text>> = {
   alien_stormcaller: { vi: 'Stormcaller', en: 'Stormcaller' },
   alien_blinker: { vi: 'Blinker', en: 'Blinker' },
   alien_ace: { vi: 'Ace', en: 'Ace' },
+  alien_watcher: { vi: 'Tàu gác', en: 'Watcher' },
+  alien_jammer: { vi: 'Máy gây nhiễu', en: 'Jammer' },
+  alien_smelter: { vi: 'Lò luyện', en: 'Smelter' },
+  alien_sunshade: { vi: 'Buồm che nắng', en: 'Sunshade' },
+  ice_chunk: { vi: 'Tảng băng', en: 'Ice chunk' },
+  slag_ball: { vi: 'Khối xỉ nóng', en: 'Slag ball' },
+  forge_core: { vi: 'Lõi nổ', en: 'Forge core' },
   boss_broodmother: { vi: 'Tàu mẹ Broodmother', en: 'The Broodmother' },
+  boss_leviathan: { vi: 'Leviathan', en: 'The Leviathan' },
+  boss_leviathan_body: { vi: 'Đốt Leviathan', en: 'Leviathan link' },
+  boss_forge_titan: { vi: 'Forge Titan', en: 'The Forge Titan' },
 };
 
 /** Names of ship zones, without their number. */
@@ -35,4 +45,12 @@ export const ZONE_NAMES: Readonly<Record<string, Text>> = {
   lens: { vi: 'Thấu kính', en: 'Lens' },
   coil: { vi: 'Cuộn sét', en: 'Storm coil' },
   sac: { vi: 'Túi mìn', en: 'Mine sac' },
+  dish: { vi: 'Chảo phát', en: 'Dish' },
+  joint: { vi: 'Khớp', en: 'Joint' },
+  cooler: { vi: 'Giàn tản nhiệt', en: 'Radiator' },
+  strut: { vi: 'Thanh chống', en: 'Strut' },
+  furnace: { vi: 'Lò', en: 'Furnace' },
+  plate: { vi: 'Tấm giáp', en: 'Plate' },
+  hammer: { vi: 'Búa từ trường', en: 'Magnetic hammer' },
+  ladle: { vi: 'Gáo kim loại', en: 'Ladle' },
 };

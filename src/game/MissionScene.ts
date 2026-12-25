@@ -138,7 +138,11 @@ export class MissionScene {
 
     const library = new ModelLibrary(scene);
     paintShip(library, PLAYER_PAINT, hangar.paint, hangar.neon);
-    const kinds = [...def.threats, ...def.stations.map(({ service }) => `station_${service}`)];
+    const kinds = [
+      ...def.threats,
+      ...(def.extras ?? []),
+      ...def.stations.map(({ service }) => `station_${service}`),
+    ];
     const models = modelsFor(kinds, hangar.hull);
     const [system, flipbooks] = await Promise.all([
       SystemView.create(scene, description, world.obstacles.all.values(), settings.quality).then(

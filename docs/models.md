@@ -188,3 +188,94 @@ with rounded corners, from z = -190 to the heart at z = 30.
 - Both hulls wear every livery of the interceptor. The gunship's long guns, rocket drums and second
   barrels are for show until the simulation fires from them.
 - Parts that `EntityViews` tears off (`lens`, `coil`, `sac`, wings) leave a finished socket behind.
+
+## Chapter 2, Cryo Veil
+
+Positions are the centres of the collision shapes in game space (x right, y up, z forward), in
+metres. A shape given as `a -> b, r` is a capsule. The visible part has to sit where its shape is.
+
+| File                  | Size (length x span x height, m) | Zones besides `hull`                                                             |
+| --------------------- | -------------------------------- | -------------------------------------------------------------------------------- |
+| `alien_phantom`       | 15 x 18 x 4                      | `wing_l` (-2, 0, 0) -> (-8, 0, -4), r 1.1; `wing_r` mirrored                     |
+| `alien_watcher`       | 22 x 10 x 8                      | `lens` (0, -1, 9), r 3                                                           |
+| `alien_jammer`        | 76 x 90 x 88                     | `dish_1` (0, 22, 38), `dish_2` (33, 22, -19), `dish_3` (-33, 22, -19), all r 11; |
+|                       |                                  | `core` (0, -34, 0), r 10                                                         |
+| `boss_leviathan`      | 66 x 36 x 36                     | `core` (0, -3, 25), r 13                                                         |
+| `boss_leviathan_body` | 42 x 31 x 31                     | `joint` (0, 0, 0), r 15.5                                                        |
+| `boss_leviathan_tail` | 42 x 16 x 26                     | none                                                                             |
+| `ice_chunk`           | 18 across                        | none                                                                             |
+| `ice_clamp`           | 2 across, scaled by its radius   | none                                                                             |
+| `ship_freighter`      | 96 x 36 x 26                     | see below                                                                        |
+| `prop_sensor`         | 12 x 12 x 16                     | none                                                                             |
+
+- **`alien_phantom`**: a knife rather than a ship: a flat black body, two swept wings, one long
+  slit of light along the belly that opens for the strike. It is seen for three seconds at a
+  time, so the outline has to be unmistakable.
+- **`alien_watcher`**: a slow lantern fish: a bulbous body with a stubby tail and one huge lens
+  under its chin. The searchlight (cone of 1000 m, half angle 0.2) starts at `muzzle_beam`; it is
+  white, and turns amber while the watcher grows suspicious (`Watcher.suspicion`).
+- **`alien_jammer`**: a mast, hull (0, -26, 0) -> (0, 34, 0), r 8, with three thin arms at a height
+  of 22 m, a slowly turning dish at the end of each, and the core hanging in a cage below. The
+  core glows only when all three dishes are gone. False images use the same model, flickering and
+  half transparent.
+- **`boss_leviathan`**: the armoured skull of a machine serpent, hull (0, 0, -24) -> (0, 2, 0),
+  r 16. The upper jaw reaches over the maw as two beams (±8, 13, 10) -> (±6, 12, 36), r 5; the
+  lower jaw is split and folds away to the sides, so the core in the throat is visible from the
+  front, from both sides and from below. Overlapping frosted plates, no eyes, cold light from
+  between the jaws. The mouth opens while `mode` is `breathe` and while it is stunned.
+- **`boss_leviathan_body`**: one link, used twelve times (and as the neck): a barrel of ribs under
+  three rows of spines, hull (0, 0, -29) -> (0, 0, -9), r 11. **The origin is the joint in front**,
+  not the middle: links hang 40 m apart, and the rear end of each reaches into the joint of the
+  next. `joint` is a bright ring under iris plates; on plain links the simulation has no such
+  zone, there the object shows a dark, closed collar. About 620 m from the nose to the tail in one
+  piece.
+- **`boss_leviathan_tail`**: a tapering link, hull (0, 0, -33) -> (0, 0, -9), r 7, that ends in a
+  vertical blade to slap the ice with. The origin is in front here too.
+- **`ship_freighter`**: friendly, honest and worn: a spine (0, 0, -30) -> (0, 0, 36), r 7, a bridge
+  with lit windows at (0, 7, 34), three containers across it, `cargo_1` to `cargo_3` at z 16, -2
+  and -20, each 30 x 20 x 16 m around y -2, and two engines `engine_l`, `engine_r`
+  (±12, 2, -44) -> (±12, 2, -32), r 6. Containers and engines burst one by one, so the spine has
+  to look finished without them. Exhausts `exhaust_l/r`, beacons on the bridge and the stern.
+- **`ice_clamp`**: a claw of ice of radius 1 that is scaled to 14 to 17 m and grows out of the hull
+  (`IceClamp.growth`). Clearer and bluer than the drifting ice, to be told apart from it.
+
+## Chapter 3, Ember Forge
+
+| File               | Size (length x span x height, m) | Zones besides `hull`                                                                |
+| ------------------ | -------------------------------- | ----------------------------------------------------------------------------------- |
+| `alien_bomber`     | 31 x 22 x 13                     | `bay` (0, -4.4, 2), r 3.2; `engine_l`, `engine_r` (±8, 0, -9) -> (±8, 0, -2), r 2.6 |
+| `alien_smelter`    | 152 x 152 x 121                  | `furnace` (0, -34, 0), r 15; `cooler_1` (62, 8, 0), `cooler_2` (0, 8, 62),          |
+|                    |                                  | `cooler_3` (-62, 8, 0), `cooler_4` (0, 8, -62), all r 14                            |
+| `alien_sunshade`   | 6 x 340 x 340                    | `strut_1` (90, 90, -16), `strut_2` (-90, 90, -16), `strut_3` (-90, -90, -16),       |
+|                    |                                  | `strut_4` (90, -90, -16), all r 13                                                  |
+| `boss_forge_titan` | 145 x 274 x 350                  | see below                                                                           |
+| `forge_core`       | 17 across                        | none                                                                                |
+| `slag_ball`        | 14 across                        | none                                                                                |
+| `prop_escape_pod`  | 9 x 6 x 6                        | none                                                                                |
+
+- **`alien_bomber`**: a heavy beetle with a hanging belly: the torpedo `bay` bulges out below, two
+  drum engines sit close to the body, a tail gun looks back over them. Slow, thick, riveted.
+- **`alien_smelter`**: a drum, hull (0, -10, 0) -> (0, 46, 0), r 26, with a chimney (`muzzle_slag`
+  at (0, 60, 0)) and the furnace hanging open from its belly. Four radiators of thin fins stand
+  out on booms at a height of 8 m. They glow dull red in a storm; without them the drum itself
+  turns from red to white.
+- **`alien_sunshade`**: a square sail of patched metal foil, the nose (+Z) towards the sun, with
+  four braced masts on the dark side that hold it open. Glaring in front, almost black behind.
+- **`boss_forge_titan`**: a walking war factory. Feet at y -175, chimney tops at y 175. Machinery
+  is dark iron, everything that is hot glows from inside, and smoke hangs around the shoulders.
+  - Torso box (0, 30, -4), 104 x 112 x 52; hips (0, -42, 0), 72 x 40 x 52; head (0, 104, 8),
+    40 x 36 x 40; legs (±32, -56, 0) -> (±54, -160, 8), r 15; arms (±70, 56, 4) -> (±106, 0, 50),
+    r 13; chimneys (±28, 84, -24) -> (±28, 166, -30), r 9.
+  - `plate_1` (-28, 40, 40) and `plate_2` (28, 40, 40), chest, 50 x 64 x 14; `plate_3`
+    (-76, 78, 4) and `plate_4` (76, 78, 4), shoulders, 40 x 30 x 56. Each plate has to be able to
+    glow on its own, from dull red to nearly white, and to leave a torn frame when it is gone.
+  - `furnace` (0, 34, 34), r 20, behind the chest plates: a round grate over white fire. Its
+    shutters open while the titan vents.
+  - `hammer` (112, -18, 74), r 25, right hand: a coil of magnets around a blunt head, blue
+    lightning when it pulls. `ladle` (-112, -14, 72), r 23, left hand: a bucket of molten metal.
+  - It strides on magnetic claws from rock to rock; `ForgeTitan.stride` drives the legs, one step
+    per unit. Empties: `muzzle_head` (0, 108, 32), `mouth_l/r` (±20, 8, 62) for the cores.
+- **`forge_core`**: a cracked iron ball with white light in the cracks, spinning, that beats faster
+  towards the end of its fuse.
+- **`prop_escape_pod`**: a fat white capsule with orange bands, a round window with light in it and
+  a blinking beacon that can be seen from two kilometres away.
