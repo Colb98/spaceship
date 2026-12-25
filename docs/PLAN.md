@@ -41,20 +41,23 @@ Ace Combat (camera, khoá mục tiêu), Chorus (né và drift).
 
 ## 3. Điều khiển và camera
 
-| Phím              | Hành động                                      |
-| ----------------- | ---------------------------------------------- |
-| Chuột             | Hướng mũi tàu theo tâm ngắm                    |
-| Chuột trái / phải | Súng chính / vũ khí phụ (giữ để khoá mục tiêu) |
-| W / S             | Tăng / giảm ga                                 |
-| A / D             | Lướt ngang trái / phải                         |
-| Q / E             | Lăn tàu                                        |
-| Shift             | Tăng tốc, tốn nhiên liệu                       |
-| Space             | Né (lăn nhanh kèm đẩy ngang), có thời gian hồi |
-| R / F             | Kỹ năng 1 / 2                                  |
-| T                 | Đổi mục tiêu                                   |
-| C                 | Nhìn phía sau                                  |
-| G                 | Cập trạm, tương tác                            |
+| Phím              | Tay cầm (tên nút Xbox)    | Hành động                                      |
+| ----------------- | ------------------------- | ---------------------------------------------- |
+| Chuột             | Cần phải                  | Hướng mũi tàu theo tâm ngắm                    |
+| Chuột trái / phải | RT / LT                   | Súng chính / vũ khí phụ (giữ để khoá mục tiêu) |
+| W / S             | Cần trái lên / xuống      | Tăng / giảm ga                                 |
+| A / D             | Cần trái sang ngang       | Lướt ngang trái / phải                         |
+| Q / E             | Phím chữ thập trái / phải | Lăn tàu                                        |
+| Shift             | RB                        | Tăng tốc, tốn nhiên liệu                       |
+| Space             | A                         | Né (lăn nhanh kèm đẩy ngang), có thời gian hồi |
+| R / F             | X / Y                     | Kỹ năng 1 / 2                                  |
+| T                 | LB                        | Đổi mục tiêu, phát xung radar                  |
+| X                 | Phím chữ thập lên         | Dùng bộ sửa khẩn cấp                           |
+| C                 | Bấm cần phải              | Nhìn phía sau                                  |
+| G                 | B                         | Cập trạm, tương tác                            |
+| P, Esc            | Start                     | Tạm dừng                                       |
 
+- Phím và nút chuột đổi được trong cài đặt. Gợi ý trên màn hình đổi theo thiết bị dùng gần nhất.
 - Camera phía sau tàu, bám trễ theo lò xo: tàu lệch khỏi tâm khi bẻ lái, nên thấy rõ thân tàu.
 - Tăng tốc thì camera lùi ra, góc nhìn (FOV) mở rộng, có vệt tốc độ.
 - Hỗ trợ ngắm nhẹ và chấm dự đoán điểm bắn đón.
