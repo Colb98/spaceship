@@ -1,206 +1,200 @@
 import type { Camera } from '@babylonjs/core/Cameras/camera';
 import type { Quaternion } from '@babylonjs/core/Maths/math.vector';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 
-import { PartState } from '@/contracts/parts';
-import { clamp } from '@/gameplay/mathUtils';
-import type { World } from '@/gameplay/World';
+import { isEndless } from '@/chapters/endless/sector';
+import { Boss } from '@/gameplay/enemies/Boss';
+import { BurningGlass } from '@/gameplay/enemies/BurningGlass';
+import { CrownAnchor } from '@/gameplay/enemies/CrownAnchor';
+import { Eclipse } from '@/gameplay/enemies/Eclipse';
+import { Emplacement } from '@/gameplay/enemies/Emplacement';
+import { EnemyShip } from '@/gameplay/enemies/EnemyShip';
+import { GunTower } from '@/gameplay/enemies/GunTower';
+import { Jammer } from '@/gameplay/enemies/Jammer';
+import { LightningRod } from '@/gameplay/enemies/LightningRod';
+import { RadarDish } from '@/gameplay/enemies/RadarDish';
+import { SiegeGun } from '@/gameplay/enemies/SiegeGun';
+import { SporeNest } from '@/gameplay/enemies/SporeNest';
+import { Watcher } from '@/gameplay/enemies/Watcher';
+import type { Entity } from '@/gameplay/Entity';
+import type { Mission } from '@/gameplay/Mission';
+import { isHidden } from '@/gameplay/Visibility';
 
 import type { AudioEngine } from './AudioEngine';
+import { BattleSounds } from './layers/BattleSounds';
+import { BossSounds } from './layers/BossSounds';
+import { CrownSounds } from './layers/CrownSounds';
+import { ForgeSounds } from './layers/ForgeSounds';
+import { FortressSounds } from './layers/FortressSounds';
+import { GraveSounds } from './layers/GraveSounds';
+import { IceSounds } from './layers/IceSounds';
+import { LivingSounds } from './layers/LivingSounds';
+import { MissionSounds } from './layers/MissionSounds';
+import { PrismSounds } from './layers/PrismSounds';
+import { RiftSounds } from './layers/RiftSounds';
+import { ShipSounds } from './layers/ShipSounds';
+import type { SoundLayer } from './layers/Stage';
+import { Stage } from './layers/Stage';
+import { StormSounds } from './layers/StormSounds';
+import { ENDING_THEME, ENDLESS_THEME, THEMES } from './Music';
 import type { Music } from './Music';
-import type { SoundName } from './sounds';
+import { themesOf } from './sounds';
 
-const PLAYER_SHOTS: Readonly<Record<string, SoundName>> = {
-  pulseCannon: 'pulseCannon',
-  gatlingRail: 'gatlingRail',
-  plasmaScatter: 'plasmaScatter',
-  riftLance: 'riftLance',
-  beamLaser: 'pulseCannon',
-};
+/** An alien this close makes it a fight, metres. Those that cannot move have to be closer. */
+const FIGHT_RANGE = 2200;
+const STILL_RANGE = 1150;
+/** The music of a boss begins this far from her hull, or with the first shot, metres. */
+const BOSS_RANGE = 1250;
+/** The fight music stays for this long, or it would flutter between waves, seconds. */
+const CALM_SECONDS = 5;
+/** Ships that sleep for longer than this are part of the scenery. */
+const ASLEEP_SECONDS = 60;
+/** The music of the ending comes out of the silence after the last explosion. */
+const ENDING_FADE = { delay: 5, seconds: 9 } as const;
 
-/** Turns what happens in a mission into sound, and keeps the music at the level of the fight. */
+/**
+ * Turns what happens in a mission into sound, and keeps the music at the level of the fight.
+ * The sounds themselves belong to layers, one for each theme; all of them run in every mission,
+ * because Eclipse and the endless mode bring everything back.
+ */
 export class SoundDirector {
-  private readonly unsubscribe: (() => void)[] = [];
-  /** Loudness of a storm of fire around the ship, 0 to 1. */
-  storm = 0;
-  private lastLock = 0;
-  private lockClock = 0;
-  private alarmClock = 0;
-  private calm = 0;
-  private hasBoss = false;
-  private readonly lockedTelegraphs = new Set<number>();
+  /** The sounds of the chapter are there: some bosses raise their voice in the first second. */
+  readonly ready: Promise<void>;
+  private readonly stage: Stage;
+  private readonly ship: ShipSounds;
+  private readonly layers: readonly SoundLayer[];
+  private calm = CALM_SECONDS;
+  private hadBoss = false;
+  private isEnding = false;
+  /** Bosses whose fight has begun. */
+  private readonly engaged = new WeakSet<Entity>();
 
   constructor(
-    private readonly world: World,
+    mission: Mission,
     private readonly audio: AudioEngine,
     private readonly music: Music,
   ) {
-    const { events } = world;
-    const isPlayer = (id: number): boolean => id === world.player?.id;
-    const on: typeof events.on = (type, handler) => {
-      const off = events.on(type, handler);
-      this.unsubscribe.push(off);
-      return off;
-    };
+    const { def, world } = mission;
+    const isRun = isEndless(def.id);
+    // A mission without its sounds is still a mission.
+    this.ready = audio.prepare(themesOf(def.chapter, isRun)).catch(() => undefined);
+    const theme = isRun ? ENDLESS_THEME : THEMES[def.chapter];
+    if (theme) music.play(theme);
+    music.setIntensity(0);
 
-    on('shotFired', ({ shooterId, faction, weapon, position }) => {
-      if (isPlayer(shooterId)) {
-        const name = PLAYER_SHOTS[weapon];
-        if (name) audio.play(name, { volume: name === 'gatlingRail' ? 0.4 : 0.5, reverb: 0.06 });
-        else audio.play('missileLaunch', { volume: 0.75, reverb: 0.15 });
-      } else if (faction === 'alien') {
-        const isMissile = weapon.toLowerCase().includes('missile');
-        audio.play(isMissile ? 'missileLaunch' : 'alienBolt', { at: position, volume: 0.6 });
-      }
+    this.stage = new Stage(mission, audio);
+    const { stage } = this;
+    this.ship = new ShipSounds(stage);
+    const themes = [
+      new BossSounds(stage),
+      new IceSounds(stage),
+      new ForgeSounds(stage),
+      new LivingSounds(stage),
+      new PrismSounds(stage),
+      new GraveSounds(stage),
+      new StormSounds(stage),
+      new RiftSounds(stage),
+      new CrownSounds(stage),
+      new FortressSounds(stage),
+    ];
+    this.layers = [
+      this.ship,
+      new MissionSounds(stage, isRun),
+      ...themes,
+      new BattleSounds(stage, themes),
+    ];
+    const engage = (id: number): void => {
+      const boss = world.entity(id);
+      if (boss instanceof Boss) this.engaged.add(boss);
+    };
+    stage.on('telegraphStarted', ({ telegraph }) => {
+      engage(telegraph.ownerId);
     });
-    on('hit', ({ targetId, surface, position, severity, isDeflected }) => {
-      if (isPlayer(targetId)) {
-        audio.play(surface === 'shield' ? 'hitShield' : 'playerHit', {
-          volume: 0.55 + severity * 0.6,
-        });
-        return;
-      }
-      const name: SoundName = isDeflected
-        ? 'hitDeflected'
-        : surface === 'shield'
-          ? 'hitShield'
-          : surface === 'metal' || surface === 'flesh'
-            ? 'hitMetal'
-            : surface === 'crystal' || surface === 'ice'
-              ? 'hitCrystal'
-              : 'hitRock';
-      audio.play(name, { at: position, volume: 0.75 + severity });
+    stage.on('hit', ({ targetId }) => {
+      engage(targetId);
     });
-    on('explosion', ({ position, size }) => {
-      const name: SoundName =
-        size > 150
-          ? 'explosionBoss'
-          : size > 40
-            ? 'explosionLarge'
-            : size > 6
-              ? 'explosionMedium'
-              : 'explosionSmall';
-      audio.play(name, { at: position, volume: clamp(1 + size / 60, 1, 4), reverb: 0.5 });
-      if (size > 40) audio.duckMusic(0.75, size > 150 ? 5 : 2.4);
-    });
-    on('obstacleDestroyed', ({ position, radius }) => {
-      audio.play('explosionSmall', { at: position, volume: 0.8 + radius / 40, rate: 0.75 });
-    });
-    on('blast', ({ position, radius }) => {
-      audio.play('explosionMedium', { at: position, volume: 1 + radius / 60, reverb: 0.4 });
-    });
-    on('beamFired', ({ origin, seconds }) => {
-      if (seconds < 0.2) audio.play('hitShield', { at: origin, rate: 1.6 });
-      else audio.play('beam', { at: origin, volume: 2.2, reverb: 0.3 });
-    });
-    on('collision', ({ entityId, impactSpeed, isGraze }) => {
-      if (!isPlayer(entityId)) return;
-      if (isGraze) audio.play('scrape', { volume: 0.5 });
-      else audio.play('crash', { volume: clamp(impactSpeed / 90, 0.4, 1.2) });
-    });
-    on('partChanged', ({ entityId, state, previous, position }) => {
-      if (state < previous) {
-        if (isPlayer(entityId)) audio.play('repairStep', { volume: 0.8 });
-      } else if (state === PartState.Broken) {
-        if (isPlayer(entityId)) audio.play('partBroken', { volume: 1 });
-        else audio.play('partBroken', { at: position, volume: 1.4 });
-      }
-    });
-    on('shieldChanged', ({ entityId, isUp }) => {
-      if (isPlayer(entityId)) audio.play(isUp ? 'shieldUp' : 'shieldDown', { volume: 0.8 });
-    });
-    on('telegraphStarted', () => {
-      audio.play('warning', { volume: 0.85 });
-      audio.duckMusic(0.3, 0.8);
-    });
-    on('dodged', () => {
-      audio.play('dodge', { volume: 0.8 });
-    });
-    on('boostChanged', ({ entityId, isOn }) => {
-      if (isPlayer(entityId) && isOn) audio.play('boost', { volume: 0.85 });
-    });
-    on('weaponOverheated', () => {
-      audio.play('overheat', { volume: 0.7 });
-    });
-    on('pickupCollected', ({ kind }) => {
-      audio.play(kind === 'core' ? 'core' : 'pickup', { volume: 0.7 });
-    });
-    on('abilityUsed', ({ ability }) => {
-      audio.play(ability === 'emp' ? 'emp' : 'ability', { volume: 0.9, reverb: 0.3 });
-    });
-    on('docked', ({ service }) => {
-      audio.play('docked', { volume: 0.9 });
-      if (service === 'fuel') audio.play('refuel', { volume: 0.8 });
-    });
-    on('playerDestroyed', () => {
-      audio.play('explosionLarge', { volume: 1.2, reverb: 0.6 });
-      audio.duckMusic(0.9, 4);
+    // The campaign ends here: no fanfare, only space.
+    stage.on('explosion', ({ entityId }) => {
+      if (isRun || !(world.entity(entityId) instanceof Eclipse)) return;
+      this.isEnding = true;
+      music.play(ENDING_THEME, ENDING_FADE);
     });
   }
 
-  update(camera: Camera, cameraRotation: Quaternion, dt: number): void {
-    const { world, audio } = this;
+  /** Loudness of a storm of fire around the ship, 0 to 1. */
+  set storm(share: number) {
+    this.ship.storm = share;
+  }
+
+  update(camera: Pick<Camera, 'globalPosition'>, cameraRotation: Quaternion, dt: number): void {
+    const { audio, stage } = this;
     audio.listen(camera.globalPosition, cameraRotation);
-    const { player } = world;
-    if (!player) return;
-
-    const { flight } = player;
-    const share = player.isAlive ? player.velocity.length() / flight.stats.maxSpeed : 0;
-    audio.loop('engine', player.isAlive ? 0.16 + 0.2 * Math.min(share, 1.4) : 0, 0.7 + share * 0.5);
-    audio.loop('boostLoop', flight.isBoosting && player.isAlive ? 0.5 : 0, 1);
-    audio.loop('ambience', 0.12);
-    audio.loop('storm', this.storm * 1.3, 0.8 + this.storm * 0.4);
-
-    this.updateLock(dt);
-    this.updateAlarm(dt);
-    for (const { id, isLocked } of world.telegraphs.active) {
-      if (!isLocked || this.lockedTelegraphs.has(id)) continue;
-      this.lockedTelegraphs.add(id);
-      audio.play('warningLocked', { volume: 0.4 });
-    }
+    stage.dullness = 0;
+    for (const layer of this.layers) layer.update(dt);
+    audio.settleLoops();
+    audio.muffle(stage.dullness);
     this.updateMusic(dt);
   }
 
+  /** While the game stands still nothing hums on. */
+  rest(): void {
+    this.audio.settleLoops();
+  }
+
   dispose(): void {
-    for (const off of this.unsubscribe) off();
-    for (const name of ['engine', 'boostLoop', 'ambience', 'storm'] as const)
-      this.audio.loop(name, 0);
-  }
-
-  private updateLock(dt: number): void {
-    const lock = this.world.player?.targeting.lockProgress ?? 0;
-    this.lockClock -= dt;
-    if (lock >= 1 && this.lastLock < 1) this.audio.play('locked', { volume: 0.6 });
-    else if (lock > 0.05 && lock < 1 && lock > this.lastLock && this.lockClock <= 0) {
-      this.audio.play('lockTick', { volume: 0.5 });
-      this.lockClock = 0.16 - lock * 0.09;
-    }
-    this.lastLock = lock;
-  }
-
-  private updateAlarm(dt: number): void {
-    const { player } = this.world;
-    this.alarmClock -= dt;
-    if (!player?.isAlive || player.parts.stateOf('hull') < PartState.Critical) return;
-    if (this.alarmClock > 0) return;
-    this.alarmClock = 1.4;
-    this.audio.play('alarm', { volume: 0.6 });
+    this.stage.dispose();
+    this.audio.stopLoops();
+    this.audio.muffle(0);
   }
 
   private updateMusic(dt: number): void {
-    const { world } = this;
+    if (this.isEnding) return;
+    const { world } = this.stage;
     const { player } = world;
-    this.hasBoss = false;
+    if (!player) return;
+    let hasBoss = false;
+    let isWaiting = false;
     let isFighting = false;
     for (const entity of world.entities) {
-      if (entity.faction !== 'alien' || !entity.isAlive || !player) continue;
-      if (entity.kind.startsWith('boss')) this.hasBoss = true;
-      const reach = 2200 + entity.boundingRadius;
-      if (entity.position.subtract(player.position).lengthSquared() < reach * reach) {
-        isFighting = true;
+      if (entity.faction !== 'alien' || !entity.isAlive) continue;
+      const gap = Vector3.Distance(entity.position, player.position) - entity.boundingRadius;
+      if (entity instanceof Boss) {
+        // Until the fight begins, a boss is only a shape in the distance.
+        if (entity.phase > 0 && gap < BOSS_RANGE) this.engaged.add(entity);
+        if (this.engaged.has(entity)) hasBoss = true;
+        else isWaiting ||= entity.phase > 0;
+      } else if (!isFighting && this.isThreat(entity)) {
+        isFighting = gap < (isStill(entity) ? STILL_RANGE : FIGHT_RANGE);
       }
     }
-    // The fight music stays for a few seconds, or it would flutter between waves.
-    this.calm = isFighting ? 0 : this.calm + dt;
-    this.music.setIntensity(this.hasBoss ? 2 : this.calm < 5 ? 1 : 0);
+    // After the last blow of a boss there is no fight left to go back to.
+    if (this.hadBoss && !hasBoss && !isFighting) this.calm = CALM_SECONDS;
+    else this.calm = isFighting || hasBoss ? 0 : this.calm + dt;
+    this.hadBoss = hasBoss;
+    // Seconds before a boss strikes no other fight begins, or two tracks would trip over each other.
+    const isFight = this.calm < CALM_SECONDS && !isWaiting;
+    this.music.setIntensity(hasBoss ? 2 : isFight ? 1 : 0);
   }
+
+  /** Whether it is out for the player: who sneaks past sleeping guns still travels. */
+  private isThreat(entity: Entity): boolean {
+    if (!(entity instanceof EnemyShip) || entity.stunned > ASLEEP_SECONDS) return false;
+    if (entity instanceof RadarDish) return false;
+    if (entity instanceof Watcher) return entity.suspicion > 0.3;
+    if (entity instanceof GunTower || entity instanceof SiegeGun) return entity.isAwake;
+    // The music must not give away what the radar does not show.
+    return !isHidden(this.stage.world, entity);
+  }
+}
+
+/** Machines that hold their place: whoever keeps away from them is left in peace. */
+function isStill(entity: Entity): boolean {
+  return (
+    entity instanceof Emplacement ||
+    entity instanceof LightningRod ||
+    entity instanceof Jammer ||
+    entity instanceof SporeNest ||
+    entity instanceof CrownAnchor ||
+    entity instanceof BurningGlass
+  );
 }

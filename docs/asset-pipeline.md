@@ -88,17 +88,29 @@ together, with type `asset`: `asset(props): add rusty barrel model`.
 All recordings come from CC0 packs; [art/audio/CREDITS.md](../art/audio/CREDITS.md) lists them.
 The files in `assets/audio/` are built, never edited by hand:
 
-| File                             | Holds                                                            |
-| -------------------------------- | ---------------------------------------------------------------- |
-| `art/audio/effects.py`           | One recipe per sound: which recordings, how loud, how shaped     |
-| `art/audio/loops.py`, `music.py` | Engine, storm and ambience; where each track starts and repeats  |
-| `art/audio/studio.py`            | The tools: layers, filters, limiter, seams of loops              |
-| `art/audio/sources/`             | Originals of the sounds; `fetch.py` downloads those of the music |
+| File                              | Holds                                                              |
+| --------------------------------- | ------------------------------------------------------------------ |
+| `art/audio/effects.py`            | The list of all one-shot sounds, and the recipes of chapter 1      |
+| `core_`, `early_`, `late_effects` | Recipes of what came later: every mission, chapters 2-5, 6-10      |
+| `art/audio/loops.py`, `music.py`  | Everything that lasts; where each track starts and repeats         |
+| `art/audio/studio.py`, `names.py` | The tools: layers, filters, limiter, seams; the folders of sources |
+| `art/audio/sources/`              | Originals of the sounds; `fetch.py` downloads those of the music   |
 
 - Build with `art/audio/build.py [name ...]`; its first lines say how to set it up.
-- A new sound needs a recipe, a name in `src/audio/sounds.ts` and a place in `SoundDirector.ts`.
-  The tests fail when a recording is missing or never played.
+- Sounds belong to themes in `src/audio/sounds.ts`. The core is always loaded, the others only in
+  the chapters that need them; chapter 10 and the endless mode load all of them.
+- `src/audio/SoundDirector.ts` runs one layer per theme (`src/audio/layers/`). A layer listens to
+  events, watches the state of the simulation, and may claim an event (a hit, a blast, a beam) so
+  that nobody else plays the usual sound for it. Loops are asked for anew in every frame
+  (`audio.loop`); one that nobody asks for fades out.
+- A new sound needs a recipe, a name in a theme of `sounds.ts` and a place in a layer. The tests
+  fail when a recording is missing or never played, when a mission asks for a sound that its
+  chapter does not load, or when a loop has the name of a track.
+- Rules of the mix: `warning` belongs to red telegraphs alone, and everything outside steps back
+  for it. Sounds of the cockpit (`INSTRUMENTS`) are never muffled. What has a place in the world
+  is mono and gets a `reach`, the distance at which half of its volume is left. Voices of giants
+  need something above 120 Hz, or a laptop plays silence.
 - New recordings must be CC0 (read the licence on the page of the author) and go into
   `CREDITS.md`.
 - Check the balance with `node scripts/listen.mjs 1-5 --from 60`: it records the real game with
-  music and effects as separate channels.
+  music and effects as separate channels. `--when "boss.mode === 'coil'"` starts at a moment.

@@ -171,6 +171,38 @@ def space(x: np.ndarray, seconds: float, wet: float, dark: float = 1800) -> np.n
     return rolled
 
 
+def shaped(x: np.ndarray, *points: tuple[float, float]) -> np.ndarray:
+    """Volume along straight lines between (seconds, volume) points."""
+    t = np.arange(len(x)) / RATE
+    return x * np.interp(t, [at for at, _ in points], [level for _, level in points])
+
+
+def tremble(x: np.ndarray, start: float, end: float, depth: float = 0.6) -> np.ndarray:
+    """Beats that get faster (or slower) from `start` to `end` per second."""
+    beat = np.cumsum(np.geomspace(start, end, len(x))) / RATE
+    return x * (1 - depth * (0.5 + 0.5 * np.cos(2 * np.pi * beat)))
+
+
+def crowd(x: np.ndarray, *rates: float) -> np.ndarray:
+    """The same sound at several speeds at once: one throat becomes a huge one, a tone a chord."""
+    return mix(*((0, speed(x, rate)) for rate in rates)) / np.sqrt(len(rates))
+
+
+def bed(name: str, seconds: float, level: float = 0, *, rate: float = 1, start: float = 0,
+        length: float | None = None, low: float | None = None, high: float | None = None) -> np.ndarray:
+    """A steady recording, or a piece of it, repeated until it is long enough. Mono."""
+    _, x = take(name, 0, rate=rate, start=start, length=length)
+    x = looped(x, min(0.5, len(x) / RATE * 0.25), 0.05)
+    n = int(seconds * RATE)
+    x = filtered(np.tile(x, n // len(x) + 1)[:n], low, high)
+    return x / (loudness(x, 0.3) + 1e-9) * 10 ** (level / 20)
+
+
+def hall(x: np.ndarray, seconds: float, wet: float, dark: float = 1800) -> np.ndarray:
+    """`space` for long sounds: they are let go gently, so that the tail takes over unnoticed."""
+    return space(edges(x, 0, min(0.45, len(x) / RATE * 0.22)), seconds, wet, dark)
+
+
 # Synthetic layers: what a small recording cannot have ------------------------------------------
 
 

@@ -1,6 +1,6 @@
 import repeats from '@assets/audio/lengths.json';
 
-export type LoopName = 'engine' | 'boostLoop' | 'ambience' | 'storm';
+import type { LoopName } from './sounds';
 
 const effects = byName(
   import.meta.glob<string>('../../assets/audio/effects/*.mp3', {
@@ -42,6 +42,8 @@ export const trackUrl = (name: string): string | undefined => tracks.get(name);
 export const effectNames = (): string[] => [
   ...new Set([...effects.keys()].map((key) => key.replace(/_\d+$/, ''))),
 ];
+
+export const loopNames = (): string[] => [...loops.keys()];
 
 export const trackNames = (): string[] => [...tracks.keys()];
 

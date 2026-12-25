@@ -5,10 +5,8 @@ import { Scene } from '@babylonjs/core/scene';
 
 import type { AudioEngine } from '@/audio/AudioEngine';
 import { SoundDirector } from '@/audio/SoundDirector';
-import { ENDLESS_THEME, THEMES } from '@/audio/Music';
 import type { Music } from '@/audio/Music';
 import type { HudState } from '@/contracts/hud';
-import { isEndless } from '@/chapters/endless/sector';
 import type { GameEngine } from '@/core/createEngine';
 import { FixedLoop, STEP_SECONDS } from '@/core/FixedLoop';
 import type { InputController } from '@/core/InputController';
@@ -250,9 +248,7 @@ export class MissionScene {
     };
 
     const { audio, music } = setup;
-    const sound = audio && music ? new SoundDirector(world, audio, music) : null;
-    const theme = isEndless(def.id) ? ENDLESS_THEME : THEMES[def.chapter];
-    if (music && theme) music.play(theme);
+    const sound = audio && music ? new SoundDirector(mission, audio, music) : null;
 
     const mission3d = new MissionScene(
       scene,
@@ -285,6 +281,7 @@ export class MissionScene {
     );
     holder.current = mission3d;
     await mission3d.warmUp(onProgress);
+    await sound?.ready;
     return mission3d;
   }
 
@@ -326,7 +323,7 @@ export class MissionScene {
     if (rumble > 0.05) rig.shake(rumble * dt * 3);
     if (roar > 0.05) rig.shake(roar * dt * 1.6);
     if (this.sound) {
-      this.sound.storm = Math.max(...[storms.menace * 0.45, storms.heat, rumble * 0.8, roar * 0.6]);
+      this.sound.storm = Math.max(storms.menace * 0.45, storms.heat);
     }
     this.places.update(blend, dt, player.position);
     this.system.update(dt);
@@ -336,6 +333,7 @@ export class MissionScene {
     this.pipeline.update(frameSeconds);
     this.updateHud(frameSeconds);
     if (isMoving) this.sound?.update(rig.camera, player.flight.aim, frameSeconds);
+    else this.sound?.rest();
     // Last of all: whoever listens takes this scene apart.
     if (this.hasEnded && !this.isReported) {
       this.isReported = true;

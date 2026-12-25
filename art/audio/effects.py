@@ -1,32 +1,19 @@
-"""Recipes of all sound effects. Each takes a variation number and returns layers of recordings.
+"""Recipes of the sound effects of chapter 1 and the list of all of them.
+
+Each recipe takes a variation number and returns layers of recordings.
 
 Every entry of EFFECTS: name -> (loudness in dB, number of variations, recipe).
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
-
 import numpy as np
 
+from core_effects import CORE
+from early_effects import FORGE_EFFECTS, ICE_EFFECTS, LIVING_EFFECTS, PRISM_EFFECTS
+from late_effects import CROWN_EFFECTS, ENDLESS_EFFECTS, FORTRESS_EFFECTS, GRAVE_EFFECTS, RIFT_EFFECTS, STORM_EFFECTS
+from names import B, C, F, K, M, S, U, X, Z, Effects, pick
 from studio import bend, drive, filtered, mix, noise, ring, space, sub, take
-
-K = 'kenney-scifi/'
-U = 'kenney-ui/'
-S = 'rd-scifi50/'
-Z = 'rd-scifi60/'
-B = 'rd-break/'
-M = 'rd-metal/'
-X = 'rd-sfx100/'
-F = 'rd-bang/'
-C = 'untamed150/'
-
-Recipe = Callable[[int], np.ndarray]
-
-
-def pick(v: int, *names: str) -> str:
-    return names[v % len(names)]
-
 
 # Weapons ------------------------------------------------------------------------------------
 
@@ -532,18 +519,6 @@ def emp(_v: int) -> np.ndarray:
     )
 
 
-def ability(_v: int) -> np.ndarray:
-    return drive(
-        mix(
-            take(S + 'teleport_01.ogg', 0, rate=0.9),
-            take(Z + 'sfx_18b.ogg', -4, rate=1.4, at=0.08),
-            take(Z + 'sfx_10a.ogg', -8, at=0.1, rate=0.8),
-            sub(0.7, 130, 60, 0.12, 0.2, -2),
-        ),
-        1.6,
-    )
-
-
 def beam(_v: int) -> np.ndarray:
     return drive(
         mix(
@@ -586,7 +561,7 @@ def ui_deny(_v: int) -> np.ndarray:
     return mix(take(U + 'error_006.ogg', 0), take(U + 'error_008.ogg', -4))
 
 
-EFFECTS: dict[str, tuple[float, int, Recipe]] = {
+EFFECTS: Effects = {
     'pulseCannon': (-14, 3, pulse_cannon),
     'gatlingRail': (-14, 3, gatling_rail),
     'plasmaScatter': (-12, 3, plasma_scatter),
@@ -623,11 +598,21 @@ EFFECTS: dict[str, tuple[float, int, Recipe]] = {
     'refuel': (-18, 1, refuel),
     'docked': (-14, 1, docked),
     'emp': (-11, 1, emp),
-    'ability': (-14, 1, ability),
     'beam': (-11, 1, beam),
     'radio': (-25, 1, radio),
     'uiHover': (-31, 1, ui_hover),
     'uiClick': (-24, 1, ui_click),
     'uiConfirm': (-21, 1, ui_confirm),
     'uiDeny': (-22, 1, ui_deny),
+    **CORE,
+    **ICE_EFFECTS,
+    **FORGE_EFFECTS,
+    **LIVING_EFFECTS,
+    **PRISM_EFFECTS,
+    **GRAVE_EFFECTS,
+    **STORM_EFFECTS,
+    **RIFT_EFFECTS,
+    **FORTRESS_EFFECTS,
+    **CROWN_EFFECTS,
+    **ENDLESS_EFFECTS,
 }

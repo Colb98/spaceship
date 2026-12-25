@@ -1,6 +1,7 @@
 import type { Scene } from '@babylonjs/core/scene';
 
 import { AudioEngine } from '@/audio/AudioEngine';
+import { MenuSounds } from '@/audio/MenuSounds';
 import { MENU_THEME, Music } from '@/audio/Music';
 import { createSector, isEndless } from '@/chapters/endless/sector';
 import { CHAPTERS, findMission, settle } from '@/campaign/campaign';
@@ -59,6 +60,7 @@ const VERSION = '1.0';
 /** The game from the first screen to the last: menus, missions, saving and settings. */
 export class GameApp implements Page {
   private readonly ui: UiHost;
+  private readonly menuSounds: MenuSounds;
   private readonly input: InputController;
   private readonly governor: FrameGovernor;
   private settings: GameSettings;
@@ -77,6 +79,7 @@ export class GameApp implements Page {
     private readonly hangarScene: WorkshopScene,
   ) {
     this.ui = new UiHost(context.overlay);
+    this.menuSounds = new MenuSounds(this.ui.root, () => this.audio);
     this.input = new InputController(context.canvas);
     this.governor = new FrameGovernor((scale) => {
       context.setResolutionScale(scale);
@@ -164,6 +167,7 @@ export class GameApp implements Page {
     this.cleanup.abort();
     this.mission?.dispose();
     this.hangarScene.dispose();
+    this.menuSounds.dispose();
     this.ui.dispose();
     this.input.dispose();
     this.audio?.dispose();

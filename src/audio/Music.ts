@@ -29,19 +29,31 @@ interface Voice {
   origin: number;
 }
 
+/** A track that comes in by and by instead of on the beat. */
+export interface SlowEntry {
+  /** Seconds of silence before it. */
+  delay: number;
+  /** Seconds in which it rises. */
+  seconds: number;
+}
+
 /** Plays the music of a chapter and follows the fight from track to track. */
 export class Music {
   private theme: MusicTheme | null = null;
   private intensity: Intensity = 0;
   private current: Voice | null = null;
+  private slowEntry: SlowEntry | null = null;
   private readonly buffers = new Map<string, Promise<AudioBuffer | null>>();
   /** Where a track was when it faded out, and when. */
   private readonly left = new Map<string, { position: number; at: number }>();
 
   constructor(private readonly audio: AudioEngine) {}
 
-  play(theme: MusicTheme): void {
+  /** With a slow entry whatever plays now falls silent first. */
+  play(theme: MusicTheme, slowEntry: SlowEntry | null = null): void {
     this.theme = theme;
+    this.slowEntry = slowEntry;
+    if (slowEntry) this.fadeOut();
     // Decoded music is large: only the tracks of the present chapter stay in memory.
     const needed = new Set<string>([theme.travel, theme.fight, theme.boss]);
     for (const name of this.buffers.keys()) if (!needed.has(name)) this.buffers.delete(name);
@@ -81,12 +93,17 @@ export class Music {
     const source = createRepeating(context, buffer, name);
     const gain = context.createGain();
     gain.gain.setValueAtTime(0.0001, now);
-    const seconds =
-      this.intensity === 0 ? FADE_IN_SECONDS : isReturning ? RETURN_SECONDS : STRIKE_SECONDS;
-    gain.gain.setTargetAtTime(1, now, seconds / 3);
+    const { delay, seconds } = this.slowEntry ?? {
+      delay: 0,
+      seconds:
+        this.intensity === 0 ? FADE_IN_SECONDS : isReturning ? RETURN_SECONDS : STRIKE_SECONDS,
+    };
+    this.slowEntry = null;
+    const start = now + delay;
+    gain.gain.setTargetAtTime(1, start, seconds / 3);
     source.connect(gain).connect(this.audio.musicBus);
-    source.start(now, position);
-    this.current = { name, source, gain, origin: now - position };
+    source.start(start, position);
+    this.current = { name, source, gain, origin: start - position };
   }
 
   private fadeOut(): void {
@@ -134,6 +151,9 @@ export const MENU_THEME = theme('arcanum', 'corrupted', 'eclipse');
 
 /** The endless mode: a calm that never lasts, and the hardest fights of the soundtrack. */
 export const ENDLESS_THEME = theme('temple', 'descent', 'final');
+
+/** After Eclipse: nobody fights any more, whatever still flies out there. */
+export const ENDING_THEME = theme('ponder', 'ponder', 'ponder');
 
 /** Music of the ten chapters. */
 export const THEMES: Readonly<Record<number, MusicTheme>> = {

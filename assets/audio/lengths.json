@@ -4,6 +4,11 @@
     "loopAt": 0.125,
     "seconds": 34.81592
   },
+  "anchor": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 5.15671
+  },
   "arcanum": {
     "enter": 0,
     "loopAt": 39.185,
@@ -19,15 +24,50 @@
     "loopAt": 0.125,
     "seconds": 6.49882
   },
+  "breathing": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 6.07574
+  },
+  "cable": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 7.34739
+  },
+  "cannonLoad": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 4.36
+  },
+  "collapse": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 9.69454
+  },
+  "corona": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 10.8883
+  },
   "corrupted": {
     "enter": 3.70971,
     "loopAt": 0.375,
     "seconds": 103.67941
   },
+  "crackle": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 4.44816
+  },
   "descent": {
     "enter": 5.77739,
     "loopAt": 0.375,
     "seconds": 119.99626
+  },
+  "dome": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 5.16719
   },
   "eclipse": {
     "enter": 25.06478,
@@ -39,10 +79,30 @@
     "loopAt": 0.125,
     "seconds": 8.55091
   },
+  "falling": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 6.78122
+  },
   "final": {
     "enter": 0.25,
     "loopAt": 0.375,
     "seconds": 64.0
+  },
+  "forge": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 7.91653
+  },
+  "heartbeat": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 5.65
+  },
+  "hulk": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 10.5824
   },
   "hunter": {
     "enter": 0,
@@ -54,15 +114,80 @@
     "loopAt": 21.08548,
     "seconds": 101.538
   },
+  "jamming": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 6.2032
+  },
+  "lightBeam": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 4.37002
+  },
+  "magnet": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 4.41989
+  },
+  "mending": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 5.56914
+  },
+  "molten": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 6.17118
+  },
   "outworld": {
     "enter": 22.88163,
     "loopAt": 0.375,
     "seconds": 126.85186
   },
+  "playerLaser": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 3.12059
+  },
   "ponder": {
     "enter": 0.25,
     "loopAt": 0.375,
     "seconds": 110.758
+  },
+  "portal": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 6.12857
+  },
+  "radiation": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 4.35651
+  },
+  "reactor": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 5.39202
+  },
+  "serpent": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 7.08265
+  },
+  "siren": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 8.0
+  },
+  "sling": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 4.34655
+  },
+  "slowTime": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 6.8385
   },
   "spacearray": {
     "enter": 0.25,
@@ -74,19 +199,64 @@
     "loopAt": 0.375,
     "seconds": 82.2973
   },
+  "spores": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 5.3754
+  },
+  "stomach": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 7.98467
+  },
   "storm": {
     "enter": 0.125,
     "loopAt": 0.125,
     "seconds": 10.06855
+  },
+  "stream": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 7.78812
   },
   "temple": {
     "enter": 0.25,
     "loopAt": 0.375,
     "seconds": 139.64887
   },
+  "tesla": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 4.45376
+  },
+  "turbine": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 5.49846
+  },
   "void": {
     "enter": 0,
     "loopAt": 59.04105,
     "seconds": 81.68853
+  },
+  "wardenHum": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 7.81422
+  },
+  "weaver": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 6.26957
+  },
+  "well": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 7.88497
+  },
+  "wind": {
+    "enter": 0.125,
+    "loopAt": 0.125,
+    "seconds": 7.88676
   }
 }
