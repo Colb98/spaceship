@@ -3,7 +3,8 @@
 //     --at      seconds of the mission at which to take a picture
 //     --on      also take one shortly after the first of each of these simulation events
 //     --until   stop after this many seconds (default: the last time of --at, or 120)
-//     --port, --out, --size, --windows   as in shot.mjs
+//     --settings   more settings of the player as JSON, such as {"flashReduction":true}
+//     --port, --out, --size   as in shot.mjs
 // Prints the course of the mission and all console errors.
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -34,10 +35,13 @@ page.on('console', (message) => {
     console.log(`[${message.type()}]`, message.text());
 });
 page.on('pageerror', (error) => console.log('[pageerror]', error.stack ?? error.message));
-const difficulty = option('difficulty', 'normal');
+const settings = {
+  difficulty: option('difficulty', 'normal'),
+  ...JSON.parse(option('settings', '{}')),
+};
 await page.addInitScript((value) => {
-  localStorage.setItem('spaceship.settings', JSON.stringify({ difficulty: value }));
-}, difficulty);
+  localStorage.setItem('spaceship.settings', JSON.stringify(value));
+}, settings);
 await page.goto(`http://localhost:${option('port', '5173')}/?page=game&mission=${id}`);
 await page.waitForFunction(() => window.dev?.page.activeMission, null, { timeout: 60_000 });
 
