@@ -284,7 +284,8 @@ class Marker {
     this.rightEnd = closeness(keys, y) > 0.5 ? keys.left + BESIDE.keys : width;
     // What saves the ship comes first, then what is near; stations are always the same.
     const late = data.kind === 'station' ? 1e5 : data.kind === 'cover' ? -1e5 : 0;
-    this.rank = data.distance + late;
+    // A bare distance at the edge gives way to words that say what to do.
+    this.rank = data.distance + late + (label ? 0 : 5e4);
     if (this.hasWords) return;
     this.setShift.set(0);
     this.isLow.set(this.isAtBottom);
