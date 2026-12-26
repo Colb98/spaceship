@@ -17,9 +17,12 @@ import numpy as np
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from forgekit import gear  # noqa: E402
-from prismkit import CLEAR, OBSIDIAN, Solid, _clip, _put, _tidy, bar, bipyramid, druse, gem, grown, squashed, tablet  # noqa: E402
+from prismkit import (  # noqa: E402
+    CLEAR, GROOVE, GROOVE_CODES, LYING_RIDGE, RIDGE, SHEEN, SQUARE, Solid, _clip, _put, _tidy, bipyramid, chipped, crust, druse, gem, grown, inset, jewel, obsidian, rail, scaled, shard,
+    tablet,
+)  # fmt: skip
 from shipkit import (  # noqa: E402
-    ACCENT, BARE, DECAL_DARK, ENGINE, LAMP, LENS, PRIMARY, RUBBER, SECONDARY, SIGNAL, STRIP, Geo, Model, Plane, box, decal, lathe, look, matrix, move, pipe, prism,
+    ACCENT, BARE, DECAL_DARK, ENGINE, LAMP, LENS, PRIMARY, RUBBER, SECONDARY, SIGNAL, STRIP, Curve, Geo, Model, Plane, box, decal, lathe, look, matrix, move, pipe, prism,
     rotate, slab, unit, vec,
 )  # fmt: skip
 
@@ -256,48 +259,126 @@ def mirror():
 
 
 def warden_mirror():
-    """Six-sided plate, polished on both sides, in a rim of black glass. The three rings of light
-    `glow_1` (at the rim) to `glow_3` (in the middle) are embers at rest and come on one after the
-    other while a beam bends on the plate."""
-    model = Model("prism_warden_mirror")
-    geo = model.part("hull")
+    """Six-sided plate, polished on both sides, in a rim of black glass: a rosette of clear stones between
+    dark rails. The three rings of light `glow_1` (at the rim) to `glow_3` (in the middle) are embers at
+    rest and come on one after the other while a beam bends on the plate."""
+    model = Model("prism_warden_mirror", fine=0.05)
+    geo, glass = model.part("hull"), model.glass_part("hull")
     rng = np.random.default_rng(6)
+    cut = CLEAR.but(edge=0.10, low=0.0, high=0.95, gamma=1.7, second=0.16, rim=0.9, black=0.03, least=0.015)
+    small = cut.but(edge=0.06, depth=1, veils=0, plain=0.6)
 
     def hexagon(r, z=0.0, turn=0.0):
         return np.array([vec(x, y, z) for x, y in ringed(r, 6, turn)])
 
-    # The plate: a stone cut like a jewel and pressed flat
-    deep = 9.0
-    rows = [(25.2, 0.12), (21.0, 0.52), (14.2, 0.86), (8.2, 1.0)]
-    points = [p for r, z in rows for s in (1, -1) for p in [*hexagon(r, s * z * deep), *hexagon(r * 0.93, s * z * deep * 1.02, 30)]]
-    cut = CLEAR.but(edge=0.2, low=0.0, high=0.7, gamma=2.6, second=0.16, rim=0.6, veils=1, black=0.06, least=0.010, depth=1, sink=0.02)
-    squashed(geo, lambda one: gem(one, Solid(points, 1.0), rng, cut, skip=lambda n, p: abs(n[2]) < 0.05), (1, 1, 0.26))
-    # Rings of light: thin lines in the grooves of the plate, and darts that point inwards
-    for part, r, z, w in (("glow_1", 24.2, 1.0, 0.42), ("glow_2", 14.6, 2.32, 0.40), ("glow_3", 7.6, 2.62, 0.50)):
+    def top(p):
+        """Height of the plate over its middle plane: a low dome."""
+        return 2.45 - 1.45 * (math.hypot(p[0], p[1]) / 25.0) ** 1.6
+
+    def inlay(outline, s, deep, panes, finer):
+        """Clear stone let into the plate. It is cut at full depth and pressed flat, for the sparkle."""
+        flat = 0.22
+        outline = np.array(outline)
+        middle = outline.mean(0)
+        points = [p + (0, 0, top(p) / flat * s) for p in outline]
+        for k, lift in ((0.82, 0.22), (0.50, 0.34)):
+            points += [middle + (p - middle) * k + (0, 0, (top(middle + (p - middle) * k) + lift) / flat * s) for p in outline]
+        for k, down in ((0.80, 0.55), (0.42, 0.95), (0.12, 1.05)):
+            points += [middle + (p - middle) * k + (0, 0, (top(p) - deep * down) / flat * s) for p in outline]
+        stone = chipped(Solid(points, 1.5), rng, 0.4, 0.35, 0.02, keep=lambda n: n[2] * s < 0.05)
+        one, pane = Geo(), Geo()
+        jewel(one, pane, stone, rng, cut, front=lambda n: n[2] * s > -0.02, back=lambda n: n[2] * s < 0.02, panes=panes, finer=finer)
+        for part, home in ((one, geo), (pane, glass)):
+            part.v = [p * vec(1, 1, flat) for p in part.v]
+            home.add(part)
+
+    inner, middle, outer = hexagon(7.0), hexagon(13.8), hexagon(23.4)
+    wide, narrow = hexagon(8.4), hexagon(15.4)
+    for s in (1, -1):
+        _put(geo, hexagon(25.2, 0.02 * s), 0, LENS, Geo.new_isle(), vec(0, 0, s))
+        inlay(inner, s, 2.2, 0.0, 0.03)
+        for i in range(6):
+            j = (i + 1) % 6
+            # The middle ring has one stone on each side, the outer one a large stone between two kites
+            a, b, c, d = wide[i], wide[j], middle[j], middle[i]
+            inlay([a * 0.97 + b * 0.03, b * 0.97 + a * 0.03, c * 0.97 + d * 0.03, d * 0.97 + c * 0.03], s, 1.8, 0.35, 0.05)
+            a, b, c, d = narrow[i], narrow[j], outer[j], outer[i]
+            inlay([a * 0.88 + b * 0.12, b * 0.88 + a * 0.12, c * 0.72 + d * 0.28, c * 0.5 + d * 0.5 + unit(c + d) * 0.4, d * 0.72 + c * 0.28], s, 1.3, 0.35, 0.05)
+            last = outer[i - 1]
+            inlay([a * 1.0, a * 0.90 + b * 0.10, d * 0.76 + c * 0.24, d, d * 0.76 + last * 0.24, a * 0.90 + narrow[i - 1] * 0.10], s, 1.2, 0.2, 0.08)
+        # Rails between the stones: rings under the light, spokes, and struts beside the kites
+        up = vec(0, 0, s)
+        lie = lambda p, q, n=2, z=0.05: np.array([p + (q - p) * t + up * (top(p + (q - p) * t) + z) for t in np.linspace(0, 1, n)])  # noqa: B023, E731
+        for r, w in ((7.6, 0.62), (14.6, 0.62), (24.2, 0.80)):
+            ring = hexagon(r)
+            for i in range(6):
+                rail(geo, lie(ring[i], ring[(i + 1) % 6], 5), scaled(RIDGE, w * 1.5, 0.36), up, LENS, LYING_RIDGE, emit=0.05)
+        for i in range(6):
+            j = (i + 1) % 6
+            rail(geo, lie(wide[i], middle[i], 4), scaled(RIDGE, 0.42, 0.40), up, LENS, LYING_RIDGE, emit=0.05)
+            rail(geo, lie(narrow[i] * 0.89 + narrow[j] * 0.11, outer[i] * 0.74 + outer[j] * 0.26, 4), scaled(RIDGE, 0.36, 0.36), up, LENS, LYING_RIDGE, emit=0.05)
+            rail(geo, lie(narrow[j] * 0.89 + narrow[i] * 0.11, outer[j] * 0.74 + outer[i] * 0.26, 4), scaled(RIDGE, 0.36, 0.36), up, LENS, LYING_RIDGE, emit=0.05)
+            for ring, r in ((hexagon(7.6), 0.62), (hexagon(14.6), 0.72)):
+                inset(geo, look(ring[i] + up * (top(ring[i]) + 0.42), up, ring[i]), r, rng, small.but(second=0.0), prongs=6)
+    # Rings of light: a thin hexagon with a ridge, a finer one inside it, and darts that point inwards
+    for part, r, w in (("glow_1", 24.2, 0.42), ("glow_2", 14.6, 0.40), ("glow_3", 7.6, 0.50)):
         ring = model.part(part)
         for s in (1, -1):
-            isle = Geo.new_isle()
-            outer, ridge, inner = hexagon(r + w, z * s), hexagon(r, (z + 0.35) * s), hexagon(r - w, (z + 0.12) * s)
+            isle, up = Geo.new_isle(), vec(0, 0, s)
+            z = top(vec(r, 0)) + 0.42
+            for q, k, high, e in ((r, w, 0.30, 0.17), (r - w - 0.55, w * 0.32, 0.12, 0.13)):
+                rows = [hexagon(q + k, z * s), hexagon(q, (z + high) * s), hexagon(q - k, (z + 0.06) * s)]
+                for i in range(6):
+                    j = (i + 1) % 6
+                    _put(ring, [rows[0][i], rows[0][j], rows[1][j], rows[1][i]], (0.05, 0.05, e, e), STRIP, isle, up)
+                    _put(ring, [rows[1][i], rows[1][j], rows[2][j], rows[2][i]], (e, e, 0.05, 0.05), STRIP, isle, up)
             for i in range(6):
-                j = (i + 1) % 6
-                _put(ring, [outer[i], outer[j], ridge[j], ridge[i]], (0.05, 0.05, 0.17, 0.17), STRIP, isle, vec(0, 0, s))
-                _put(ring, [ridge[i], ridge[j], inner[j], inner[i]], (0.17, 0.17, 0.05, 0.05), STRIP, isle, vec(0, 0, s))
-                for turn, long in ((0, 5.0), (30, 3.2)):
+                for turn, long, thick in ((0, 5.0, 0.30), (15, 1.6, 0.14), (30, 3.2, 0.26), (45, 1.6, 0.14)):
                     d = unit(hexagon(1.0, 0, turn)[i])
                     side = vec(-d[1], d[0], 0)
-                    top = (r - w - 0.5) * (1 if turn == 0 else 0.866)
-                    a, b = d * top, d * (top - long)
-                    _put(ring, [a + side * 0.3 + (0, 0, (z + 0.3) * s), a - side * 0.3 + (0, 0, (z + 0.3) * s), b + (0, 0, min(z + 1.0, 2.75) * s)], (0.14, 0.14, 0.05), STRIP, isle, vec(0, 0, s))
+                    reach = (r - w - 1.0) * {0: 1.0, 15: 0.8966, 30: 0.8660, 45: 0.8966}[turn]
+                    a, b = d * reach, d * (reach - long)
+                    ha, hb = top(a) + 0.42, top(b) + 0.42
+                    knee = a * 0.75 + b * 0.25
+                    for f in (1, -1):  # a ridge along each dart
+                        _put(ring, [a + up * ha, knee + side * thick * f + up * ha, b + up * hb], (0.08, 0.05, 0.05), STRIP, isle, up + side * f)
+                        _put(ring, [a + up * ha, b + up * hb, knee + up * (ha + thick * 0.6)], (0.10, 0.05, 0.16), STRIP, isle, up + side * f * 0.2)
         model.pivot(part, (0, 0, 0))
     # Rim: six hewn arms; each grips one corner and points along the next side, so it has a turn
     corner = hexagon(26.4)
     for i in range(6):
         a, b = corner[i], corner[(i + 1) % 6]
         d, out = unit(b - a), unit(a + b)
-        bar(geo, [a - d * 1.5 + out * 0.3, a + d * 9 + out * 0.6, b - d * 4.0 - out * 0.9], [(1.6, 3.3), (1.8, 3.8), (0.35, 0.8)], rng, OBSIDIAN.but(edge=0.13, veils=0, least=0.03), 5, (0, 0, 1))
-        for s in (1, -1):  # claws over the edge of the plate
-            grown(geo, a * 1.01 + (0, 0, s * 1.8), a * 0.78 + d * 1.2 + (0, 0, s * 2.9), 0.95, rng, OBSIDIAN.but(edge=0.08, plain=1.0, veils=0), 5, point=0.6)
-        grown(geo, a * 0.99 - d * 0.5, a * 1.045 + unit(a) * 2.2 - d * 4.6, 0.9, rng, CLEAR.but(edge=0.07, depth=1, veils=1, plain=0.5), 5, point=0.6)
+        path = [a - d * 1.5 + out * 0.3, a + d * 4.5 + out * 0.5, a + d * 10 + out * 0.6, a + d * 16 - out * 0.1, b - d * 3.4 - out * 0.9]
+        sizes = [(1.6, 3.1), (1.8, 3.5), (1.75, 3.3), (1.2, 2.3), (0.30, 0.7)]  # across the rim, along z
+        for (p, (w0, h0)), (q, (w1, h1)) in zip(zip(path, sizes), zip(path[1:], sizes[1:])):
+            way = unit(q - p)
+            over = np.cross(vec(0, 0, 1), way)
+            over = over if np.dot(over, out) > 0 else -over
+            points = []
+            for t, k in ((0.0, 0.84), (0.10, 1.0), (0.90, 1.0), (1.0, 0.84)):
+                w, h = w0 + (w1 - w0) * t, h0 + (h1 - h0) * t
+                points += [p + (q - p) * t + over * x * w * k + vec(0, 0, y * h * k) for x, y in ((1.0, 0.0), (0.72, 0.55), (-0.25, 1.0), (-0.85, 0.72), (-0.85, -0.72), (-0.25, -1.0), (0.72, -0.55))]
+            obsidian(geo, chipped(Solid(points, 4.0), rng, 0.45, 0.4, 0.035), rng, edge=0.09, rim=0.8, finer=0.06)
+        for k in (1, 2, 3):  # bands around the joints
+            (w, h), way = sizes[k], unit(path[k + 1] - path[k - 1])
+            lathe(geo, [(-0.42, 0.92), (-0.32, 1.04), (0.0, 1.09), (0.32, 1.04), (0.42, 0.92)], look(path[k], way, (0, 0, 1)), 10, LENS, cap=(False, False), squash=(w * 1.02, h * 1.0))
+        back = [p + unit(p) * w * 0.98 for p, (w, _) in zip(path, sizes)]
+        rail(geo, np.array(back[:4]), scaled(GROOVE, 0.24, 0.20), out, LENS, GROOVE_CODES, size=(1.0, 1.0, 0.9, 0.6), emit=rng.uniform(0.15, 0.8, 4))
+        for s in (1, -1):
+            up = vec(0, 0, s)
+            # Claws over the edge of the plate: a strong one at the corner, lighter ones along the arm
+            for foot, tip, w in ((a * 1.02, a * 0.80 + d * 1.2, 0.62), (a + d * 7.2, (a + d * 7.6) - out * 4.0, 0.42), (a + d * 13.0, (a + d * 13.6) - out * 3.4, 0.36)):
+                rise = up * (top(foot) + 1.5)
+                bow = np.array([foot + up * 1.2, foot * 0.72 + tip * 0.28 + rise * 1.12, foot * 0.35 + tip * 0.65 + rise * 1.14, tip + up * (top(tip) + 0.35)])
+                rail(geo, Curve((0, 0.35, 0.7, 1), bow)(np.linspace(0, 1, 9)), scaled(SQUARE, w, w * 1.1), up, LENS, SHEEN, size=np.linspace(1.15, 0.12, 9) ** 0.7, emit=0.05)
+            inset(geo, look(a * 1.005 + d * 1.9 + up * 3.15, up + unit(a) * 0.22, d), 1.15, rng, small.but(second=0.5), prongs=6, light=1.1)
+            for t, r in ((4.9, 0.62), (8.4, 0.48), (12.2, 0.40)):
+                inset(geo, look(a + d * t + out * 0.2 + up * (3.25 - 0.075 * t), up + out * 0.25, d), r, rng, small.but(second=0.0), prongs=4)
+        foot, tip = a * 0.99 - d * 0.5, a * 1.045 + unit(a) * 2.2 - d * 4.6
+        gem(geo, chipped(shard(foot, tip, 0.95, rng, 6, point=0.6), rng, 0.6, 0.4, 0.03), rng, small.but(plain=0.0, edge=0.05))
+        crust(geo, a * 1.0 - d * 1.5 + unit(a) * 0.5, unit(a) - d * 1.4, 0.9, 2.4, 0.34, 12, rng, small, lean=0.9)
+        crust(geo, path[2] + out * 1.4, out + d * 0.4, 0.7, 1.6, 0.26, 8, rng, small, lean=0.8, along=d * 1.6)
     model.finish(ao_distance=4, ao_samples=16)
 
 
