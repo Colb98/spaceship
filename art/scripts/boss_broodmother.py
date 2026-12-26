@@ -16,12 +16,13 @@ import numpy as np
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import finekit  # noqa: E402
 from alienkit import Sweep, Vessel, core, eye, maw, pores, rib, sac, scales, seam_light, shells, spike  # noqa: E402
 from shipkit import (  # noqa: E402
     HEART, HIDDEN, HORN, MACHINERY, SHELL, SINEW, STRIP, Geo, Model, Plane, lathe, look, matrix, pipe, plate, unit, vec,
 )  # fmt: skip
 
-model = Model("boss_broodmother")
+model = Model("boss_broodmother", fine=0.2)
 hull = model.part("hull")
 rng = np.random.default_rng(77)
 
@@ -143,6 +144,51 @@ for i in range(44):
     spike(hull, p + n * 1.5, p + n * rng.uniform(7, 15) + (0, 0, -rng.uniform(3, 12)), rng.uniform(0.7, 1.5), code=HORN, sides=4)
 count("crest", hull)
 
+# --- what only a close look finds: keel shields, gills, barnacles, tendons, whiskers ---------
+
+
+def at_side(s, b):
+    return b if s > 0 else 0.5 - b
+
+
+extra = np.random.default_rng(2026)
+for i, z in enumerate((168, 146, 126, 68, 48, 28, 8, -12, -32, -48, -94, -112, -130, -148, -166)):  # shields along the spine
+    wide = 0.034 + 0.010 * math.sin(i * 1.9)
+    finekit.shield(hull, BODY, z + 13, z - 15, 0.25 - wide, 0.25 + wide, 14, 0.25 + extra.uniform(-0.006, 0.006), 3.4, 6.5 + extra.uniform(-1, 2),
+                   SHELL, float(extra.uniform(0.3, 0.8)), nu=10, nv=9)  # fmt: skip
+for s in (1, -1):
+    for z in (40, 16, -9, -33, -139):  # gills between the ribs, dim inside
+        for k in range(3):
+            b = 0.055 - 0.05 * k
+            finekit.vein(hull, BODY, [(z - 1.5 * abs(t), at_side(s, b + 0.017 * t)) for t in np.linspace(-1, 1, 6)], 2.4, 0.32, lift=3.9, deep=4.5)
+    for k in range(5):  # tendons from the cheeks to the pincers
+        a, c = BODY.points(150 - k * 9, at_side(s, 0.075 - k * 0.042), 1.0)[0], vec(s * (92 + 3 * k), -6 - 3.2 * k, 146 - 2 * k)
+        pipe(hull, [a, a * 0.55 + c * 0.45 + vec(s * 7, 2.5, 2), c], 1.7 - 0.15 * k, 8, SINEW, smooth=2)
+    for k in range(6):  # whiskers around the mouth
+        t = -0.9 + 0.36 * k
+        root = vec(s * math.cos(t) * 35, -10 + math.sin(t) * 34, 203)
+        out = unit(vec(s * math.cos(t), math.sin(t), 0))
+        long = extra.uniform(24, 44)
+        path = [root, root + out * 9 + (0, 0, long * 0.3), root + out * (12 + 3 * math.sin(k * 2.3)) + (0, -2, long * 0.62), root + out * (6 + 6 * math.sin(k * 1.7)) + (0, -5, long)]
+        rib(hull, path, 1.25, 1.25, extra, breaks=3, count=8, up=out, code=SINEW, tip=1.2)
+    for _ in range(9):  # colonies of barnacles
+        z0, b0 = extra.uniform(-170, 165), extra.choice((0.185, 0.075, -0.03, -0.15)) + extra.uniform(-0.02, 0.02)
+        if bare(0, z0, at_side(s, b0)) or bare(0, z0 + 9, at_side(s, b0)) or bare(0, z0 - 9, at_side(s, b0)):
+            continue
+        for _ in range(int(extra.integers(5, 11))):
+            z, b = z0 + extra.normal(0, 5), b0 + extra.normal(0, 0.010)
+            p, n = (r[0] for r in BODY.at(z, at_side(s, b)))
+            r = float(extra.uniform(0.9, 2.4))
+            lathe(hull, [(-3, r * 1.5), (3.2, r * 1.25), (3.2 + r * 1.1, r * 0.72), (3.1 + r * 1.05, r * 0.45), (3.2, r * 0.3), (3.0, 0)],
+                  look(p, unit(n + extra.normal(0, 0.18, 3))), 9, codes=[HORN, HORN, HORN, SINEW, SINEW], cap=(False, False), tone=float(extra.uniform(0.2, 0.8)))  # fmt: skip
+for k in range(12):  # tendrils that trail from the stern, outside the way in
+    b = (k + 0.5) / 12
+    p = BODY.points(-190, b, 0.99)[0]
+    out, long = unit(p * (1, 1, 0)), extra.uniform(20, 42)
+    path = [p, p + out * 3 + (0, 0, -long * 0.35), p + out * (5 + 3 * math.sin(k * 2.7)) + (0, 0, -long * 0.7), p + out * (2 + 5 * math.sin(k * 1.3)) + (0, 0, -long)]
+    rib(hull, path, 1.9, 1.7, extra, breaks=3, count=8, up=out, code=SINEW if k % 3 else HORN, tip=1.0)
+count("close detail", hull)
+
 # --- head -----------------------------------------------------------------------------------
 
 mouth = look((0, -10, 198), (0, -0.05, 1))
@@ -201,6 +247,11 @@ for s in (1, -1):
         for a in (0.42, 0.56):
             p = leg.centre(a)[0]
             spike(hull, p, p + (s * 12, -5, -8), 2.2, code=HORN, sides=5)
+        for a, r in ((0.17, 9.4), (0.34, 8.2), (0.51, 6.6)):  # caps over the joints
+            finekit.shield(hull, leg, a - 0.055, a + 0.075, 0.10, 0.42, 0.05, 0.26, r * 0.13, r * 0.22, SHELL, 0.75)
+        for a in np.linspace(0.2, 0.92, 13):  # bristles along the shin
+            p, n = (q[0] for q in leg.at(a, 0.62 + 0.07 * math.sin(a * 40)))
+            spike(hull, p - n * 0.4, p + n * (2.2 + 2.6 * (1 - a)) + (0, 0, 2.5), 0.55, code=HORN, sides=4)
 count("legs", hull)
 
 # --- engines at the corners of the stern ----------------------------------------------------
@@ -289,6 +340,12 @@ for s, z in BAYS:
         c, along = m[:3, 3], m[:3, 2]
         rib(hull, [c + out * 38 - along * 4, c + out * 38 + along * 8, c + out * 34 + along * 17, c + out * 27 + along * 22], 3.6, 2.8, rng, breaks=2,
             count=6, up=out)  # fmt: skip
+    for k in range(14):  # muscles that hold the socket in the flank
+        t = 2 * math.pi * (k + 0.3 * math.sin(k * 2.1)) / 14
+        out = m[:3, 0] * math.cos(t) + m[:3, 1] * math.sin(t)
+        c, along = m[:3, 3], m[:3, 2]
+        far = BODY.at(z + 45 * out[2], at_side(s, 0.135 * out[1]))[0][0]
+        pipe(hull, [c + out * 31 + along * 5, c + out * 37 + along * 5.5, far * 0.5 + (c + out * 41) * 0.5 + along * 2.5, far], 1.5 + 0.5 * math.sin(k * 1.7), 8, SINEW, smooth=2)
 count("sockets", hull)
 
 # --- zones ----------------------------------------------------------------------------------
@@ -305,6 +362,7 @@ for i, (s, z) in enumerate(BAYS):
     lathe(geo, [(17.5 * 1.12 * math.sin(x), 17.5 * math.cos(x)) for x in np.linspace(-0.95, math.pi / 2, 9)], m, 24, HEART, emit=[1] * 9,
           cap=(False, False))  # fmt: skip
     lathe(geo, [(-20, 16), (-12, 22), (-5, 23.5), (-1, 21.5), (-2.5, 17.4)], m, 26, codes=[SINEW, SHELL, SINEW, SINEW], cap=(False, False))
+    finekit.net(geo, m, 17.5, 1.12, cords=9, thick=0.045)
     for k in range(6):
         t = 2 * math.pi * k / 6 + 0.3 * i
         out = m[:3, 0] * math.cos(t) + m[:3, 1] * math.sin(t)
@@ -435,6 +493,7 @@ model.point("smoke_door", (0, 0, -195), (0, 0, -1))
 
 for name in ("bay_1", "laser", "launcher", "emitter", "core", "door"):
     print(f"    {name:<18}{model.parts[name].triangles():>7}")
+model.pivot("hull", (9.785, 13.507, -1.152))  # whiskers and tendrils must not move it
 model.point("tunnel_mouth", (0, 0, -190), (0, 0, -1))
 model.point("light_core", (0, 0, 6), (0, 0, -1), 60)
 model.point("smoke_hull_1", (40, 62, 0), (0, 1, 0))
