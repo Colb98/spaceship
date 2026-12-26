@@ -858,9 +858,10 @@ class Model:
         """Empty whose local -Y (Blender) or +Z (game) looks outwards."""
         self.points[name] = (vec(*position), unit(outward), radius)
 
-    def finish(self, ao_distance=1.6, ao_samples=96, smooth=52.0, save_blend=True, spill=0.0):
+    def finish(self, ao_distance=1.6, ao_samples=96, smooth=52.0, save_blend=True, spill=0.0, spill_from=None):
         """Bakes and writes the model. `spill` above 0 also bakes the light that the glowing faces
-        throw on alien surfaces around them; it is the gain of that light.
+        throw on alien surfaces around them; it is the gain of that light. It takes the colour of the
+        strips: where other lights have another colour, `spill_from` lists the codes that throw it.
 
         With DRAFT=1 in the environment the bake is coarse and no .blend is written: for looking at a
         shape while working on it, never for a commit."""
@@ -873,7 +874,7 @@ class Model:
                 record.update(name=name, kind=kind)
                 records.append(record)
         if spill:
-            _bake_spill(records, spill, self.copies)
+            _bake_spill(records, spill, self.copies, spill_from)
         if self.fine:
             # The .blend holds the shape before it is divided: small, and the one to edit by hand.
             if save_blend:
@@ -1336,7 +1337,7 @@ def _bake_occlusion(records, distance, samples):
         mask.data.foreach_set("color", r["colours"].reshape(-1).astype(np.float32))
 
 
-def _bake_spill(records, gain, copies):
+def _bake_spill(records, gain, copies, sources=None):
     """Light from glowing faces on the alien surfaces near them, without shadows, into G.
 
     Those surfaces show no wear, so the channel is free. Stored as a square root, which keeps
@@ -1347,6 +1348,8 @@ def _bake_spill(records, gain, copies):
     for r in hull:
         packed = np.round(r["colours"][:, 0, 2] * 255).astype(int)
         lit = r["colours"][..., 3].max(1) > 0.02
+        if sources is not None:
+            lit &= np.isin(packed // 16 + STRIP, sources)
         if not lit.any():
             continue
         corners = r["game"][r["tris"][lit]]
