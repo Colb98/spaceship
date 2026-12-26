@@ -51,7 +51,7 @@ Scripts in `art/scripts/` build every model from the shared kit, bake occlusion 
 | `alienkit.py`   | Sweeps, shells, armour scales, ribs, light seams, eyes, eggs, living nozzles  |
 | `fighterkit.py` | Shared by the player's hulls: wing cores, light bars, nozzles, guns, cockpit  |
 | `stationkit.py` | Beams, drums, trusses, tank plating, windows, dishes, robot arms              |
-| `icekit.py`     | Hewn ice, icicles, blades and crystals; steel scales under rime               |
+| `icekit.py`     | Hewn and melting ice, fangs, blades, crystals; steel mail under rime, cords   |
 | `forgekit.py`   | Cracked iron over embers, limbs with cast plates, chimneys, molten metal      |
 | `prismkit.py`   | Cut crystal with baked refraction, black glass, natural and jeweller's cuts   |
 | `stormkit.py`   | Insulators, windings, thick curved plates, horns, fins with rays              |
@@ -95,6 +95,8 @@ more detail; nothing changes for models without it.
 - **The kits build finer shapes** from the same arguments: scales with a dome and a keel, horns with
   rings of growth, veins of light between lips, eyes with an iris, lenses instead of squares, windows
   in frames. They live in `finekit.py`.
+- **Bevels**: one of 45 degrees or less is shaded together with the plate it ends, and the plate swells
+  like a pillow. Make bevels of large flat plates steeper.
 - **Fittings on machines**: `finekit.dress(geo, surface, a, b, wide, long, high, lift)` puts a hatch, a
   vent, ducts, ribs, a second plate or ports on a large plate. Clusters with calm surfaces between
   them look built; an even scatter looks like noise.
@@ -201,7 +203,7 @@ As built (length x span x height, triangles):
 | `alien_interceptor`  | 12.5 x 15.1 x 3.9 | 14,855    | `muzzle_lance` (right wing), `muzzle_jaw`, `exhaust_1` to `exhaust_3`, `smoke_hull`, `smoke_engine`, `smoke_wing_l/r`                                                                                  |
 | `alien_courier`      | 14.9 x 6.5 x 6.0  | 5,688     | `exhaust_tail`, `smoke_hull`                                                                                                                                                                           |
 | `alien_frigate`      | 134 x 66 x 37     | 51,209    | `muzzle_lance`, `muzzle_1_l/r` to `muzzle_6_l/r`, `exhaust_l/r`, `smoke_engine_l/r`, `smoke_turret_1` to `6`, `smoke_core`, `smoke_hull_1/2`                                                           |
-| `boss_broodmother`   | 437 x 323 x 192   | 91,667    | `muzzle_laser`, `muzzle_launcher`, `muzzle_emitter`, `bay_exit_1` to `4`, `exhaust_ul/ur/dl/dr`, `tunnel_mouth`, `light_core`, `smoke_bay_1` to `4`, `smoke_core`, `smoke_door`, `smoke_hull_1` to `3` |
+| `boss_broodmother`   | 477 x 323 x 192   | 494,804   | `muzzle_laser`, `muzzle_launcher`, `muzzle_emitter`, `bay_exit_1` to `4`, `exhaust_ul/ur/dl/dr`, `tunnel_mouth`, `light_core`, `smoke_bay_1` to `4`, `smoke_core`, `smoke_door`, `smoke_hull_1` to `3` |
 | `alien_mine`         | 3.4 radius        | 5,658     | none                                                                                                                                                                                                   |
 | `prop_buoy`          | 2.1 x 7.8 x 9.0   | 4,674     | `beacon_top`, `smoke_hull`                                                                                                                                                                             |
 | `pickup_scrap`       | 2.2 x 1.5 x 1.4   | 3,494     | none (1,402, 1,164 and 928 for the variants)                                                                                                                                                           |
@@ -284,8 +286,8 @@ metres. A shape given as `a -> b, r` is a capsule. The visible part has to sit w
 - **`boss_leviathan`**: the armoured skull of a machine serpent, hull (0, 0, -24) -> (0, 2, 0),
   r 16. The upper jaw reaches over the maw as two beams (±8, 13, 10) -> (±6, 12, 36), r 5; the
   lower jaw is split and folds away to the sides, so the core in the throat is visible from the
-  front, from both sides and from below. Overlapping frosted plates, no eyes, cold light from
-  between the jaws. The mouth opens while `mode` is `breathe` and while it is stunned.
+  front, from both sides and from below. Curved plates under melting ice, a slit eye on each side,
+  cold light from between the jaws. The mouth opens while `mode` is `breathe` and while it is stunned.
 - **`boss_leviathan_body`**: one link, used twelve times (and as the neck): a barrel of ribs under
   three rows of spines, hull (0, 0, -29) -> (0, 0, -9), r 11. **The origin is the joint in front**,
   not the middle: links hang 40 m apart, and the rear end of each reaches into the joint of the
@@ -469,22 +471,22 @@ than a pixel where the player starts to look for them.
 
 Sizes are length x span x height in metres, with cables and aerials. Together 6.5 MiB.
 
-| File              | Size            | Triangles | KB    | Paint          | Script              |
-| ----------------- | --------------- | --------- | ----- | -------------- | ------------------- |
-| `boss_revenant`   | 36 x 32 x 13    | 45,140    | 1,494 | `revenant`     | `boss_revenant.py`  |
-| `revenant_decoy`  | 32 x 31 x 13    | 5,372     | 175   | `revenant`     | `boss_revenant.py`  |
-| `alien_husk`      | 18 x 15 x 5.1   | 13,885    | 501   | `revenant`     | `grave_wrecks.py`   |
-| `prop_scrap_heap` | 35 x 28 x 15    | 15,642    | 555   | `revenant`     | `grave_wrecks.py`   |
-| `alien_scavenger` | 21 x 11 x 5.9   | 13,247    | 425   | `scavenger`    | `grave_wrecks.py`   |
-| `prop_black_box`  | 7.4 x 7.8 x 11  | 5,445     | 173   | `fleetSmall`   | `grave_props.py`    |
-| `prop_clamp`      | 10 x 8.8 x 4.1  | 3,096     | 103   | `fleetSmall`   | `grave_props.py`    |
-| `prop_recorder`   | 3.6 x 6.7 x 7.5 | 2,200     | 81    | `fleetSmall`   | `grave_props.py`    |
-| `prop_fuel_cell`  | 14 x 6.9 x 7    | 6,663     | 219   | `fleetSmall`   | `grave_props.py`    |
-| `prop_reactor`    | 29 x 29 x 43    | 12,581    | 375   | `fleetReactor` | `grave_props.py`    |
-| `prop_jump_gate`  | 14 x 167 x 172  | 24,988    | 891   | `fleetMachine` | `grave_machines.py` |
-| `prop_turbine`    | 14 x 149 x 151  | 24,328    | 846   | `fleetMachine` | `grave_machines.py` |
-| `prop_collector`  | 14 x 48 x 90    | 15,971    | 596   | `fleetMachine` | `grave_machines.py` |
-| `prop_sentry`     | 25 x 18 x 42    | 7,951     | 270   | `fleetMachine` | `grave_machines.py` |
+| File              | Size            | Triangles | KB     | Paint          | Script              |
+| ----------------- | --------------- | --------- | ------ | -------------- | ------------------- |
+| `boss_revenant`   | 36 x 32 x 14    | 348,517   | 10,852 | `revenant`     | `boss_revenant.py`  |
+| `revenant_decoy`  | 32 x 31 x 13    | 22,832    | 575    | `revenant`     | `boss_revenant.py`  |
+| `alien_husk`      | 18 x 15 x 5.1   | 13,885    | 501    | `revenant`     | `grave_wrecks.py`   |
+| `prop_scrap_heap` | 35 x 28 x 15    | 15,642    | 555    | `revenant`     | `grave_wrecks.py`   |
+| `alien_scavenger` | 21 x 11 x 5.9   | 13,247    | 425    | `scavenger`    | `grave_wrecks.py`   |
+| `prop_black_box`  | 7.4 x 7.8 x 11  | 5,445     | 173    | `fleetSmall`   | `grave_props.py`    |
+| `prop_clamp`      | 10 x 8.8 x 4.1  | 3,096     | 103    | `fleetSmall`   | `grave_props.py`    |
+| `prop_recorder`   | 3.6 x 6.7 x 7.5 | 2,200     | 81     | `fleetSmall`   | `grave_props.py`    |
+| `prop_fuel_cell`  | 14 x 6.9 x 7    | 6,663     | 219    | `fleetSmall`   | `grave_props.py`    |
+| `prop_reactor`    | 29 x 29 x 43    | 12,581    | 375    | `fleetReactor` | `grave_props.py`    |
+| `prop_jump_gate`  | 14 x 167 x 172  | 24,988    | 891    | `fleetMachine` | `grave_machines.py` |
+| `prop_turbine`    | 14 x 149 x 151  | 24,328    | 846    | `fleetMachine` | `grave_machines.py` |
+| `prop_collector`  | 14 x 48 x 90    | 15,971    | 596    | `fleetMachine` | `grave_machines.py` |
+| `prop_sentry`     | 25 x 18 x 42    | 7,951     | 270    | `fleetMachine` | `grave_machines.py` |
 
 - **How a wreck is made.** `wreckkit.armour` lays plates over a dark core, as everywhere. Where its
   `pick` gives nothing, frames and stringers stand open; `tear` rips an edge of a plate, `curl` bends
@@ -642,7 +644,7 @@ The Bastion's twelve gun towers are entities of their own (`alien_turret`), at x
   tall as a house. Closed, the claws lie over the orb and only a thin teal glow leaks out between
   them; open, they spread like a flower (`RiftAnchor.isOpen`). Paint `alienRift`.
 - **Riftweaver**: a spider two hundred metres across, more machine than animal. A small armoured body
-  behind a smooth, blank face shield with two rows of eyes; six thin, long legs around it like the
+  behind an engraved face shield with two rows of eyes, signs on its brow and palps under it; six thin, long legs around it like the
   spokes of a wheel, each with a glowing knee, and between them the first strands of a web of light.
   At her back, well hidden from the front, the loom: a bright gland of living plasma in a ring of
   spinnerets. A broken leg tears off at the body. Paint `alienRift`.
@@ -674,19 +676,19 @@ The Bastion's twelve gun towers are entities of their own (`alien_turret`), at x
 Sizes are length x span x height in metres, with spines and masts. `Drawn` counts every copy of a
 part, `File` the geometry that is stored once.
 
-| File              | Size            | Drawn   | File   | Paint             | Script               |
-| ----------------- | --------------- | ------- | ------ | ----------------- | -------------------- |
-| `alien_anchor`    | 42 x 43 x 65    | 16,469  | 11,181 | `alienRiftAnchor` | `rift_props.py`      |
-| `prop_portal`     | radius 1        | 10,602  | 10,602 | `riftGate`        | `rift_props.py`      |
-| `boss_riftweaver` | 132 x 209 x 181 | 66,503  | 36,943 | `alienRiftLarge`  | `boss_riftweaver.py` |
-| `alien_turret`    | 24 x 16 x 21    | 7,872   | 7,872  | `alienCitadel`    | `citadel_guns.py`    |
-| `alien_siege_gun` | 64 x 23 x 33    | 14,894  | 14,894 | `alienCitadel`    | `citadel_guns.py`    |
-| `alien_projector` | 18 x 17 x 33    | 5,588   | 5,588  | `alienCitadel`    | `citadel_guns.py`    |
-| `alien_radar`     | 18 x 25 x 41    | 8,900   | 8,900  | `alienCitadel`    | `citadel_guns.py`    |
-| `alien_plate`     | 262 x 262 x 50  | 22,560  | 7,896  | `alienFortress`   | `citadel_plate.py`   |
-| `ally_lander`     | 93 x 65 x 36    | 16,548  | 16,548 | `lander`          | `ally_lander.py`     |
-| `alien_cruiser`   | 276 x 131 x 99  | 49,659  | 33,301 | `alienFortress`   | `alien_cruiser.py`   |
-| `boss_bastion`    | 908 x 374 x 238 | 159,265 | 37,031 | `alienFortress`   | `boss_bastion.py`    |
+| File              | Size            | Drawn   | File    | Paint             | Script               |
+| ----------------- | --------------- | ------- | ------- | ----------------- | -------------------- |
+| `alien_anchor`    | 42 x 43 x 65    | 16,469  | 11,181  | `alienRiftAnchor` | `rift_props.py`      |
+| `prop_portal`     | radius 1        | 10,602  | 10,602  | `riftGate`        | `rift_props.py`      |
+| `boss_riftweaver` | 132 x 209 x 182 | 352,559 | 214,214 | `alienRiftLarge`  | `boss_riftweaver.py` |
+| `alien_turret`    | 24 x 16 x 21    | 7,872   | 7,872   | `alienCitadel`    | `citadel_guns.py`    |
+| `alien_siege_gun` | 64 x 23 x 33    | 14,894  | 14,894  | `alienCitadel`    | `citadel_guns.py`    |
+| `alien_projector` | 18 x 17 x 33    | 5,588   | 5,588   | `alienCitadel`    | `citadel_guns.py`    |
+| `alien_radar`     | 18 x 25 x 41    | 8,900   | 8,900   | `alienCitadel`    | `citadel_guns.py`    |
+| `alien_plate`     | 262 x 262 x 50  | 22,560  | 7,896   | `alienFortress`   | `citadel_plate.py`   |
+| `ally_lander`     | 93 x 65 x 36    | 16,548  | 16,548  | `lander`          | `ally_lander.py`     |
+| `alien_cruiser`   | 276 x 131 x 99  | 49,659  | 33,301  | `alienFortress`   | `alien_cruiser.py`   |
+| `boss_bastion`    | 907 x 373 x 238 | 630,826 | 143,081 | `alienFortress`   | `boss_bastion.py`    |
 
 - The paint of the contract, `alienRift`, is made for a ship of 18 m. `alienRiftLarge` has larger plates
   and eyes of teal (lamps), `alienRiftAnchor` teal light instead of ultraviolet. In the same way
@@ -697,6 +699,8 @@ part, `File` the geometry that is stored once.
 - `alien_plate` consists of `quarter_1` to `4` and of `hull` and `hull_b`, the two halves of its keel. The
   deck is flat to within half a metre everywhere, and so is the middle of the keel (y -34, radius 14).
 - `ally_lander` has a lit gate behind its ramp.
+- `boss_bastion`: `socket_1` to `socket_12` are the flat rings under the gun towers. All modules have
+  pivots, so new pieces on one of them do not move its copies.
 - `boss_bastion`: the trench is laid out in modules of 45 m, `wall_a` to `wall_g`, `wall_r` beside the
   reactors, and `floor_a`, `floor_b`, `floor_r`; the rest are `side_*`, `deck_*`, `bottom_*`, `facade_*`,
   `corner_*`, `bridge_*`, `mouth_*`. 141 parts share 28 geometries. Nothing stands more than 2.4 m out of
@@ -810,14 +814,14 @@ name is the name of its object.
 ## Chapter 10 as built
 
 Sizes are length x span x height in metres, with spears and buds. `Drawn` counts every copy of a part,
-`File` the geometry that is stored once. Together 3.4 MB.
+`File` the geometry that is stored once.
 
-| File                 | Size            | Drawn   | File   | KB    | Paint         | Script                  |
-| -------------------- | --------------- | ------- | ------ | ----- | ------------- | ----------------------- |
-| `boss_eclipse`       | 581 x 496 x 430 | 129,804 | 44,855 | 1,310 | `crown`       | `boss_eclipse.py`       |
-| `boss_eclipse_hulk`  | 581 x 351 x 366 | 65,692  | 51,372 | 1,617 | `crown`       | `boss_eclipse_hulk.py`  |
-| `alien_crown_anchor` | 40 x 293 x 289  | 26,580  | 7,104  | 241   | `crownSmall`  | `alien_crown_anchor.py` |
-| `burning_tank`       | 26 x 30 x 32    | 9,680   | 9,680  | 289   | `burningTank` | `burning_tank.py`       |
+| File                 | Size            | Drawn   | File    | KB    | Paint         | Script                  |
+| -------------------- | --------------- | ------- | ------- | ----- | ------------- | ----------------------- |
+| `boss_eclipse`       | 581 x 496 x 430 | 451,612 | 131,350 | 3,577 | `crown`       | `boss_eclipse.py`       |
+| `boss_eclipse_hulk`  | 600 x 362 x 380 | 284,864 | 244,744 | 6,792 | `crown`       | `boss_eclipse_hulk.py`  |
+| `alien_crown_anchor` | 40 x 293 x 289  | 26,580  | 7,104   | 241   | `crownSmall`  | `alien_crown_anchor.py` |
+| `burning_tank`       | 26 x 30 x 32    | 9,680   | 9,680   | 289   | `burningTank` | `burning_tank.py`       |
 
 - **Everything of hers is a sector of 60 degrees**, built straight up and drawn six times: `face_n`,
   `rays_n`, `back_n`, `arm_n`, `generator_n`, `shell_n`, `stern_n`, `spine_n`. Number n stands at 30 + 60 (n - 1)
@@ -827,7 +831,7 @@ Sizes are length x span x height in metres, with spears and buds. `Drawn` counts
   her light, and every part goes dark on its own.
 - `channel_1` to `channel_4` are the lines of light in the slots of the black face, from the rim to the
   eye. Hide them while they are dark: glass still shines a little, and the face has to be black.
-- The six spears between the arms (50 m) and the smaller rays have no volume, like the corona around them.
+- The statues at the stern, the six spears between the arms (50 m) and the smaller rays have no volume, like the corona around them.
 - Her nozzles are called `nozzle_*`, not `exhaust_*`, so that they do not get the violet flames of the other
   aliens. The flames belong to the corona.
 - The heart (`core`) is dim on purpose. Its face, with cells and storms at the scale of a star, is drawn by
@@ -881,9 +885,9 @@ Sizes are length x span x height in metres, with spines, claws and icicles. Pain
 
 | File                  | Size            | Triangles | Paint             | Script                |
 | --------------------- | --------------- | --------- | ----------------- | --------------------- |
-| `boss_leviathan`      | 92 x 58 x 55    | 23,463    | `alienFrost`      | `boss_leviathan.py`   |
-| `boss_leviathan_body` | 59 x 44 x 50    | 7,929     | `alienFrost`      | `boss_leviathan.py`   |
-| `boss_leviathan_tail` | 79 x 34 x 44    | 7,580     | `alienFrost`      | `boss_leviathan.py`   |
+| `boss_leviathan`      | 92 x 58 x 55    | 343,212   | `alienFrost`      | `boss_leviathan.py`   |
+| `boss_leviathan_body` | 59 x 44 x 49    | 43,622    | `alienFrost`      | `boss_leviathan.py`   |
+| `boss_leviathan_tail` | 79 x 34 x 44    | 57,929    | `alienFrost`      | `boss_leviathan.py`   |
 | `alien_jammer`        | 79 x 89 x 101   | 22,474    | `alienFrost`      | `alien_cold.py`       |
 | `alien_watcher`       | 29 x 15 x 12    | 6,561     | `alienFrostSmall` | `alien_cold.py`       |
 | `ice_chunk`           | 18 x 20 x 15    | 2,184     | `ice`             | `ice_props.py`        |
@@ -891,7 +895,7 @@ Sizes are length x span x height in metres, with spines, claws and icicles. Pain
 | `prop_sensor`         | 11 x 11 x 16    | 6,062     | `sensor`          | `rescue_props.py`     |
 | `ship_freighter`      | 95 x 38 x 32    | 28,962    | `freighter`       | `ship_freighter.py`   |
 | `ship_tanker`         | 95 x 38 x 32    | 38,168    | `freighter`       | `ship_freighter.py`   |
-| `boss_forge_titan`    | 152 x 277 x 349 | 89,218    | `alienForge`      | `boss_forge_titan.py` |
+| `boss_forge_titan`    | 157 x 278 x 351 | 425,574   | `alienForge`      | `boss_forge_titan.py` |
 | `alien_smelter`       | 151 x 151 x 125 | 39,509    | `alienForge`      | `alien_forge.py`      |
 | `alien_sunshade`      | 54 x 355 x 355  | 28,216    | `alienForge`      | `alien_forge.py`      |
 | `forge_core`          | 17.5 across     | 4,453     | `alienForgeSmall` | `forge_props.py`      |
@@ -961,8 +965,8 @@ Sizes are length x span x height in metres, with spikes, barbels and aerials. To
 | --------------------- | --------------- | --------- | --------------- | ---------------------- |
 | `alien_hauler`        | 117 x 44 x 38   | 26,397    | `prismHauler`   | `alien_prism.py`       |
 | `alien_burning_glass` | 80 x 77 x 162   | 17,713    | `prismWarden`   | `alien_prism.py`       |
-| `prism_warden_mirror` | 7.6 x 64 x 59   | 6,531     | `prismWarden`   | `prism_props.py`       |
-| `boss_prism_warden`   | 224 x 224 x 277 | 40,134    | `prismWarden`   | `boss_prism_warden.py` |
+| `prism_warden_mirror` | 8 x 63 x 59     | 61,622    | `prismWarden`   | `prism_props.py`       |
+| `boss_prism_warden`   | 223 x 226 x 273 | 264,455   | `prismWarden`   | `boss_prism_warden.py` |
 | `station_lighthouse`  | 131 x 93 x 148  | 22,120    | `lighthouse`    | `settlers.py`          |
 | `prism_mirror`        | 6.9 x 61 x 63   | 5,616     | `prismMirror`   | `prism_props.py`       |
 | `prism_echo`          | 94 across       | 5,472     | `prismEcho`     | `prism_props.py`       |
@@ -970,8 +974,8 @@ Sizes are length x span x height in metres, with spikes, barbels and aerials. To
 | `prism_wall`          | 72 x 224 x 223  | 7,794     | `prismWall`     | `prism_props.py`       |
 | `prop_probe`          | 11 x 18 x 12    | 6,179     | `probe`         | `settlers.py`          |
 | `alien_lightning_rod` | 51 x 51 x 212   | 23,804    | `stormRod`      | `alien_rod.py`         |
-| `boss_tempest_gale`   | 194 x 77 x 68   | 31,310    | `tempestGale`   | `boss_tempest.py`      |
-| `boss_tempest_surge`  | 197 x 75 x 68   | 31,310    | `tempestSurge`  | `boss_tempest.py`      |
+| `boss_tempest_gale`   | 194 x 77 x 68   | 350,860   | `tempestGale`   | `boss_tempest.py`      |
+| `boss_tempest_surge`  | 197 x 75 x 68   | 350,338   | `tempestSurge`  | `boss_tempest.py`      |
 | `gas_collector`       | 55 x 124 x 132  | 21,180    | `collector`     | `settlers.py`          |
 | `prop_storm_gate`     | 6 x 132 x 126   | 7,976     | `stormGate`     | `settlers.py`          |
 
@@ -980,6 +984,9 @@ Sizes are length x span x height in metres, with spikes, barbels and aerials. To
   through it, and follows a ray from each corner to find its light. `Cut` holds the look: spread of
   dark and bright, share of the second colour, fractures, ground edges. Cells that are too dark are
   black glass. `OBSIDIAN` is the same with hardly any light: the dark shell of this fleet.
+- Close views need more than one skin: `prismkit.jewel` leaves the front of a large stone open, so that
+  its far facets glitter through, and puts canopy glass over some of it. `inset`, `rail` and `obsidian`
+  build the settings, `crust` the small growth where crystal meets shell.
 - Crystal takes its body colour from the **engine** channel, because that runs from its own colour to
   white, and the split light from the **lamps**. `setEngineGlow` therefore brightens or dims a
   crystal. The strips stay free for hearts, charges and signals.
