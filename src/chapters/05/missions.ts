@@ -10,7 +10,7 @@ import { LightBeam } from '@/gameplay/hazards/LightBeam';
 import { Lighthouse } from '@/gameplay/Lighthouse';
 import { EchoCrystal, TurningMirror } from '@/gameplay/Mirror';
 import type { Mission, MissionDef, MissionMarker } from '@/gameplay/Mission';
-import { ResonantCrystal } from '@/gameplay/ResonantCrystal';
+import { RESONANCE_RADIUS, ResonantCrystal } from '@/gameplay/ResonantCrystal';
 import type { Script } from '@/gameplay/Script';
 
 import { WARDEN } from './boss';
@@ -156,7 +156,7 @@ const maze: MissionDef = {
       t('Ở lại gần tàu Lumen', 'Stay close to the Lumen'),
       () => copied / 12,
     );
-    const place = m.mark(probe, 'objective', t('Lumen', 'Lumen'));
+    const place = m.mark(probe, 'objective', t('Lumen: ở lại gần', 'Lumen: stay close'));
     m.say('scientist', t('Bắt được tín hiệu rồi. Ở gần nó nhé!', 'I have its signal. Stay close!'));
     let ambush: Entity[] | null = null;
     while (copied < 12) {
@@ -707,6 +707,39 @@ const TRAPS = [
   at(-230, -120, 520),
 ];
 
+/** Metres from a resonant crystal at which a hauler is sure to be hurt, and seconds to get there. */
+const TRAP = { range: RESONANCE_RADIUS * 0.8, ahead: 2, hold: 1.2 } as const;
+
+/** Puts the gold brackets on a resonant crystal for as long as a hauler is beside it. */
+function pointOutTraps(
+  m: Mission,
+  traps: readonly ResonantCrystal[],
+  haulers: readonly Hauler[],
+): void {
+  const shown = new Map<ResonantCrystal, { marker: MissionMarker; until: number }>();
+  const ahead = new Vector3();
+  m.watch(() => {
+    const { time } = m.world;
+    for (const trap of traps) {
+      const isReady =
+        trap.isAlive &&
+        haulers.some(({ isAlive, hasEscaped, position, velocity }) => {
+          if (!isAlive || hasEscaped) return false;
+          velocity.scaleToRef(TRAP.ahead, ahead).addInPlace(position);
+          return Vector3.Distance(ahead, trap.position) < TRAP.range;
+        });
+      const entry = shown.get(trap);
+      if (isReady) {
+        const marker = entry?.marker ?? m.pointOut(trap, t('Bắn ngay!', 'Shoot now!'));
+        shown.set(trap, { marker, until: time + TRAP.hold });
+      } else if (entry && (time > entry.until || !trap.isAlive)) {
+        m.unmark(entry.marker);
+        shown.delete(trap);
+      }
+    }
+  });
+}
+
 /** 5-4: lie in wait for a convoy between crystals that burst. */
 const ambush: MissionDef = {
   id: '5-4',
@@ -771,11 +804,15 @@ const ambush: MissionDef = {
     m.loseWhen(() => escaped() > 2, t('Quá nhiều tàu hàng đã thoát', 'Too many haulers got away'));
 
     m.holdsFire = true;
+    pointOutTraps(m, traps, haulers);
     const first = column(ROUTE_ONE, at(-1950, 40, 480), 4);
-    const cover = m.mark(at(-420, -20, -960), 'objective', t('Chỗ nấp', 'Cover'));
+    const cover = m.mark(at(-420, -20, -960), 'objective', t('Nấp ở đây', 'Hide here'));
     m.goal(
       t('Nấp và chờ', 'Hide and wait'),
-      t('Đừng bắn cho tới khi chúng vào bẫy', 'Hold your fire until they are in the trap'),
+      t(
+        'Chờ khung vàng hiện trên khối cộng hưởng rồi hãy bắn',
+        'Hold your fire until gold brackets light up on a resonant crystal',
+      ),
     );
     m.say(
       'scout',

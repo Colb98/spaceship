@@ -87,7 +87,7 @@ export const salvage: MissionDef = {
       (place) => {
         const clamp = new Prop('prop_clamp', 7, { toughness: 150, damage: 0.2 });
         clamp.position.copyFrom(SITE).addInPlace(place);
-        m.markTarget(world.spawn(clamp));
+        m.markTarget(world.spawn(clamp), t('Bắn chốt', 'Shoot the clamp'));
         return clamp;
       },
     );
@@ -158,7 +158,7 @@ export const salvage: MissionDef = {
           t('Bắn hạ nó thì hộp sẽ rơi ra', 'Shoot it down and it drops the box'),
         );
       } else {
-        marker = m.mark(box, 'objective', t('Hộp đen', 'Black box'));
+        marker = m.mark(box, 'objective', t('Hộp đen: bay sát để móc', 'Black box: fly close'));
         m.goal(
           t('Móc hộp đen vào cáp', 'Hook the black box'),
           t('Bay sát hộp là cáp tự móc', 'Fly close and the cable catches it'),

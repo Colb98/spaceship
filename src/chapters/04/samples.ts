@@ -58,7 +58,11 @@ export const samples: MissionDef = {
       ),
       9,
     );
-    const point = m.mark(mother.pulse.place, 'objective', t('Điểm đọc', 'Reading point'));
+    const point = m.mark(
+      mother.pulse.place,
+      'objective',
+      t('Điểm đọc: bay cùng nó', 'Reading point: stay with it'),
+    );
     const show = (donor: Grazer, number: number): void => {
       m.goal(
         t(
@@ -152,7 +156,11 @@ export const samples: MissionDef = {
     );
     yield m.gone(poisoners);
     calf.unrest = 12;
-    m.mark(calf.pulse.place, 'objective', t('Điểm đọc', 'Reading point'));
+    m.mark(
+      calf.pulse.place,
+      'objective',
+      t('Điểm đọc: bay cùng nó', 'Reading point: stay with it'),
+    );
     show(calf, 4);
     m.say(
       'scientist',

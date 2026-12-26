@@ -27,7 +27,10 @@ function markGrowths(m: Mission, infection: Infection): void {
     }
     for (const blister of infection.blisters) {
       if (shown.has(blister) || !blister.isAlive) continue;
-      shown.set(blister, m.mark(blister, 'objective', t('Khối u', 'Growth')));
+      shown.set(
+        blister,
+        m.mark(blister, 'objective', t('Khối u: bay sát qua', 'Growth: fly close past it')),
+      );
     }
   });
 }

@@ -158,7 +158,7 @@ export const BOSS_DEFS: Readonly<Record<BossKind, BossDef>> = {
           const goal = ace.isAlive && ace.goal?.isAlive ? ace.goal : null;
           if (goal === marked) return;
           if (marker) m.unmark(marker);
-          marker = goal && m.markTarget(goal, t('Xác tàu hắn cần', 'The wreck he wants'));
+          marker = goal && m.markTarget(goal, t('Bắn vỡ xác tàu này', 'Shoot this wreck'));
           marked = goal;
         },
         stop() {

@@ -186,7 +186,7 @@ export const gates: MissionDef = {
 
     // The end of the chain: nothing collapses here, but nobody is alone either.
     m.deadline = null;
-    const node = m.mark(nest, 'objective', t('Tổ dệt', 'The nest'));
+    const node = m.mark(nest, 'objective', t('Tổ dệt: ở lại gần', 'The nest: stay close'));
     let scanned = 0;
     m.goal(
       t('Quét tổ dệt', 'Scan the nest'),

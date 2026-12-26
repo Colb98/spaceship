@@ -30,7 +30,7 @@ const EXIT = new Vector3(250, 120, 1900);
 function freeze(m: Mission, ship: Freighter, places: typeof CLAMPS): IceClamp[] {
   return places.map(({ seat, radius }) => {
     const clamp = m.world.spawn(new IceClamp(ship, seat, radius, CLAMP_TOUGHNESS));
-    m.markTarget(clamp, t('Băng', 'Ice'));
+    m.markTarget(clamp, t('Bắn băng', 'Shoot the ice'));
     return clamp;
   });
 }

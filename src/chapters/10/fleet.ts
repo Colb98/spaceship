@@ -286,7 +286,7 @@ function* saveHalcyon(
   until: (isDone: () => boolean) => () => boolean,
 ): Script {
   const tank = halcyon.ignite(m.world, FUSE[m.difficulty]);
-  const target = m.markTarget(tank, t('Bồn đang nổ', 'Exploding tank'));
+  const target = m.markTarget(tank, t('Bắn rời cái bồn này', 'Shoot this tank off'));
   target.order = 'shoot';
   m.goal(
     t('Bắn rời bồn đang nổ', 'Shoot off the exploding tank'),

@@ -203,7 +203,11 @@ const race: MissionDef = {
       }
       const place = RELAYS[leg] ?? Vector3.Zero();
       const relay = m.prop('prop_relay', place, 24, 0.1);
-      const marker = m.mark(relay, 'objective', t('Trạm tiếp sóng', 'Relay'));
+      const marker = m.mark(
+        relay,
+        'objective',
+        t('Trạm tiếp sóng: ở lại gần', 'Relay: stay close'),
+      );
       let docked = 0;
       while (docked < RELAY_SECONDS) {
         yield 0.1;

@@ -3,7 +3,7 @@ import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { AbandonedStation, Collector, SentryGun, Turbine } from '@/gameplay/Derelict';
 import { Bomber } from '@/gameplay/enemies/Bomber';
 import { Leech } from '@/gameplay/enemies/Leech';
-import type { Landmark, MissionDef, MissionMarker } from '@/gameplay/Mission';
+import type { Landmark, MissionDef, MissionJob, MissionMarker } from '@/gameplay/Mission';
 import { directionToSun } from '@/gameplay/shade';
 
 import { startPulsar } from './pulsar';
@@ -36,8 +36,8 @@ export const station: MissionDef = {
   kind: 'sabotage',
   title: t('Khởi động trạm bỏ hoang', 'Wake the Kestrel'),
   briefing: t(
-    'Trạm Kestrel tắt điện từ trận chiến cuối. Có ba việc, làm theo thứ tự nào cũng được: dọn các tấm thu để tia sao neutron sạc cho trạm; bay thật nhanh qua vòng tua-bin để luồng khí quay nó; và đuổi Leech khỏi hai khẩu pháo.',
-    'Kestrel Station has been dark since the last battle. There are three jobs, in any order: clear the collectors, so that the beam of the star can charge the station; fly through the turbine ring at full boost, so that your wake turns the wheel; and chase the Leeches off the two guns.',
+    'Trạm Kestrel tắt điện từ trận chiến cuối. Có ba việc, làm theo thứ tự nào cũng được: bắn vỡ các mảnh xác kẹt trên ba tấm thu, rồi để tia sao neutron sạc cho trạm; tăng tốc hết cỡ bay xuyên vòng tua-bin để luồng khí quay nó; và bắn hết Leech bám trên hai khẩu pháo.',
+    'Kestrel Station has been dark since the last battle. There are three jobs, in any order: shoot off the wreckage that jams the three collectors, and let the beam of the star charge them; fly through the turbine ring at full boost, so that your wake turns the wheel; and shoot the Leeches off the two guns.',
   ),
   goal: t('Cấp lại điện cho trạm Kestrel', 'Bring power back to Kestrel Station'),
   threats: ['alien_leech', 'alien_drone', 'alien_interceptor', 'alien_bomber'],
@@ -72,8 +72,10 @@ export const station: MissionDef = {
     const collectors = COLLECTORS.map((place) => {
       const collector = world.spawn(new Collector(place, star, 0.51));
       collector.rememberState();
-      for (const jam of collector.jam(world)) m.markTarget(jam);
-      return { collector, marker: m.mark(collector, 'station', t('Tấm thu', 'Collector')) };
+      for (const jam of collector.jam(world)) {
+        m.markTarget(jam, t('Bắn mảnh kẹt', 'Shoot the wreckage'));
+      }
+      return { collector, marker: null as MissionMarker | null };
     });
     const turbine = world.spawn(new Turbine(TURBINE, TURBINE_AXIS));
     turbine.rememberState();
@@ -92,8 +94,21 @@ export const station: MissionDef = {
       });
       return { gun, pests, marker: null as MissionMarker | null };
     });
-    for (const entry of guns) entry.marker = m.mark(entry.gun, 'objective', t('Pháo', 'Gun'));
-    let wheel: MissionMarker | null = m.mark(turbine, 'objective', t('Tua-bin', 'Turbine'));
+    for (const entry of guns) {
+      entry.marker = m.mark(
+        entry.gun,
+        'objective',
+        t('Pháo: bắn Leech bám trên nó', 'Gun: shoot the Leeches off it'),
+      );
+    }
+    let wheel: MissionMarker | null = m.mark(
+      turbine,
+      'objective',
+      t('Tua-bin: tăng tốc bay xuyên qua', 'Turbine: boost right through'),
+    );
+    wheel.cue = 'through';
+    for (const { pests } of guns) for (const leech of pests) m.pointOut(leech);
+    let slowPasses = 0;
     m.watch(() => {
       for (const { gun, pests } of guns) {
         const isNear = m.distanceTo(gun.position) < 420;
@@ -102,30 +117,71 @@ export const station: MissionDef = {
           if (leech.stunned > 100 && (isNear || wasHurt)) leech.stunned = 0;
         }
       }
+      if (turbine.slowPasses === slowPasses) return;
+      slowPasses = turbine.slowPasses;
+      m.say(
+        'engineer',
+        t(
+          'Chậm quá, cánh quạt không nhúc nhích! Lùi ra xa, giữ {boost} rồi lao xuyên qua.',
+          'Too slow, the wheel did not move! Back off, hold {boost} and rush right through.',
+        ),
+      );
     });
 
     const jobs = { collectors: false, turbine: false, guns: false };
     const show = (): void => {
       const charged = collectors.filter(({ collector }) => collector.isCharged).length;
+      const cleared = collectors.filter(({ collector }) => collector.isFree).length;
       const free = guns.filter(({ gun }) => gun.isActive).length;
       const percent = Math.round(turbine.spin * 100);
-      const c = `${String(charged)}/3`;
-      const g = `${String(free)}/2`;
+      const light: MissionJob =
+        cleared < 3
+          ? {
+              cue: 'shoot',
+              text: t('Bắn mảnh kẹt trên tấm thu', 'Shoot the wreckage off the collectors'),
+              count: `${String(cleared)}/3`,
+              isDone: false,
+            }
+          : {
+              cue: 'wait',
+              text: t('Chờ tia sao sạc tấm thu', 'Let the beam charge the collectors'),
+              count: `${String(charged)}/3`,
+              isDone: charged === 3,
+            };
       m.goal(
         t('Ba việc, thứ tự tuỳ bạn', 'Three jobs, in any order'),
-        t(
-          `Tấm thu ${c}, tua-bin ${String(percent)}%, pháo ${g}`,
-          `Collectors ${c}, turbine ${String(percent)}%, guns ${g}`,
-        ),
+        t('Làm sống lại trạm Kestrel', 'Bring Kestrel Station back to life'),
         () => kestrel.power / 3,
+        [
+          light,
+          {
+            cue: 'fly',
+            text: t('Tăng tốc bay xuyên tua-bin', 'Boost through the turbine'),
+            count: `${String(turbine.isRunning ? 100 : percent)}%`,
+            isDone: turbine.isRunning,
+          },
+          {
+            cue: 'shoot',
+            text: t('Bắn Leech khỏi pháo', 'Shoot the Leeches off the guns'),
+            count: `${String(free)}/2`,
+            isDone: free === 2,
+          },
+        ],
       );
     };
     let shown = '';
     m.watch(() => {
       if (kestrel.power >= 3) return;
       for (const entry of collectors) {
-        const { collector, marker } = entry;
-        if (collector.isCharged) m.unmark(marker);
+        const { collector } = entry;
+        // Shot free, it needs no more help: only the beam of the star.
+        if (collector.isFree && !entry.marker && !collector.isCharged) {
+          entry.marker = m.mark(collector, 'station');
+        }
+        if (!entry.marker) continue;
+        const percent = `${String(Math.round(collector.charge * 100))}%`;
+        entry.marker.label = t(`Chờ tia sao sạc: ${percent}`, `Waits for the beam: ${percent}`);
+        if (collector.isCharged) m.unmark(entry.marker);
       }
       for (const entry of guns) {
         if (entry.gun.isActive || entry.pests.some(({ isAlive }) => isAlive)) continue;
@@ -139,7 +195,8 @@ export const station: MissionDef = {
       }
       const state = [
         ...collectors.map(({ collector }) => collector.charge.toFixed(1)),
-        Math.round(turbine.spin * 20),
+        ...collectors.map(({ collector }) => String(collector.isFree)),
+        Math.round(turbine.spin * 100),
         ...guns.map(({ gun }) => String(gun.isActive)),
       ].join();
       if (state === shown) return;
@@ -150,8 +207,8 @@ export const station: MissionDef = {
     m.say(
       'engineer',
       t(
-        'Trạm ngoan ngoãn, chỉ là ngủ hơi lâu. Tấm thu, tua-bin, pháo: bạn chọn làm gì trước.',
-        'She is a good station, she just slept too long. Collectors, turbine, guns: you choose what comes first.',
+        'Trạm ngoan ngoãn, chỉ là ngủ hơi lâu. Thứ gì có khung vàng thì bắn, vòng tua-bin thì bay xuyên qua. Bạn chọn làm gì trước.',
+        'She is a good station, she just slept too long. Shoot whatever has gold brackets, and fly through the turbine ring. You choose what comes first.',
       ),
       8,
     );

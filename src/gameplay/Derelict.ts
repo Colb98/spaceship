@@ -141,6 +141,8 @@ export class Turbine extends Ring {
   /** 0 to 1, for the view and the goal. */
   spin = 0;
   isRunning = false;
+  /** Passes that were too slow to move it. */
+  slowPasses = 0;
   /** Turn of the wheel, radians. */
   angle = 0;
   private side = 0;
@@ -166,7 +168,10 @@ export class Turbine extends Ring {
     if (!hasCrossed || this.calm > 0) return;
     const across = Math.sqrt(Math.max(0, offset.lengthSquared() - along * along));
     if (across > this.radius) return;
-    if (player.velocity.length() < WAKE_SPEED) return;
+    if (player.velocity.length() < WAKE_SPEED) {
+      this.slowPasses++;
+      return;
+    }
     this.calm = 1;
     this.spin = Math.min(1, this.spin + SPIN_PER_PASS);
     const position = this.position.clone();

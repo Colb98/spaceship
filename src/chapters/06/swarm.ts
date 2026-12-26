@@ -2,7 +2,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 
 import { Ring } from '@/gameplay/Derelict';
 import { HeatTrace, ReactorWreck, SwarmLeech } from '@/gameplay/HeatTrace';
-import type { Landmark, Mission, MissionDef } from '@/gameplay/Mission';
+import type { Landmark, Mission, MissionDef, MissionMarker } from '@/gameplay/Mission';
 import type { Script } from '@/gameplay/Script';
 
 import { startPulsar } from './pulsar';
@@ -43,6 +43,8 @@ const GATE_RANGE = 120;
 /** Fuel per second that the gate itself gives to a ship that is short of it. */
 const TRICKLE = 1.4;
 const CHARGE_SECONDS = 18;
+/** Metres within which a reactor is worth shooting as bait. */
+const BAIT_RANGE = 1300;
 
 function sleepers(m: Mission, bed: Vector3, count: number): SwarmLeech[] {
   return Array.from({ length: count }, (_, i) =>
@@ -54,7 +56,11 @@ function sleepers(m: Mission, bed: Vector3, count: number): SwarmLeech[] {
 function* fetchCell(m: Mission, place: Vector3): Script {
   const { flight } = m.player;
   const cell = m.prop('prop_fuel_cell', place, 7);
-  const marker = m.mark(cell, 'objective', t('Bình nhiên liệu', 'Fuel cell'));
+  const marker = m.mark(
+    cell,
+    'objective',
+    t('Bình nhiên liệu: bay sát để lấy', 'Fuel cell: fly close'),
+  );
   yield () => m.distanceTo(place) < PICK_UP_RANGE;
   m.unmark(marker);
   flight.fuel = Math.min(flight.stats.fuelCapacity, flight.fuel + CELL_FUEL);
@@ -100,7 +106,11 @@ export const swarm: MissionDef = {
     const trace = new HeatTrace();
     world.hazards.push(trace);
     const beam = startPulsar(m, { first: 40, period: 24 });
-    for (const place of REACTORS) world.spawn(new ReactorWreck(place)).rememberState();
+    const reactors = REACTORS.map((place) => {
+      const reactor = world.spawn(new ReactorWreck(place));
+      reactor.rememberState();
+      return reactor;
+    });
     const crowd = m.difficulty === 'easy' ? 0.7 : 1;
     const nest = (place: Vector3, count: number): SwarmLeech[] =>
       sleepers(m, place, Math.round(count * crowd));
@@ -127,6 +137,20 @@ export const swarm: MissionDef = {
       ),
       9,
     );
+    // Awake they follow heat: the nearest cold reactor is what to shoot now.
+    let bait: MissionMarker | null = null;
+    m.watch(() => {
+      let nearest: ReactorWreck | null = null;
+      for (const reactor of reactors) {
+        if (!reactor.isAlive || reactor.isBurning || trace.hunters < 2) continue;
+        const gap = m.distanceTo(reactor.position);
+        if (gap > BAIT_RANGE || (nearest && gap >= m.distanceTo(nearest.position))) continue;
+        nearest = reactor;
+      }
+      if ((bait?.target ?? null) === nearest) return;
+      if (bait) m.unmark(bait);
+      bait = nearest && m.pointOut(nearest, t('Bắn để nhử chúng', 'Shoot it: they go for fire'));
+    });
     let hasWoken = false;
     m.watch(() => {
       if (hasWoken || trace.hunters < 2) return;
@@ -179,7 +203,7 @@ export const swarm: MissionDef = {
       return world.spawn(leech);
     });
     world.events.emit('blast', { position: hive.clone(), radius: 90, damage: 'corrosive' });
-    m.mark(GATE, 'objective', t('Cổng nhảy', 'Jump gate'));
+    m.mark(GATE, 'objective', t('Cổng nhảy: ở lại gần', 'Jump gate: stay close'));
     const axis = GATE.subtract(TANKERS[2]).normalize();
     world.spawn(new Ring('prop_jump_gate', GATE, axis, 75, 6)).rememberState();
     m.goal(

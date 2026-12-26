@@ -160,7 +160,7 @@ export const mothership: MissionDef = {
     /** A recorder on the wall of the tunnel. Reading it means to stay there, beam or not. */
     const readLog = function* (place: Vector3, range = READ_RANGE): Script {
       const box = m.prop('prop_recorder', place, 4, 0.3);
-      const marker = m.mark(box, 'objective', t('Nhật ký', 'Log'));
+      const marker = m.mark(box, 'objective', t('Nhật ký: ở lại gần', 'Log: stay close'));
       let copied = 0;
       m.goal(
         t(`Đọc nhật ký ${String(read + 1)} trên 4`, `Read log ${String(read + 1)} of 4`),
