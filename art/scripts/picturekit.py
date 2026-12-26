@@ -440,8 +440,12 @@ def _exported_mesh(name, part, least):
     normal = read(given["NORMAL"], np.int8, 3) / 127 * mirror @ to_blender
     # Vertices stand once for each normal and chart: joined, the surface is closed again.
     _, first, joined = np.unique(np.round(position, 5), axis=0, return_index=True, return_inverse=True)
+    joined = joined.reshape(-1)
+    # Rounded to 16 bits, slivers fall together: Blender crashes over a face with two equal corners.
+    a, b, c = joined[tris].T
+    tris = tris[(a != b) & (b != c) & (c != a)]
     mesh = bpy.data.meshes.new(part)
-    mesh.from_pydata(position[first].tolist(), [], joined.reshape(-1)[tris].tolist())
+    mesh.from_pydata(position[first].tolist(), [], joined[tris].tolist())
     corner = tris.reshape(-1)
     mesh.uv_layers.new(name="uv").data.foreach_set("uv", (read(given["TEXCOORD_0"], np.int16, 2)[corner] / 32767 * node["extras"]["uvScale"]).astype(np.float32).reshape(-1))
     mask = mesh.color_attributes.new("mask", "FLOAT_COLOR", "CORNER")
