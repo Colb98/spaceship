@@ -895,7 +895,7 @@ Sizes are length x span x height in metres, with spines, claws and icicles. Pain
 | `prop_sensor`         | 11 x 11 x 16    | 6,062     | `sensor`          | `rescue_props.py`     |
 | `ship_freighter`      | 95 x 38 x 32    | 28,962    | `freighter`       | `ship_freighter.py`   |
 | `ship_tanker`         | 95 x 38 x 32    | 38,168    | `freighter`       | `ship_freighter.py`   |
-| `boss_forge_titan`    | 157 x 278 x 351 | 425,574   | `alienForge`      | `boss_forge_titan.py` |
+| `boss_forge_titan`    | 157 x 278 x 351 | 425,363   | `alienForge`      | `boss_forge_titan.py` |
 | `alien_smelter`       | 151 x 151 x 125 | 39,509    | `alienForge`      | `alien_forge.py`      |
 | `alien_sunshade`      | 54 x 355 x 355  | 28,216    | `alienForge`      | `alien_forge.py`      |
 | `forge_core`          | 17.5 across     | 4,453     | `alienForgeSmall` | `forge_props.py`      |
