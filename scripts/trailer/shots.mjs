@@ -603,6 +603,7 @@ export const SHOTS = {
       [0.86, 'impactMetal', 1],
     ],
     sub: 16,
+    isUnmarked: true,
     mission: '2-5',
     seconds: 1.5,
     skip: 11.55,
@@ -651,6 +652,7 @@ export const SHOTS = {
     to: [1.1, 0.0, -0.1],
   }),
   revenant: boss({
+    isUnmarked: true,
     mission: '6-5',
     skip: 15,
     from: [0.9, 0.5, 1.6],
@@ -665,6 +667,7 @@ export const SHOTS = {
     to: [-1.2, 0.3, 0.9],
   }),
   weaver: boss({
+    isUnmarked: true,
     mission: '8-5',
     skip: 20,
     from: [0.95, -0.7, 0.8],
@@ -1406,6 +1409,7 @@ export const SHOTS = {
     to: [56, 22, 46],
   }),
   claw: tear({
+    isUnmarked: true,
     mission: '6-5',
     skip: 15,
     part: 'claw',

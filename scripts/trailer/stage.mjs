@@ -140,6 +140,7 @@ function program(gl, vertex, fragment) {
  *   exposure    factor on the light, for things that hide in the dark
  *   isDustless  without the dust that rushes past
  *   isClean     without the red warnings
+ *   isUnmarked  without the gold on what can be shot: bosses in their own colours
  *   speed       factor on time, or (t) => factor
  */
 export class Stage {
@@ -159,6 +160,16 @@ export class Stage {
     this.uploads = [];
     this.dooms = [];
     this.isFilming = false;
+  }
+
+  /** Takes the gold off everything there is now, for good. */
+  unmark() {
+    for (const { model } of this.scene.views.views.values()) {
+      for (const part of model.parts.values()) {
+        part.setLure(0);
+        part.setLure = () => {};
+      }
+    }
   }
 
   get boss() {
@@ -420,6 +431,7 @@ export class Stage {
       this.run(shot.settle);
       this.isSettling = false;
     }
+    if (shot.isUnmarked) this.unmark();
     this.time = 0;
     this.isFilming = true;
     for (let i = 0; i < 60; i++) {
