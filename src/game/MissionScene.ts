@@ -245,7 +245,15 @@ export class MissionScene {
       if (entityId === player.id) rig.carry(turn);
     });
 
-    const places = await PlaceViews.create(world, scene, system, views, kinds, settings.quality);
+    const places = await PlaceViews.create(
+      world,
+      scene,
+      system,
+      views,
+      library,
+      kinds,
+      settings.quality,
+    );
 
     const hud = new Hud(overlay);
     const hologram = new ShipHologram(engine.engine);

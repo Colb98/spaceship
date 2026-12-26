@@ -104,6 +104,15 @@ export const PAINTS = {
     detailScale: 1.7,
     grime: 0.3,
   },
+  /** Mycelion: hide the colour of wet bark over raw flesh, green light in the pores. */
+  mycelion: {
+    shell: new Color3(0.098, 0.105, 0.066),
+    veins: 0.8,
+    strip: new Color3(0.2, 1, 0.32),
+    stripIntensity: 4.5,
+    detailScale: 7,
+    grime: 0.4,
+  },
   /** Blinkers: hewn plates, smooth and black, around the ultraviolet light of a rift. */
   alienRift: {
     shell: new Color3(0.05, 0.045, 0.105),

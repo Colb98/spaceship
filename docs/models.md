@@ -370,6 +370,14 @@ meaning: what glows amber is worth a shot, what glows green is harmless.
   when the node is dead. The heart hangs from the roof of the stomach.
 - The spore mines are `alien_mine`. A variant with a stalk and a green shimmer would suit them.
 
+### Mycelion
+
+The body of the boss breathes, so `LivingTunnelView` draws it from `src/world/gen/places/stomach.ts` and
+`LimbView` its arms. What is solid on him is the model `mycelion_crown`: hooks and teeth around the
+maw, a ruff of gills, claws that hold the nodes, thorns, shelves, roots. Its origin is the middle of
+the stomach and the maw looks towards -Z. The script repeats the profile of the stomach: change both.
+`LivingViews` puts it in place, lets it breathe light and burns it as the heart loses strength.
+
 ## Chapter 5, Prism Expanse
 
 Zones are given as name, shape and place in game space (x right, y up, z forward, metres).

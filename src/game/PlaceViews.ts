@@ -8,6 +8,7 @@ import { clamp } from '@/gameplay/mathUtils';
 import type { World } from '@/gameplay/World';
 import type { QualityLevel } from '@/vfx/RenderPipeline';
 import type { EntityViews } from '@/view/EntityViews';
+import type { ModelLibrary } from '@/view/ModelLibrary';
 import { LivingTunnelView } from '@/world/render/places/LivingTunnelView';
 import { MothershipView } from '@/world/render/places/MothershipView';
 import type { PlaceView, Shelter } from '@/world/render/places/PlaceView';
@@ -50,6 +51,7 @@ export class PlaceViews {
     scene: Scene,
     system: SystemView,
     views: EntityViews,
+    library: ModelLibrary,
     kinds: readonly string[],
     quality: QualityLevel,
   ): Promise<PlaceViews> {
@@ -70,7 +72,7 @@ export class PlaceViews {
           MothershipView.create(scene, ship, placement, sun, undefined, quality),
         ),
     );
-    const living = hasLivingThings(kinds) ? new LivingViews(world, scene, system) : null;
+    const living = hasLivingThings(kinds) ? new LivingViews(world, scene, system, library) : null;
     const graveyard = belongsToGraveyard(world, kinds)
       ? new GraveyardViews(world, scene, views)
       : null;

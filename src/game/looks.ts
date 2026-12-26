@@ -54,5 +54,7 @@ export function modelsFor(kinds: readonly string[], hull: HullId): ModelName[] {
     const model = modelFor(kind);
     if (model) names.add(model);
   }
+  // He has no model of his own name: LivingViews puts these parts onto his breathing body.
+  if (kinds.includes('boss_mycelion')) names.add('mycelion_crown');
   return [...names];
 }

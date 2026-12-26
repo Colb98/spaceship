@@ -11,6 +11,7 @@ import { SporeField } from '@/gameplay/hazards/SporeField';
 import { SporeBlister } from '@/gameplay/InfectedStation';
 import { dampFactor, rotateToRef, smoothstep } from '@/gameplay/mathUtils';
 import type { World } from '@/gameplay/World';
+import type { ModelInstance, ModelLibrary } from '@/view/ModelLibrary';
 import { createLimb, LimbView } from '@/world/render/places/LimbView';
 import type { Limb } from '@/world/render/places/LimbView';
 import { MarkLights } from '@/world/render/places/MarkLights';
@@ -63,11 +64,14 @@ export class LivingViews {
   private readonly grazers = new Map<number, Limb[]>();
   private arms: Limb[] = [];
   private feelers: Limb[] = [];
+  /** Teeth, thorns and roots of Mycelion. They stay when he is dead. */
+  private crown: { boss: Mycelion; model: ModelInstance } | null = null;
 
   constructor(
     private readonly world: World,
     scene: Scene,
     system: SystemView,
+    private readonly library: ModelLibrary,
   ) {
     const { star } = system.description;
     const sun = {
@@ -103,6 +107,7 @@ export class LivingViews {
         organs.add(place, out, entity.radius * ORGAN_SHARE, entity.id);
       }
     }
+    this.updateCrown();
     this.forget(this.nests);
     this.forget(this.grazers);
     const field = world.hazards.find((hazard) => hazard instanceof SporeField);
@@ -120,6 +125,15 @@ export class LivingViews {
     this.organs.dispose();
     this.lanterns.dispose();
     this.marks.dispose();
+  }
+
+  private updateCrown(): void {
+    if (!this.crown) return;
+    const { boss, model } = this.crown;
+    const left = boss.isAlive ? boss.parts.conditionOf('heart') : 0;
+    const breath = 0.75 + 0.25 * Math.sin(this.world.time * 1.7);
+    model.setStripGlow(boss.isAlive ? breath : 0.05);
+    for (const part of model.parts.values()) part.setDamage(0.75 * (1 - left));
   }
 
   private forget(known: Map<number, Limb[]>): void {
@@ -259,7 +273,11 @@ export class LivingViews {
   }
 
   private drawMycelion(boss: Mycelion, dt: number): void {
-    const { world } = this;
+    const { world, library } = this;
+    if (!this.crown && library.isLoaded('mycelion_crown')) {
+      this.crown = { boss, model: library.create('mycelion_crown') };
+      this.crown.model.root.position.copyFrom(boss.position);
+    }
     if (this.arms.length === 0) {
       this.arms = Array.from({ length: NODES }, () => createLimb(19, 5, { swelling: 4 }));
       this.feelers = Array.from({ length: FEELERS }, () => createLimb(8, 1.6, { swelling: 1.5 }));

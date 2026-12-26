@@ -50,6 +50,7 @@ import burningTankUrl from '@assets/models/burning_tank.glb?url';
 import forgeCoreUrl from '@assets/models/forge_core.glb?url';
 import iceChunkUrl from '@assets/models/ice_chunk.glb?url';
 import iceClampUrl from '@assets/models/ice_clamp.glb?url';
+import mycelionCrownUrl from '@assets/models/mycelion_crown.glb?url';
 import pickupCoreUrl from '@assets/models/pickup_core.glb?url';
 import pickupScrapUrl from '@assets/models/pickup_scrap.glb?url';
 import playerGunshipUrl from '@assets/models/player_gunship.glb?url';
@@ -148,6 +149,8 @@ const MODELS = {
   /** Chapter 8. The claws are three copies of one part; the ring is made for a mouth of radius 1. */
   alien_anchor: { url: alienAnchorUrl, paint: 'alienRiftAnchor' },
   prop_portal: { url: propPortalUrl, paint: 'riftGate' },
+  /** Teeth, thorns and roots of Mycelion; his body is drawn by LivingTunnelView. */
+  mycelion_crown: { url: mycelionCrownUrl, paint: 'mycelion' },
   boss_riftweaver: { url: bossRiftweaverUrl, paint: 'alienRiftLarge' },
   /** Chapter 9. Machines of the fortress ring: the origin is the foot. */
   alien_turret: { url: alienTurretUrl, paint: 'alienCitadel' },
