@@ -3,7 +3,22 @@ import type { PartState, ShipPartId } from './parts';
 /** Something the HUD marks in the world. Screen positions are in CSS pixels. */
 export interface HudMarker {
   id: number;
-  kind: 'enemy' | 'elite' | 'boss' | 'objective' | 'station' | 'pickup' | 'ally' | 'danger';
+  kind:
+    | 'enemy'
+    | 'elite'
+    | 'boss'
+    /** A place to fly to. */
+    | 'objective'
+    /** Something harmless that has to be shot. */
+    | 'target'
+    /** What the light of a lighthouse has to reach. Shots do nothing to it. */
+    | 'lightGoal'
+    /** A place where a storm or a beam cannot reach the ship. */
+    | 'cover'
+    | 'station'
+    | 'pickup'
+    | 'ally'
+    | 'danger';
   x: number;
   y: number;
   /** False when behind the camera or outside the frame: draw an arrow at the edge instead. */
@@ -16,6 +31,8 @@ export interface HudMarker {
   label?: string;
   /** Has parts of its own to aim at: the mark stands above it and frames nothing. */
   isLarge?: boolean;
+  /** Gold brackets in space are around it already, this many CSS pixels wide from the middle. */
+  frame?: number;
 }
 
 /** One dot on the radar, in the frame of the pilot: x right, y up, z ahead, from -1 to 1. */
@@ -74,6 +91,16 @@ export interface HudMessage {
   /** Portrait and name key, for example `commander`. */
   speaker: string;
   text: string;
+}
+
+/** One of several jobs of an objective. */
+export interface HudJob {
+  /** What to do there: fly to it, shoot at it, or only wait. */
+  cue: 'fly' | 'shoot' | 'wait';
+  text: string;
+  /** For example `1/3`. */
+  count: string;
+  isDone: boolean;
 }
 
 /** Short sign about the situation of the ship, for example `shade`. */
@@ -144,7 +171,13 @@ export interface HudState {
   targetName: string | null;
   radar: readonly RadarContact[];
 
-  objective: { title: string; detail: string; progress: number | null } | null;
+  objective: {
+    title: string;
+    detail: string;
+    progress: number | null;
+    /** Several jobs at once, each with the sign that its marks in space carry. */
+    jobs?: readonly HudJob[];
+  } | null;
   bonusObjective: { title: string; isDone: boolean; isFailed: boolean } | null;
   /** Seconds left, or null when the mission has no clock. */
   countdown: number | null;

@@ -34,6 +34,7 @@
   --text-faint: #7d95a1;
   --cyan: #6fe3ff;
   --amber: #ffb84d;
+  --safe: #6dffae;
   --alien: #d98bff;
   /* Condition of a part, from intact to broken. */
   --state-0: #6fe3ff;

@@ -12,6 +12,7 @@ import { Mirage, WardenMirror } from '@/gameplay/enemies/PrismWarden';
 import { TempestTwin } from '@/gameplay/enemies/TempestTwins';
 import type { Entity } from '@/gameplay/Entity';
 import { clamp, forwardToRef, rotationErrorToRef, unrotateToRef } from '@/gameplay/mathUtils';
+import { asksForShots } from '@/gameplay/Mission';
 import type { Mission } from '@/gameplay/Mission';
 import { Station } from '@/gameplay/Station';
 import { isHidden } from '@/gameplay/Visibility';
@@ -27,6 +28,8 @@ const TWINS_NAME: Text = { vi: 'Tempest Twins', en: 'Tempest Twins' };
 /** Enemies further away than this get no marker of their own. */
 const MARKER_RANGE = 3200;
 const EDGE_MARGIN = 42;
+/** Brackets in space are never smaller than this, CSS pixels. */
+const LEAST_FRAME = 13;
 /** The mark of a large enemy hovers this far above its middle: share of its radius, of the view. */
 const ABOVE = { hull: 0.72, pixels: 30, view: 0.32 } as const;
 /** A covered part is named from this strength on, and until the sign has faded. */
@@ -49,6 +52,8 @@ const SCENERY: ReadonlySet<string> = new Set(['alien_plate', 'boulder']);
 /** Fills one HudState object per frame from the simulation, as seen through the camera. */
 export class HudStateBuilder {
   readonly state: HudState;
+  /** Points out where a storm or a beam cannot reach the ship. */
+  showsCover = true;
   private readonly markers: HudMarker[] = [];
   private readonly radar: RadarContact[] = [];
   private readonly viewProjection = new Matrix();
@@ -139,13 +144,20 @@ export class HudStateBuilder {
     const { player, world } = mission;
     markers.length = 0;
     const marked = new Set<Entity>();
-    for (const { target, kind, label } of mission.markers) {
+    for (const entry of mission.markers) {
+      const { target, label, spot } = entry;
+      if (entry.kind === 'cover' && !(this.showsCover && label)) continue;
       const isPlace = target instanceof Vector3;
       if (!isPlace) {
-        if (!target.isAlive) continue;
+        // An enemy that is only pointed out keeps the sign of an enemy.
+        if (!target.isAlive || (entry.kind === 'target' && target.faction === 'alien')) continue;
         marked.add(target);
       }
-      const marker = this.project(isPlace ? target : target.position, kind);
+      const isLit = entry.cue === 'light';
+      const kind = asksForShots(entry) ? 'target' : isLit ? 'lightGoal' : entry.kind;
+      const place = isPlace ? target : (spot?.position ?? target.position);
+      const marker = this.project(place, kind);
+      if (kind === 'target' && !isPlace) marker.frame = this.frameOf(target);
       marker.id = isPlace ? -1 - markers.length : target.id;
       marker.isTargeted = !isPlace && target.id === player.targetId;
       if (label) marker.label = this.text(label);
@@ -179,6 +191,15 @@ export class HudStateBuilder {
       marker.id = -10_000 - id;
       markers.push(marker);
     }
+  }
+
+  /** Radius of the brackets in space, 0 while there are none and the display draws its own. */
+  private frameOf(entity: Entity): number {
+    for (const { entity: owner, presence, girth, distance } of this.spots?.spots ?? NO_SPOTS) {
+      if (owner !== entity || presence < 0.5) continue;
+      return Math.max(girth * this.pixelsPerMetre(distance), LEAST_FRAME);
+    }
+    return 0;
   }
 
   /** What stood in the middle of a large hull would only look like the place to shoot at. */
@@ -239,26 +260,30 @@ export class HudStateBuilder {
     for (const entity of world.entities) {
       if (!entity.isAlive || entity === player || isHidden(world, entity)) continue;
       if (SCENERY.has(entity.kind)) continue;
-      const kind: RadarContact['kind'] =
-        // The images of the Prism Warden must not give themselves away on the radar.
-        entity instanceof Boss || entity instanceof Mirage
-          ? 'boss'
-          : entity.faction === 'alien' || UNMARKED.has(entity.kind)
-            ? entity.boundingRadius > 40
-              ? 'elite'
-              : entity.kind === 'alien_mine'
-                ? 'danger'
-                : 'enemy'
-            : entity instanceof Station
-              ? 'station'
-              : 'ally';
+      const kind = this.radarKindOf(entity);
       const distance = Vector3.Distance(entity.position, player.position);
       if (distance > RADAR_RANGE && kind !== 'boss' && kind !== 'station') continue;
       add(entity.id, kind, entity.position);
     }
-    for (const { target, kind } of mission.markers) {
-      if (target instanceof Vector3) add(-1 - radar.length, kind, target);
+    for (const marker of mission.markers) {
+      const { target, kind } = marker;
+      if (kind === 'cover' && !(this.showsCover && marker.label)) continue;
+      const isShot = asksForShots(marker);
+      if (target instanceof Vector3) add(-1 - radar.length, isShot ? 'target' : kind, target);
     }
+  }
+
+  private radarKindOf(entity: Entity): RadarContact['kind'] {
+    // The images of the Prism Warden must not give themselves away on the radar.
+    if (entity instanceof Boss || entity instanceof Mirage) return 'boss';
+    if (entity.faction === 'alien' || UNMARKED.has(entity.kind)) {
+      if (entity.boundingRadius > 40) return 'elite';
+      return entity.kind === 'alien_mine' ? 'danger' : 'enemy';
+    }
+    for (const marker of this.mission.markers) {
+      if (marker.target === entity && asksForShots(marker)) return 'target';
+    }
+    return entity instanceof Station ? 'station' : 'ally';
   }
 
   private updateTarget(): void {
@@ -396,6 +421,7 @@ export class HudStateBuilder {
       title: this.text(objective.title),
       detail: this.text(objective.detail),
       progress: objective.progress?.() ?? null,
+      jobs: objective.jobs.map((job) => ({ ...job, text: this.text(job.text) })),
     };
     state.bonusObjective = {
       title: this.text(def.bonus),

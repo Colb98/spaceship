@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { createPilotCommand } from '@/contracts/command';
 import { Broodmother } from '@/gameplay/enemies/Broodmother';
 import { lookRotationToRef } from '@/gameplay/mathUtils';
+import type { MissionMarker } from '@/gameplay/Mission';
 import { PlayerShip } from '@/gameplay/PlayerShip';
+import { Prop } from '@/gameplay/Prop';
 import { World } from '@/gameplay/World';
 
 import { SpotTracker } from './SpotTracker';
@@ -88,6 +90,37 @@ describe('marks on weak spots', () => {
     // Along the picture, not into it.
     expect(Math.abs(tracker.wayRound.direction.x)).toBeLessThan(0.2);
     scene.look(new Vector3(-700, 0, 20), new Vector3(0, 0, 20), 2);
+    expect(tracker.wayRound.strength).toBeLessThan(0.1);
+  });
+
+  it('puts the same brackets around something harmless that the mission wants shot', () => {
+    const { world, player, tracker } = new Scene();
+    const crate = world.spawn(new Prop('prop_clamp', 9));
+    crate.teleport(new Vector3(0, 900, -400));
+    const eye = new Vector3(0, 900, -800);
+    const update = (): void => {
+      for (let i = 0; i < 60; i++) tracker.update(eye, Vector3.Forward(), PIXEL, 1, 1 / 60);
+    };
+    const mark = (): TrackedSpot | undefined =>
+      tracker.spots.find(({ entity }) => entity === crate);
+    const hit = (): void => {
+      const [at, up] = [crate.position.clone(), Vector3.Up()];
+      world.damageEntity(crate, 'hull', 5, 'kinetic', at, up, up, player.id);
+    };
+    update();
+    hit();
+    expect(mark()).toBeUndefined();
+    expect(tracker.hits).toBe(0);
+    // A place to visit gets no brackets, a target does, and each shot at it is answered.
+    const marker: MissionMarker = { kind: 'objective', target: crate, label: null };
+    tracker.markers = [marker];
+    update();
+    expect(mark()).toBeUndefined();
+    marker.isTarget = true;
+    update();
+    hit();
+    expect(mark()?.presence).toBeGreaterThan(0.9);
+    expect(tracker.hits).toBe(1);
     expect(tracker.wayRound.strength).toBeLessThan(0.1);
   });
 

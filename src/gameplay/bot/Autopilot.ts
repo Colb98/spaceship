@@ -1073,7 +1073,8 @@ export class Autopilot {
     dt: number,
     fire?: FireWave,
     marker = this.mission.markers.find(
-      ({ kind, target }) => kind !== 'station' && (target instanceof Vector3 || target.isAlive),
+      ({ kind, target }) =>
+        kind !== 'station' && kind !== 'target' && (target instanceof Vector3 || target.isAlive),
     ),
   ): void {
     const { command } = this;

@@ -9,6 +9,7 @@ import type { AbilitySlot } from '@/gameplay/abilities';
 import { closestOnSegmentToRef } from '@/gameplay/collision';
 import type { Entity } from '@/gameplay/Entity';
 import { forwardToRef } from '@/gameplay/mathUtils';
+import { asksForShots } from '@/gameplay/Mission';
 import type { Mission } from '@/gameplay/Mission';
 import { Station } from '@/gameplay/Station';
 import type { StationService } from '@/gameplay/Station';
@@ -52,6 +53,8 @@ interface Lesson {
 }
 
 const NEAR = 1100;
+/** Metres at which a thing to shoot at has its brackets, and is worth a word. */
+const MARKED_NEAR = 1500;
 
 /** From the most pressing to the least. Each one is shown once, in the moment it is about. */
 const LESSONS: readonly Lesson[] = [
@@ -101,6 +104,15 @@ const LESSONS: readonly Lesson[] = [
     isDue: (coach) => coach.countEnemies(NEAR) > 0,
     control: 'firePrimary',
     seconds: 12,
+  },
+  {
+    id: 'targetMark',
+    text: t(
+      'Khung vàng là thứ cần bắn. Hình thoi vàng là nơi cần bay tới.',
+      'Gold brackets mark what to shoot. A gold diamond marks where to fly.',
+    ),
+    isDue: (coach) => coach.isTargetNear,
+    seconds: 7,
   },
   {
     id: 'boost',
@@ -263,6 +275,8 @@ export class Coach {
   isInRed = false;
   isTailed = false;
   isLowOnFuel = false;
+  /** Something that the mission wants shot is close by. */
+  isTargetNear = false;
   /** Metres to the objective, or 0. */
   wayToGo = 0;
 
@@ -448,6 +462,10 @@ export class Coach {
     const place = goal instanceof Vector3 ? goal : goal?.position;
     this.wayToGo = place ? Vector3.Distance(place, player.position) : 0;
     this.isLowOnFuel = player.flight.fuel < player.flight.stats.fuelCapacity * 0.25;
+    this.isTargetNear = markers.some((marker) => {
+      const at = marker.target instanceof Vector3 ? marker.target : marker.target.position;
+      return asksForShots(marker) && Vector3.Distance(at, player.position) < MARKED_NEAR;
+    });
     this.isInRed = world.telegraphs.active.some(
       ({ shape, ownerId }) =>
         world.entity(ownerId)?.faction !== 'player' && isInside(shape, player.position, 25),

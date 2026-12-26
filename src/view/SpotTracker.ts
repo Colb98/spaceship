@@ -8,8 +8,10 @@ import { LeviathanSegment } from '@/gameplay/enemies/LeviathanSegment';
 import { Mirage, PrismWarden, WardenMirror } from '@/gameplay/enemies/PrismWarden';
 import type { Entity } from '@/gameplay/Entity';
 import { clamp, damp } from '@/gameplay/mathUtils';
+import { asksForShots } from '@/gameplay/Mission';
+import type { MissionMarker } from '@/gameplay/Mission';
 import { isHidden } from '@/gameplay/Visibility';
-import { OPEN_ARMOUR, weakSpotsToRef } from '@/gameplay/weakSpots';
+import { hasWeakSpots, OPEN_ARMOUR, weakSpotsToRef } from '@/gameplay/weakSpots';
 import type { WeakSpot } from '@/gameplay/weakSpots';
 import type { World } from '@/gameplay/World';
 
@@ -39,6 +41,10 @@ const GAZE_CONE = 0.06;
 const LOST_SECONDS = 0.5;
 /** Seconds for which a part stays in focus when the crosshair or a wreck slips past. */
 const HOLD_SECONDS = 0.14;
+/** Girth of the brackets around something harmless, as a share of its bounds. */
+const TASK_GIRTH = 0.85;
+/** A shot at one side of a thing counts from this many radii of that side on. */
+const TASK_NEAR = 1.7;
 /** A frame is late by no more than this, seconds. */
 const LONGEST_STEP = 0.1;
 
@@ -64,6 +70,8 @@ export interface TrackedSpot extends WeakSpot {
   distance: number;
   /** Radians between it and the crosshair, minus half of its own size. */
   angle: number;
+  /** No enemy: the mission asks to shoot it, see `Mission.markTarget`. */
+  isTask: boolean;
 }
 
 interface Entry extends TrackedSpot {
@@ -103,6 +111,9 @@ export class SpotTracker {
   /** The last enemy that shrugged a shot off, 0 for none. */
   wastedOn = 0;
 
+  /** Marks of the mission. Those that ask for shots get the same brackets as parts of a boss. */
+  markers: readonly MissionMarker[] = [];
+
   private readonly entries: Entry[] = [];
   private readonly spare: Entry[] = [];
   private readonly found: WeakSpot[] = [];
@@ -116,10 +127,19 @@ export class SpotTracker {
 
   constructor(private readonly world: World) {
     this.spots = this.entries;
-    this.unsubscribe = world.events.on('hit', ({ targetId, part, sourceId, damage }) => {
+    this.unsubscribe = world.events.on('hit', ({ targetId, part, sourceId, damage, position }) => {
       const { player } = world;
       if (!player || sourceId !== player.id || damage === 'collision') return;
       const target = world.entity(targetId);
+      const task = target && this.taskOf(target);
+      if (task) {
+        const reach = task.spot ? task.spot.radius * TASK_NEAR : Infinity;
+        if (Vector3.Distance(position, task.spot?.position ?? position) > reach) return;
+        this.hits++;
+        const entry = this.find(target, 'hull');
+        if (entry) entry.hit = 1;
+        return;
+      }
       if (target?.faction !== 'alien' && !(target instanceof LeviathanSegment)) return;
       if (part === undefined) return;
       const { parts } = target;
@@ -146,6 +166,7 @@ export class SpotTracker {
     for (const entity of world.entities) {
       if (this.matters(entity, eye, ahead)) this.collect(entity, blend);
     }
+    for (const marker of this.markers) this.collectTask(marker, blend);
 
     let shut: Entry | null = null;
     let closest = COVER_CONE;
@@ -265,6 +286,7 @@ export class SpotTracker {
     if (entity instanceof WardenMirror) {
       // A plate without parts. It gives way while a beam bends on it.
       whole.position.copyFrom(place);
+      whole.radius = whole.girth = MIRROR_RADIUS;
       whole.isOpen = entity.lit > 0;
       this.track(entity, whole, false);
       return;
@@ -283,7 +305,28 @@ export class SpotTracker {
     }
   }
 
-  private track(entity: Entity, spot: WeakSpot, isWanted: boolean): void {
+  /** Enemies with parts have marks of their own, on what can be hurt. */
+  private isTask(marker: MissionMarker): marker is MissionMarker & { target: Entity } {
+    const { target } = marker;
+    return !(target instanceof Vector3) && asksForShots(marker) && !hasWeakSpots(target);
+  }
+
+  private taskOf(entity: Entity): MissionMarker | undefined {
+    return this.markers.find((marker) => marker.target === entity && this.isTask(marker));
+  }
+
+  private collectTask(marker: MissionMarker, blend: number): void {
+    if (!this.isTask(marker) || !marker.target.isAlive) return;
+    const { target, spot } = marker;
+    if (spot) whole.position.copyFrom(spot.position);
+    else Vector3.LerpToRef(target.previousPosition, target.position, blend, whole.position);
+    whole.radius = spot?.radius ?? target.boundingRadius;
+    whole.girth = spot?.radius ?? target.boundingRadius * TASK_GIRTH;
+    whole.isOpen = true;
+    this.track(target, whole, false, true);
+  }
+
+  private track(entity: Entity, spot: WeakSpot, isWanted: boolean, isTask = false): void {
     let entry = this.find(entity, spot.part);
     if (!entry) {
       entry = this.spare.pop() ?? createEntry();
@@ -303,6 +346,7 @@ export class SpotTracker {
     entry.isVital = spot.isVital;
     entry.isKey = spot.isKey;
     entry.isWanted = isWanted;
+    entry.isTask = isTask;
     entry.state = entity.parts.stateOf(spot.part);
     entry.lastFrame = this.frame;
   }
@@ -407,6 +451,7 @@ export class SpotTracker {
     let closest: Entry | null = null;
     for (const entry of this.entries) {
       if (entry.entity instanceof Boss) return entry.entity;
+      if (entry.isTask) continue;
       if (!closest || entry.angle < closest.angle) closest = entry;
     }
     return closest?.entity ?? null;
@@ -447,16 +492,20 @@ const createEntry = (): Entry => ({
   distance: 0,
   angle: 0,
   isWanted: false,
+  isTask: false,
   lastFrame: 0,
 });
 
-/** A plate of the Warden: one part as large as itself. */
+/** Metres, a plate of the Warden. */
+const MIRROR_RADIUS = 30;
+
+/** Something without parts, marked as one: a plate of the Warden, or a target of the mission. */
 const whole: WeakSpot = {
   part: 'hull',
   zone: 'hull',
   position: new Vector3(),
-  radius: 30,
-  girth: 30,
+  radius: MIRROR_RADIUS,
+  girth: MIRROR_RADIUS,
   isOpen: true,
   isVeiled: false,
   softness: 1,

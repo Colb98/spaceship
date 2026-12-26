@@ -7,6 +7,9 @@ const COLOURS: Readonly<Record<RadarContact['kind'], string>> = {
   elite: '#f3b8ff',
   boss: '#f3b8ff',
   objective: '#ffbe5c',
+  target: '#ffbe5c',
+  lightGoal: '#ffe9b8',
+  cover: '#6dffae',
   station: '#6fe3ff',
   pickup: '#ffe2ae',
   ally: '#a9f0ff',
@@ -102,7 +105,22 @@ function drawContact(
   x: number,
   y: number,
 ): void {
-  if (kind === 'objective' || kind === 'station') {
+  if (kind === 'target') {
+    // Two brackets around a point, as in space.
+    context.lineWidth = 1.4;
+    for (const side of [-1, 1]) {
+      context.beginPath();
+      context.moveTo(x + side * 2, y - 4);
+      context.lineTo(x + side * 4.5, y - 4);
+      context.lineTo(x + side * 4.5, y + 4);
+      context.lineTo(x + side * 2, y + 4);
+      context.stroke();
+    }
+    context.lineWidth = 1;
+    context.fillRect(x - 1, y - 1, 2, 2);
+    return;
+  }
+  if (kind === 'objective' || kind === 'station' || kind === 'cover') {
     context.lineWidth = 1.6;
     const r = 4;
     context.beginPath();

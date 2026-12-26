@@ -54,6 +54,28 @@ in space, the panel of the boss and the light on the model all follow it.
 - The first goal and radio line about such an enemy say what the marked parts look like.
 - How the model has to look: docs/models.md, "Light that says where to shoot".
 
+## What a mark asks for
+
+A pilot must see from the mark alone what to do there. Each request has its own sign, the same in
+space, on the display, on the radar and in the list of jobs:
+
+| Sign                 | Means                                     | How                                                                       |
+| -------------------- | ----------------------------------------- | ------------------------------------------------------------------------- |
+| Gold brackets        | Shoot this                                | `m.markTarget(entity, label)`, or `m.pointOut(…)` when it is not the goal |
+| Amber diamond        | Fly there, or stay close                  | `m.mark(target, 'objective', label)`                                      |
+| Amber ring of arrows | Fly through this ring                     | the same, with `marker.cue = 'through'` on a `Ring`                       |
+| Lamp                 | Light has to get there, shots do nothing  | the same, with `marker.cue = 'light'`                                     |
+| Green roof and rings | Cover from a solar storm or a pulsar beam | `m.markCover(place, radius, axis, label)`; `startStorms`, `startPulsar`   |
+| Purple               | Enemy                                     | by itself                                                                 |
+
+- The label says what to do in a verb: "Shoot the clamp", "Log: stay close". A bare name is only for
+  things that everybody knows, such as a station.
+- `marker.spot` moves the brackets to one side of a thing, as on the rim of a mirror.
+- Green is for cover and for nothing else, as red is for warnings. Players can turn the signs for
+  cover off, so the radio has to name the danger as well.
+- Several jobs at once: give `m.goal` a list of `MissionJob`, one line each with its sign.
+- The bot goes by `kind`, `order` and `isTarget` and takes no notice of `cue`, `spot` and `shadow`.
+
 ## Balance
 
 `node scripts/campaign.mjs` lets the bot play without a browser, on all processors:

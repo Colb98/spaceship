@@ -222,6 +222,7 @@ export class MissionScene {
       camera: rig.camera,
       ...(def.chapter >= RIFT_CHAPTER && { window: system.createWindow() }),
       isSolid,
+      markers: mission.markers,
     });
     const wells = new WellViews(world, scene, system, library, vfx);
     const effects = new ShipEffects(world, vfx);

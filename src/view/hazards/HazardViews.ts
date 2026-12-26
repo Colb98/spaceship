@@ -7,6 +7,7 @@ import type { GameEvents } from '@/contracts/events';
 import type { Telegraph } from '@/contracts/telegraph';
 import { ThrownBlock } from '@/gameplay/enemies/ThrownBlock';
 import { Leviathan } from '@/gameplay/enemies/Leviathan';
+import type { MissionMarker } from '@/gameplay/Mission';
 import type { World } from '@/gameplay/World';
 import type { ModelInstance } from '@/view/ModelLibrary';
 import { SpotTracker } from '@/view/SpotTracker';
@@ -46,6 +47,7 @@ import { RiftJumps } from './RiftJumps';
 import { RiftRunners } from './RiftRunners';
 import { Searchlights } from './Searchlights';
 import { StormMachines } from './StormMachines';
+import { TaskMarks } from './TaskMarks';
 import { Torpedoes } from './Torpedoes';
 import { WeakSpotMarks } from './WeakSpotMarks';
 import { WeaverViews } from './WeaverViews';
@@ -61,6 +63,8 @@ export interface HazardViewOptions {
   /** From `SystemView.createWindow`. Without it portals and lenses stay unseen. */
   window?: SkyWindow;
   isSolid?: (mesh: AbstractMesh) => boolean;
+  /** Marks of the mission, the list that it keeps up to date. */
+  markers?: readonly MissionMarker[];
 }
 
 /**
@@ -84,6 +88,7 @@ export class HazardViews implements VfxLayer {
   private readonly cruiser: CruiserViews;
   private readonly eclipse: EclipseViews;
   private readonly crown: CrownMachines;
+  private readonly tasks: TaskMarks;
   /** Views that draw some attacks in their own way. The first one that wants it gets it. */
   private readonly claimants: readonly { claims(telegraph: Telegraph): boolean }[];
 
@@ -123,6 +128,9 @@ export class HazardViews implements VfxLayer {
     this.cruiser = new CruiserViews(context);
     this.eclipse = new EclipseViews(context);
     this.crown = new CrownMachines(context, pulses);
+    const { markers = [] } = options;
+    this.spots.markers = markers;
+    this.tasks = new TaskMarks(context, markers);
     this.views = [
       new Clouds(context),
       pulses,
@@ -154,6 +162,7 @@ export class HazardViews implements VfxLayer {
       new Torpedoes(context),
       new Abilities(context, pulses),
       new HullMarks(context),
+      this.tasks,
       new WeakSpotMarks(context, this.spots),
     ];
     this.claimants = [
@@ -171,6 +180,11 @@ export class HazardViews implements VfxLayer {
   /** Metres per second that walls close by add to the feeling of speed, for the camera. */
   get rush(): number {
     return this.bastion.rush;
+  }
+
+  /** Whether the shadows that keep a storm off are marked. */
+  set showsCover(isShown: boolean) {
+    this.tasks.showsCover = isShown;
   }
 
   onLanding(telegraph: Telegraph): boolean {

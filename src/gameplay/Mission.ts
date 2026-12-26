@@ -84,6 +84,30 @@ export interface MissionMarker {
    * a portal) or shoot at it. Guides the bot, which cannot read.
    */
   order?: 'fly' | 'shoot';
+  /**
+   * What the marks in space say, beyond what `kind` does. The bot takes no notice of it.
+   * `shoot`: gold brackets, as on the parts of a boss. `through`: a ring to fly through.
+   * `light`: neither of both, the light of a lamp has to get there.
+   */
+  cue?: 'shoot' | 'through' | 'light';
+  /** The part of the target that is meant, when that is not its middle. */
+  spot?: { position: Vector3; radius: number };
+  /** For `cover`: the shadow there. It runs along `axis`, away from what it protects from. */
+  shadow?: { radius: number; axis: Vector3 };
+}
+
+/** One of several jobs that the pilot may do in any order. */
+export interface MissionJob {
+  cue: 'fly' | 'shoot' | 'wait';
+  text: Text;
+  count: string;
+  isDone: boolean;
+}
+
+/** Whether a marker asks for shots, and not for a visit. */
+export function asksForShots({ kind, cue, order, isTarget }: MissionMarker): boolean {
+  const isPeaceful = kind === 'objective' || kind === 'target';
+  return cue === 'shoot' || isTarget === true || (order === 'shoot' && isPeaceful);
 }
 
 export type MissionStatus = 'running' | 'won' | 'lost';
@@ -110,7 +134,12 @@ export interface MissionChoice {
 export class Mission {
   status: MissionStatus = 'running';
   lossReason: Text | null = null;
-  objective: { title: Text; detail: Text; progress: (() => number) | null } | null = null;
+  objective: {
+    title: Text;
+    detail: Text;
+    progress: (() => number) | null;
+    jobs: readonly MissionJob[];
+  } | null = null;
   message: { speaker: Speaker; text: Text; until: number } | null = null;
   readonly markers: MissionMarker[] = [];
   readonly stations = new Map<string, Station>();
@@ -205,8 +234,13 @@ export class Mission {
     this.watchers.push(look);
   }
 
-  goal(title: Text, detail: Text, progress: (() => number) | null = null): void {
-    this.objective = { title, detail, progress };
+  goal(
+    title: Text,
+    detail: Text,
+    progress: (() => number) | null = null,
+    jobs: readonly MissionJob[] = [],
+  ): void {
+    this.objective = { title, detail, progress, jobs };
   }
 
   /** Asks the pilot to take one of several things. Scripts wait until `choice` is null again. */
@@ -249,6 +283,23 @@ export class Mission {
   markTarget(target: Entity, label: Text | null = null): MissionMarker {
     const marker = this.mark(target, 'objective', label);
     marker.isTarget = true;
+    return marker;
+  }
+
+  /** Puts the gold brackets of a target around something, without making it the next goal. */
+  pointOut(target: Entity, label: Text | null = null): MissionMarker {
+    const marker = this.mark(target, 'target', label);
+    marker.cue = 'shoot';
+    return marker;
+  }
+
+  /**
+   * Shows where nothing can reach the ship: `axis` leads away from the storm or the beam. Without
+   * a label only the shadow itself is drawn, for a ship that is in it already.
+   */
+  markCover(place: Vector3, radius: number, axis: Vector3, label: Text | null): MissionMarker {
+    const marker = this.mark(place, 'cover', label);
+    marker.shadow = { radius, axis };
     return marker;
   }
 

@@ -317,6 +317,61 @@
   --mark: var(--amber);
 }
 
+/* Shoot here: the same brackets and the same gold as on the parts of a boss. */
+.marker-target {
+  --mark: var(--weak);
+}
+
+.marker-lightGoal {
+  --mark: #ffe9b8;
+}
+
+/* Safe here: nothing else on the display is green. */
+.marker-cover {
+  --mark: var(--safe);
+}
+
+.marker-target .marker-label,
+.marker-cover .marker-label {
+  font-weight: 650;
+}
+
+.marker-cover .marker-shape {
+  width: 3.3rem;
+  height: 3.3rem;
+  left: -1.65rem;
+  top: -1.65rem;
+}
+
+.marker-cover .marker-arrow {
+  width: 4rem;
+  height: 4rem;
+  left: -2rem;
+  top: -2rem;
+}
+
+.marker-cover .arrow-second {
+  display: block;
+  animation: danger-run 0.9s linear infinite;
+}
+
+.is-calm .marker-cover .arrow-second {
+  animation: none;
+}
+
+.marker-cover.is-edge .marker-text {
+  top: 1.7rem;
+}
+
+/* The brackets in space hug the thing itself, so the display adds the words only. */
+.marker-target.is-framed:not(.is-edge) .marker-shape {
+  display: none;
+}
+
+.marker.is-mute .marker-text {
+  display: none;
+}
+
 .marker-station,
 .marker-ally {
   --mark: #8be9ff;
@@ -462,7 +517,7 @@
 
 .marker-text {
   position: absolute;
-  top: 1.05rem;
+  top: max(1.05rem, var(--frame, 0px) + 0.45rem);
   left: -8rem;
   width: 16rem;
   display: flex;
@@ -476,7 +531,7 @@
 
 .marker.is-low .marker-text {
   top: auto;
-  bottom: 1.05rem;
+  bottom: max(1.05rem, var(--frame, 0px) + 0.45rem);
 }
 
 .marker-distance {
@@ -750,6 +805,57 @@
 .objective-detail {
   font-weight: 520;
   color: #e0eef3;
+}
+
+.objective-jobs {
+  display: grid;
+  gap: 0.16rem;
+  margin-top: 0.3rem;
+  font-weight: 520;
+  color: #e0eef3;
+}
+
+.objective-jobs:empty {
+  display: none;
+}
+
+.job {
+  display: grid;
+  grid-template-columns: 1.15rem 1fr auto;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.job-sign {
+  width: 1.15rem;
+  height: 1.15rem;
+  overflow: visible;
+}
+
+.job-sign path {
+  fill: none;
+  stroke: var(--amber);
+  stroke-width: 2.6;
+}
+
+.job-shoot .job-sign path {
+  stroke: var(--weak);
+}
+
+.job-wait .job-sign path {
+  stroke: #8be9ff;
+}
+
+.job-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.job.is-done {
+  color: var(--text-faint);
+}
+
+.job.is-done .job-sign path {
+  stroke: var(--cyan);
 }
 
 .objective-track {

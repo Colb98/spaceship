@@ -51,6 +51,8 @@ const ORBITS = [
   { id: 8, kind: 'ally', angle: -0.3, speed: 0.05, height: -0.05, range: 0.35 },
   { id: 9, kind: 'station', angle: -0.42, speed: 0.004, height: 0.16, range: 0.95 },
   { id: 10, kind: 'objective', angle: 1.35, speed: 0.01, height: 0.05, range: 0.9 },
+  { id: 11, kind: 'target', angle: 0.3, speed: 0.01, height: 0.3, range: 0.8 },
+  { id: 12, kind: 'cover', angle: -1.9, speed: 0.02, height: 0.1, range: 0.25 },
 ] as const satisfies readonly {
   id: number;
   kind: HudMarker['kind'];
@@ -182,6 +184,8 @@ export class FakeFlight {
         isTargeted: orbit.id === 1,
         ...(orbit.kind === 'station' ? { label: pick('Trạm nhiên liệu', 'Fuel station') } : {}),
         ...(orbit.kind === 'objective' ? { label: pick('Tín hiệu lạ', 'Strange signal') } : {}),
+        ...(orbit.kind === 'target' ? { label: pick('Bắn chốt', 'Shoot the clamp') } : {}),
+        ...(orbit.kind === 'cover' ? { label: pick('Nấp vào đây', 'Take cover') } : {}),
       });
     }
     state.markers = markers;
