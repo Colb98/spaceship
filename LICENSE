@@ -1,0 +1,25 @@
+Copyright (c) 2026 ColB98. All rights reserved.
+
+This repository, including its source code, models, textures, images, texts,
+documentation and builds (the "Work"), is proprietary. It is published for
+viewing only.
+
+No permission is granted to use, copy, modify, merge, publish, distribute,
+sublicense, sell or create derivative works of the Work, in whole or in part,
+without prior written permission from the copyright holder. This does not limit
+the rights that GitHub's Terms of Service give to other GitHub users, such as
+viewing and forking a public repository on GitHub.
+
+THE WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.
+IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY ARISING FROM THE WORK OR ITS USE.
+
+Third-party material
+
+The terms above do not apply to material of others, which stays under its own
+license:
+
+- Babylon.js (@babylonjs/core, @babylonjs/loaders): Apache License 2.0
+- Saira font (@fontsource-variable/saira): SIL Open Font License 1.1
+- Music and sound recordings listed in art/audio/CREDITS.md: CC0 1.0
+- Other npm packages: the license stated in each package
