@@ -147,6 +147,9 @@ export const vi = {
   'settings.reset': 'Về mặc định',
   'settings.hints': 'Chỉ dẫn phím',
   'settings.hintsHint': 'Nhắc cách điều khiển đúng lúc cần tới lần đầu.',
+  'settings.coverMarks': 'Chỉ chỗ nấp',
+  'settings.coverMarksHint':
+    'Dấu xanh lục dẫn tới bóng che bão mặt trời và tia sao neutron. Tắt đi thì bạn tự tìm chỗ nấp.',
   'settings.repeatHints': 'Xem lại các chỉ dẫn',
   'settings.repeatHintsButton': 'Nhắc lại từ đầu',
   'settings.repeatHintsDone': 'Sẽ nhắc lại ở chuyến bay tới',

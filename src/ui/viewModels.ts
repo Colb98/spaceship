@@ -244,6 +244,8 @@ export interface GameSettings {
   hints: boolean;
   /** The list of keys at the right edge while flying. */
   keyList: boolean;
+  /** Points out the shadows that keep solar storms and the beam of a pulsar off. */
+  coverMarks: boolean;
   /** 0.7 to 1.4. */
   agility: number;
   /** 0.8 to 1.5. */
@@ -271,6 +273,7 @@ export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
   rumble: 0.8,
   hints: true,
   keyList: true,
+  coverMarks: true,
   agility: 1,
   cameraDistance: 1,
   aimAssist: 0.5,

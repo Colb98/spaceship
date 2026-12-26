@@ -25,6 +25,10 @@ const LOAD_BURN = 14;
 const BLIND_SECONDS = 1.3;
 /** Places around a ship that are looked at for cover: directions times distances. */
 const SEARCH = [28, 55, 95, 150, 230] as const;
+/** Metres to the wrecks behind which a pilot looks for cover without being told. */
+const COVER_RANGE = 1100;
+/** Radii that are tried to see how wide a shadow is. The first one just holds a ship. */
+const COVER_WIDTHS = [15, 24, 36, 52, 75, 105] as const;
 
 export interface BeamPlan {
   /** Seconds until the beam reaches the middle of the area for the first time. */
@@ -115,8 +119,8 @@ export class PulsarBeam implements Hazard {
     return false;
   }
 
-  /** A free place near `point` where metal keeps the beam off, or null. */
-  findCover(world: World, point: Vector3, self: Entity): Vector3 | null {
+  /** A free place where metal keeps the beam off, no more than `range` from `point`, or null. */
+  findCover(world: World, point: Vector3, self: Entity, range = COVER_RANGE): Vector3 | null {
     if (this.isCovered(world, point, self)) return point.clone();
     for (const distance of SEARCH) {
       for (const direction of DIRECTIONS) {
@@ -129,7 +133,7 @@ export class PulsarBeam implements Hazard {
     }
     // Further away: the shadow side of a large piece.
     let best: Vector3 | null = null;
-    let nearest = 1100;
+    let nearest = range;
     for (const rock of [...world.obstacles.near(point, nearest)]) {
       if (rock.shapes || rock.radius < 34) continue;
       this.star.scaleToRef(-(rock.radius + 32), spot).addInPlace(rock.position);
@@ -139,6 +143,22 @@ export class PulsarBeam implements Hazard {
       best = spot.clone();
     }
     return best;
+  }
+
+  /** Radius of the shadow around a covered place, metres. */
+  widthOfCover(world: World, place: Vector3, self: Entity): number {
+    Vector3.CrossToRef(this.star, this.way, across);
+    let radius: number = COVER_WIDTHS[0];
+    for (const wide of COVER_WIDTHS) {
+      for (const side of [this.way, across]) {
+        for (const sign of [-wide, wide]) {
+          side.scaleToRef(sign, spot).addInPlace(place);
+          if (!this.isCovered(world, spot, self)) return radius;
+        }
+      }
+      radius = wide;
+    }
+    return radius;
   }
 
   step(world: World, dt: number): void {
@@ -202,4 +222,5 @@ const DIRECTIONS = Array.from({ length: 26 }, (_, i) => {
 const from = new Vector3();
 const to = new Vector3();
 const spot = new Vector3();
+const across = new Vector3();
 const contact = new Contact();

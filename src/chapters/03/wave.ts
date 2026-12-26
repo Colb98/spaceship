@@ -222,7 +222,8 @@ export const wave: MissionDef = {
     m.bonusDone = saved === PODS;
 
     wave.speed = LAST_WAVE_SPEED;
-    m.mark(SHELTER, 'objective', t('Bóng của Anvil', 'Shadow of the Anvil'));
+    const refuge = m.mark(SHELTER, 'objective', t('Bóng của Anvil', 'Shadow of the Anvil'));
+    refuge.shadow = { radius: ANVIL.radius * 0.9, axis: AWAY_FROM_SUN };
     m.goal(
       t('Nấp sau khối đá Anvil', 'Hide behind the Anvil'),
       t('Dừng lại trong bóng của nó', 'Stop inside its shadow'),

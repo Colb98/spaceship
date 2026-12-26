@@ -319,6 +319,9 @@ export class MissionScene {
     this.vfx.isCalm = settings.flashReduction;
     this.vfx.setDangerColour(settings.dangerColour);
     this.hudBuilder.language = settings.language;
+    this.hudBuilder.showsCover = settings.coverMarks;
+    this.hazards.showsCover = settings.coverMarks;
+    this.coach.showsCover = settings.coverMarks;
   }
 
   update(frameSeconds: number): void {

@@ -69,6 +69,10 @@ describe('pulsar beam', () => {
     const cover = beam.findCover(world, new Vector3(260, 0, -200), player);
     if (!cover) throw new Error('No cover found');
     expect(beam.isCovered(world, cover)).toBe(true);
+    // The marks show how much room there is: about as much as the wreck is wide.
+    const room = beam.widthOfCover(world, new Vector3(0, 0, -300), player);
+    expect(room).toBeGreaterThan(45);
+    expect(room).toBeLessThanOrEqual(80);
   });
 });
 

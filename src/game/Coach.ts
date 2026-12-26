@@ -69,6 +69,17 @@ const LESSONS: readonly Lesson[] = [
     isUrgent: true,
   },
   {
+    id: 'coverMark',
+    text: t(
+      'Dấu xanh lục chỉ chỗ nấp. Bay vào vòng xanh và ở yên đó tới khi an toàn.',
+      'The green sign leads to cover. Fly into the green ring and stay there until it is over.',
+    ),
+    isDue: (coach) =>
+      coach.showsCover && coach.mission.markers.some(({ kind }) => kind === 'cover'),
+    seconds: 6,
+    isUrgent: true,
+  },
+  {
     id: 'repairKit',
     text: t(
       '{repairKit} dùng bộ sửa khẩn cấp: bộ phận hư nặng nhất lên một mức',
@@ -268,6 +279,8 @@ const ENOUGH: Readonly<Partial<Record<Control, number>>> = {
  */
 export class Coach {
   isEnabled = true;
+  /** Cover has its signs. Without them there is nothing to explain. */
+  showsCover = true;
   /** Line on screen now, or null. */
   line: Text | null = null;
   /** Shots that hit or barely missed count for a moment. */

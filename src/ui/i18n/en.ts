@@ -140,6 +140,9 @@ export const en: Readonly<Record<keyof typeof vi, string>> = {
   'settings.reset': 'Restore defaults',
   'settings.hints': 'Control hints',
   'settings.hintsHint': 'Explains each control in the moment you first need it.',
+  'settings.coverMarks': 'Cover markers',
+  'settings.coverMarksHint':
+    'A green sign leads to the shadow that keeps solar storms and pulsar beams off. Without it you find cover on your own.',
   'settings.repeatHints': 'See the hints again',
   'settings.repeatHintsButton': 'Start over',
   'settings.repeatHintsDone': 'They will come back on the next flight',

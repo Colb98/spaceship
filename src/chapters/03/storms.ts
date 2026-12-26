@@ -6,10 +6,12 @@ import { nearestShelter } from '@/gameplay/shade';
 import { t } from './text';
 
 const LOOK_INTERVAL = 0.5;
+/** Within this many radii of the middle the ship counts as in that very shadow. */
+const INSIDE = 1.3;
 
 /**
  * Starts the solar storms of a mission and tells the pilot about them: a radio warning, a
- * clock that runs down to the fire, and a marker on the nearest shadow.
+ * clock that runs down to the fire, and a green marker on the nearest shadow.
  */
 export function startStorms(m: Mission, plan: Readonly<StormPlan>): SolarStorm {
   const { world, player } = m;
@@ -18,6 +20,7 @@ export function startStorms(m: Mission, plan: Readonly<StormPlan>): SolarStorm {
   let known: SolarStorm['phase'] = 'calm';
   let marker: MissionMarker | null = null;
   let lookAt = 0;
+  const downwind = storm.sun.negate();
   m.watch(() => {
     if (storm.phase !== known) {
       known = storm.phase;
@@ -46,7 +49,15 @@ export function startStorms(m: Mission, plan: Readonly<StormPlan>): SolarStorm {
     lookAt = world.time + LOOK_INTERVAL;
     const shelter = nearestShelter(world, player.position, storm.sun);
     if (marker) m.unmark(marker);
-    marker = shelter && m.mark(shelter.position, 'objective', t('Bóng râm', 'Shade'));
+    marker = null;
+    if (!shelter) return;
+    const { position, radius } = shelter;
+    const isSafe = !storm.isPlayerExposed;
+    // In the shade of something else: nobody should leave that for another place.
+    if (isSafe && m.distanceTo(position) > radius * INSIDE) return;
+    // Once inside, the rings in space are enough: nobody needs an arrow to where the ship is.
+    const label = isSafe ? null : t('Nấp vào đây', 'Take cover');
+    marker = m.markCover(position, radius, downwind, label);
   });
   return storm;
 }
