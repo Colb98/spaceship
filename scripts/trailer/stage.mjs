@@ -141,6 +141,7 @@ function program(gl, vertex, fragment) {
  *   isDustless  without the dust that rushes past
  *   isClean     without the red warnings
  *   isUnmarked  without the gold on what can be shot: bosses in their own colours
+ *   isBeamless  without the rays of large guns, which tint the whole picture when they pass the lens
  *   speed       factor on time, or (t) => factor
  */
 export class Stage {
@@ -413,6 +414,7 @@ export class Stage {
     if (shot.exposure) scene.pipeline.exposure *= shot.exposure;
     if (shot.isDustless) scene.dust.quads.mesh.setEnabled(false);
     if (shot.isClean) scene.vfx.telegraphs.start = () => {};
+    if (shot.isBeamless) scene.vfx.fireBeam = () => {};
     if (shot.sturdy !== undefined) this.player.parts.damageScale = shot.sturdy;
 
     const followGame = rig.update.bind(rig);

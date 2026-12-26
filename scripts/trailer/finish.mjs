@@ -14,7 +14,7 @@
 //     --range a-b, --beats a-b                       only these frames or beats, then no encoding
 //     --keep             leave frames alone that are already drawn (after an interruption)
 //     --crf 21,22        quality of the 4K and the 1080p file (x264 CRF, lower is better)
-//     --film <name>      name of the finished files (default spaceship_trailer_v2)
+//     --film <name>      name of the finished files (default spaceship_trailer_v3)
 //     --no-encode, --encode-only                     frames only, or only the encoder
 //     --clean            footage through the pipeline without grade and grain (colour checks)
 //     --every 0.25       beats between the pictures of --sheet
@@ -65,7 +65,7 @@ const timeline = JSON.parse(
 );
 const cues = new Cues(timeline);
 /** Name of the finished files. */
-const film = option('film', 'spaceship_trailer_v2');
+const film = option('film', 'spaceship_trailer_v3');
 /** Quality of the two files, lower is better: sparks and grain at 60 fps need a lot of data. */
 const [crf4k, crf1080] = option('crf', '21,22').split(',').map(Number);
 

@@ -840,6 +840,7 @@ export const SHOTS = {
       [0.95, 'flyBy', 0.9, -0.6],
       [1.3, 'flyBy', 1, 0.5],
     ],
+    isBeamless: true,
     sub: 16,
     mission: '9-5',
     seconds: 2,
@@ -1490,6 +1491,7 @@ export const SHOTS = {
     ],
   }),
   reactor: tear({
+    isBeamless: true,
     mission: '9-5',
     skip: 8.6,
     part: 'reactor_1',
