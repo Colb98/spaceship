@@ -75,6 +75,14 @@ float hullFractal(vec3 p) {
   return textureLod(hullNoise, p / ${FRACTAL_PERIOD.toFixed(1)}, 0.).g;
 }
 
+// Large machines stretch the textures over many metres. Close to them the same textures return at
+// a finer scale, turned so that nobody sees the repetition. The share fades out where a pixel
+// covers so much of a tile that nothing but noise would be left of its pattern.
+float hullFineShare(vec2 dx, vec2 dy) {
+  return 1. - smoothstep(.012, .045, sqrt(max(dot(dx, dx), dot(dy, dy))));
+}
+const mat2 HULL_FINE_TURN = mat2(.809, .588, -.588, .809);
+
 // Tangent frame from derivatives. Solved with the determinant, so it does not depend on the
 // handedness of the axes or on the direction of screen y.
 mat3 hullTangentFrame(vec3 n, vec3 p, vec2 uv) {
@@ -114,6 +122,16 @@ export const HULL_FRAGMENT_SURFACE = /* glsl */ `
   vec2 dx = dFdx(uv), dy = dFdy(uv);
   vec4 detail = textureGrad(hullDetail, uv * .78, dx * .78, dy * .78);
   vec3 position = vHullPosition / hullLook.w;
+  // Finer copies for machines whose textures are stretched, see hullFineShare.
+  float fineSteps = clamp((hullLook.w - 1.6) / 2.4, 0., 1.);
+  vec2 fineUv = HULL_FINE_TURN * uv, fineDx = HULL_FINE_TURN * dx, fineDy = HULL_FINE_TURN * dy;
+  if (fineSteps > 0.) {
+    float share = hullFineShare(fineDx * 4.3, fineDy * 4.3) * fineSteps;
+    if (share > .004) {
+      vec4 finer = textureGrad(hullDetail, fineUv * 4.3, fineDx * 4.3, fineDy * 4.3);
+      detail = mix(detail, clamp(detail + (finer - .5) * .9, 0., 1.), share);
+    }
+  }
 
   vec3 base = vec3(.02);
   float metal = 0., rough = .5, coat = 0., cavity = 1., wearAmount = 1., grimeAmount = 1.;
@@ -184,6 +202,17 @@ export const HULL_FRAGMENT_SURFACE = /* glsl */ `
       tangentNormal.xy = (plates.xy * 2. - 1.) * mix(.62, .34, clamp((hullLook.w - 1.) / 5., 0., 1.));
       tangentNormal.z = sqrt(max(1. - dot(tangentNormal.xy, tangentNormal.xy), .05));
       cavity = plates.b;
+      // Skin between the wrinkles: the same pattern, small, and once more for the nearest look.
+      if (fineSteps > 0.) {
+        for (int i = 0; i < 2; i++) {
+          float size = i == 0 ? 1.55 : 7.3;
+          float share = hullFineShare(fineDx * size, fineDy * size) * fineSteps;
+          if (share < .004) break;
+          vec4 skin = textureGrad(hullAlienNormal, fineUv * size + float(i) * .37, fineDx * size, fineDy * size);
+          tangentNormal.xy += (skin.xy * 2. - 1.) * (i == 0 ? .42 : .30) * share;
+          cavity *= mix(1., .45 + .55 * skin.b, share * (i == 0 ? .75 : .5));
+        }
+      }
       float grain = detail.g - .5;
       if (code == 9.) {
         base = hullShell.rgb * (.55 + .9 * plateTone) * mix(.25, 1., cavity);
@@ -219,6 +248,15 @@ export const HULL_FRAGMENT_SURFACE = /* glsl */ `
       vec4 parts = textureGrad(hullMachineryNormal, uv * .39, dx * .39, dy * .39);
       tangentNormal.xy = parts.xy * 2. - 1.;
       cavity = parts.b;
+      if (fineSteps > 0.) {
+        float share = hullFineShare(fineDx * 1.7, fineDy * 1.7) * fineSteps;
+        if (share > .004) {
+          vec2 at = uv.yx * 1.7 + .31;
+          vec4 small = textureGrad(hullMachineryNormal, at, dx.yx * 1.7, dy.yx * 1.7);
+          tangentNormal.xy += (small.yx * 2. - 1.) * .55 * share;
+          cavity *= mix(1., small.b, share * .7);
+        }
+      }
       base = vec3(.21, .215, .225) * (.55 + .6 * hullHash(floor(vec3(uv * 5.1, 1.))));
       metal = .9;
       rough = .42 + .25 * detail.b;
@@ -230,6 +268,18 @@ export const HULL_FRAGMENT_SURFACE = /* glsl */ `
       float lines = code == 6. ? .35 : code == 5. || code == 11. ? 0. : 1.;
       tangentNormal.xy = (panel.xy * 2. - 1.) * lines;
       cavity = mix(1., panel.b, lines);
+      if (fineSteps > 0. && lines > 0.) {
+        // Each large plate is made of smaller ones, with seams and rivets of their own.
+        float share = hullFineShare(dx * .61, dy * .61) * fineSteps * lines;
+        if (share > .004) {
+          vec2 at = uv.yx * .61 + .17;
+          vec4 small = textureGrad(hullPanelsNormal, at, dx.yx * .61, dy.yx * .61);
+          vec4 tint = textureGrad(hullPanelsMask, at, dx.yx * .61, dy.yx * .61);
+          tangentNormal.xy += (small.yx * 2. - 1.) * .6 * share;
+          cavity *= mix(1., small.b, share * .65);
+          mask = mix(mask, mix(mask, tint, .4), share);
+        }
+      }
       float shade = 1. + (mask.r - .5) * .26 * lines + (plateTone - .5) * .26;
       float grain = detail.g - .5;
       if (code == 0.) {
