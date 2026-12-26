@@ -2,7 +2,7 @@ import { Constants } from '@babylonjs/core/Engines/constants';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
-import { Quaternion, Vector2, Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector';
+import { Quaternion, Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector';
 import { CreateSphereVertexData } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
@@ -31,10 +31,12 @@ import { createNoiseVolume } from './noiseVolume';
 import type { PlaceView, Shelter } from './PlaceView';
 
 /** Corners around the tunnel, and rows between two rings of the description. */
-const AROUND = 112;
+const AROUND = 224;
 const ROWS_PER_RING = 4;
-/** Rows of the skin on the outside, which nobody sees from close by. */
-const SKIN_ROWS_PER_RING = 2;
+/** Rows of the skin on the outside. */
+const SKIN_ROWS_PER_RING = 5;
+/** Rows of the lips, half a circle from the skin to the inside. */
+const LIP_ROWS = 22;
 /** Thickness of the body around the tunnel. */
 const BODY = 42;
 const VALVE_ROWS = 14;
@@ -44,6 +46,8 @@ const GLOW = new Color3(0.2, 1, 0.32);
 const LANTERN_LIGHT = new Color3(0.8, 1, 0.5);
 const HAZE = new Color3(0.026, 0.024, 0.02);
 const HAZE_PER_METRE = 0.0032;
+/** Share of it for eyes outside, which look through clear space for most of the way. */
+const HAZE_FROM_OUTSIDE = 0.12;
 const LANTERN_REACH = 120;
 const LANTERN_POWER = 1.7;
 const SHIP_LIGHT = new Color3(0.75, 0.88, 1);
@@ -82,6 +86,8 @@ export class LivingTunnelView implements PlaceView {
   private readonly lights = new Array<number>(FLESH_LIGHTS * 4).fill(0);
   private readonly lightColors = new Array<number>(FLESH_LIGHTS * 4).fill(0);
   private readonly view = new ViewState();
+  private readonly ends = new Vector3(1, 0, 1);
+  private readonly haze = new Vector4(HAZE.r, HAZE.g, HAZE.b, HAZE_PER_METRE);
 
   constructor(
     private readonly scene: Scene,
@@ -94,6 +100,7 @@ export class LivingTunnelView implements PlaceView {
     this.root.position.copyFrom(placement.position);
     this.root.rotationQuaternion = placement.rotation.clone();
     this.volume = createNoiseVolume(scene);
+    this.ends.y = (tunnel.rings.length - 1) * RING_STEP;
 
     const flesh = (name: string, vertexSource: string, attributes: string[]): ShaderMaterial => {
       const material = new ShaderMaterial(
@@ -128,9 +135,9 @@ export class LivingTunnelView implements PlaceView {
       material.setTexture('skyLight', skyLight);
       material.setVector3('toSun', sun.direction);
       material.setColor3('sunColor', sun.color.scale(0.62));
-      material.setVector4('haze', new Vector4(HAZE.r, HAZE.g, HAZE.b, HAZE_PER_METRE));
+      material.setVector4('haze', this.haze);
       material.setColor3('glowColor', GLOW);
-      material.setVector2('ends', new Vector2(1, (tunnel.rings.length - 1) * RING_STEP));
+      material.setVector3('ends', this.ends);
       return material;
     };
 
@@ -272,6 +279,8 @@ export class LivingTunnelView implements PlaceView {
     const isInside = Math.sqrt(least) < ring.radius + 10;
     const dark = isInside ? Math.min(1, depth / 90) : 0;
     this.shelter.sun = 1 - dark;
+    this.ends.z = dark;
+    this.haze.w = HAZE_PER_METRE * (HAZE_FROM_OUTSIDE + (1 - HAZE_FROM_OUTSIDE) * dark);
     this.shelter.sky = 1 - dark * 0.5;
   }
 
@@ -314,8 +323,8 @@ export class LivingTunnelView implements PlaceView {
     };
     const lip = (at: number, way: number, isLeaving: boolean): void => {
       // Half a circle from the skin to the inside, or back.
-      for (let i = 1; i < 10; i++) {
-        const t = isLeaving ? i / 10 : 1 - i / 10;
+      for (let i = 1; i < LIP_ROWS; i++) {
+        const t = isLeaving ? i / LIP_ROWS : 1 - i / LIP_ROWS;
         const angle = t * Math.PI;
         const grown = (BODY / 2) * (1 - Math.cos(angle));
         addRow(at, grown, t, way * Math.sin(angle) * BODY * 0.7);
@@ -356,7 +365,7 @@ export class LivingTunnelView implements PlaceView {
     }
     const positions: number[] = [];
     const indices: number[] = [];
-    const around = AROUND * 2;
+    const around = AROUND;
     for (let i = 0; i <= VALVE_ROWS * 2; i++) {
       const t = i / VALVE_ROWS - 1;
       // Rows gather at the lip, where the surface turns over.

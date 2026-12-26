@@ -35,8 +35,13 @@ float lift(float along, float turn, float layer) {
   float inner = 8.0 - ring * 6.0 + folds * 13.0 - small * 3.0 + wave * 1.4;
   // The skin is seen from afar: broad humps and the rings, no small detail.
   float humps = textureLod(volume, q * 0.31 + 0.6, 0.0).r - 0.5;
-  float outer = ring * 6.0 + humps * 46.0 + folds * 5.0;
-  return mix(inner, outer, layer);
+  // Boils and folds of hide, a tenth of the size of the humps.
+  float boils = textureLod(volume, q * 1.7 + 0.13, 0.0).a;
+  float outer = ring * 6.0 + humps * 46.0 + folds * 9.0 + smoothstep(0.1, 0.8, boils) * 6.5;
+  // The lips between inside and skin are drawn together in deep creases.
+  float lip = 4.0 * layer * (1.0 - layer);
+  float crease = abs(sin(a * 21.0 + folds * 9.0)) * 0.7 + abs(sin(a * 9.0 - folds * 6.0)) * 0.5;
+  return mix(inner, outer, layer) + lip * (crease * 5.0 - 4.0);
 }
 
 void main() {
@@ -44,8 +49,8 @@ void main() {
   vec3 across = cross(tangentWay, normal);
   float here = lift(flow.x, flow.y, flow.w);
   // Slopes along the tunnel and around it give the normal of the moved wall.
-  float along = (lift(flow.x + 2.0, flow.y, flow.w) - here) / 2.0;
-  float step_ = 0.008;
+  float along = (lift(flow.x + 1.5, flow.y, flow.w) - here) / 1.5;
+  float step_ = 0.004;
   float around = (lift(flow.x, flow.y + step_, flow.w) - here) / (step_ * 6.2831853 * flow.z);
   vec3 p = position + out_ * here;
   vec3 n = normalize(out_ - tangentWay * along - across * around);
@@ -116,6 +121,7 @@ void main() {
   gl_Position = viewProjection * vec4(vWorld, 1.0);
 }`;
 
+/** With LIMB defined the skin has suckers, see LimbView. */
 export const FLESH_FRAGMENT = `
 precision highp float;
 precision highp int;
@@ -129,8 +135,9 @@ uniform vec3 sunColor;
 /** Colour of the haze and how much of it lies in one metre. */
 uniform vec4 haze;
 uniform vec3 glowColor;
-/** Share of light that comes in from outside at both ends, and the length of the tunnel. */
-uniform vec2 ends;
+/** Share of light that comes in from outside at both ends, the length of the tunnel, and how far
+ * the eye is inside, from 0 to 1. */
+uniform vec3 ends;
 uniform vec4 lights[${String(FLESH_LIGHTS)}];
 uniform vec4 lightColors[${String(FLESH_LIGHTS)}];
 varying vec3 vWorld;
@@ -145,7 +152,7 @@ varying float vLift;
  */
 float lineDistance(float value, float metresPerPixel) {
   float slope = length(vec2(dFdx(value), dFdy(value))) / metresPerPixel;
-  return abs(value - 0.5) / max(slope, 0.0022);
+  return abs(value - 0.5) / max(slope, 0.004);
 }
 
 void main() {
@@ -172,7 +179,24 @@ void main() {
     dot(texture(volume, q + vec3(0.0, 0.0, e)).rg, vec2(0.6)) - h0) / e;
   vec3 grit = (fine.rgb - 0.5) * near;
   slope = slope * 0.34 + grit * 0.9;
-  n = normalize(n - (slope - n * dot(slope, n)) * mix(0.75, 0.42, isSkin));
+  // Hide is a pavement of warts at two sizes, with bare flesh in the joints.
+  float wart = 0.0;
+  float pebble = 0.0;
+  if (isSkin > 0.5) {
+    vec3 a = p / 74.0 + wide.rgb * 0.1;
+    vec3 b = p / 21.0 + middle.rgb * 0.05;
+    vec2 d = vec2(0.012, 0.0);
+    wart = texture(volume, a).a;
+    vec3 warts = vec3(texture(volume, a + d.xyy).a, texture(volume, a + d.yxy).a, texture(volume, a + d.yyx).a) - wart;
+    float close = smoothstep(900.0, 250.0, far);
+    if (close > 0.0) {
+      pebble = texture(volume, b).a * close;
+      vec3 pebbles = vec3(texture(volume, b + d.xyy).a, texture(volume, b + d.yxy).a, texture(volume, b + d.yyx).a) * close - pebble;
+      warts += pebbles * 0.62;
+    }
+    slope = slope * 0.55 - warts * 16.0;
+  }
+  n = normalize(n - (slope - n * dot(slope, n)) * mix(0.75, 0.55, isSkin));
 
   // Dark plum muscle, paler gristle on the crests, a film of green slime in the hollows.
   float crest = smoothstep(5.5, -1.5, vLift);
@@ -182,10 +206,19 @@ void main() {
   vec3 albedo = mix(muscle, gristle, crest * 0.7 * smoothstep(0.3, 0.6, wide.r + 0.12));
   albedo = mix(albedo, vec3(0.045, 0.085, 0.035), hollow * 0.6 * smoothstep(0.35, 0.65, wide.b));
   albedo *= 0.6 + middle.r * 0.8;
-  vec3 hide = mix(vec3(0.055, 0.05, 0.036), vec3(0.15, 0.1, 0.075), wide.r) * (0.75 + 0.5 * middle.r);
-  hide = mix(hide, vec3(0.12, 0.035, 0.05), smoothstep(0.52, 0.7, wide.b) * 0.7);
-  albedo = mix(albedo, hide * (1.0 + 0.35 * cos(vFlow.x * 0.2416)), isSkin);
-  float wet = mix(0.34, 0.62, isSkin) - hollow * 0.12 + fine.g * 0.12;
+  // Wet bark: raw flesh in the joints, moss in broad patches, bone and lichen on what stands out.
+  float raised = clamp(wart * 0.85 + pebble * 0.45 + (middle.r - 0.5) * 0.5, 0.0, 1.0);
+  vec3 hide = mix(vec3(0.085, 0.018, 0.02), vec3(0.098, 0.05, 0.036), smoothstep(0.04, 0.34, raised));
+  hide = mix(hide, vec3(0.05, 0.056, 0.032), smoothstep(0.4, 0.72, wide.r) * 0.6);
+  hide = mix(hide, vec3(0.2, 0.15, 0.115), smoothstep(0.55, 1.0, raised) * (0.2 + 0.8 * smoothstep(0.4, 0.7, wide.b)));
+  hide *= 0.55 + 0.9 * middle.r;
+#ifdef LIMB
+  // Rims of suckers are pale, their cups dark.
+  hide = mix(hide, vec3(0.34, 0.2, 0.15), smoothstep(5.0, 0.0, vLift));
+  hide *= 1.0 - 0.7 * hollow;
+#endif
+  albedo = mix(albedo, hide * (1.0 + 0.2 * cos(vFlow.x * 0.2416)), isSkin);
+  float wet = mix(0.34, 0.5 + 0.2 * smoothstep(0.1, 0.5, wart + pebble * 0.5), isSkin) - hollow * 0.12 + fine.g * 0.12;
 
   // Veins: a warped net with a beat of light that runs along the tunnel.
   float metres = max(length(vec2(length(dFdx(p)), length(dFdy(p)))) * 0.7, 1e-4);
@@ -198,7 +231,7 @@ void main() {
   float trunkWidth = 0.95 * size;
   float twigWidth = 0.32 * size;
   // Lines thinner than a pixel fade instead of flickering.
-  float trunk = smoothstep(trunkWidth + metres, trunkWidth * 0.3, trunkAway);
+  float trunk = smoothstep(trunkWidth + metres, trunkWidth * 0.3, trunkAway) * min(trunkWidth * 2.0 / metres, 1.0);
   float twig = smoothstep(twigWidth + metres, twigWidth * 0.3, twigAway) * 0.42 * smoothstep(0.42, 0.62, wide.g + wide.b * 0.4) * min(twigWidth * 2.0 / metres, 1.0);
   float halo = exp(-trunkAway / (3.6 * size)) + 0.35 * exp(-twigAway / (1.8 * size));
   float beat = pow(0.5 + 0.5 * sin(vFlow.x * 0.021 - time * 2.1), 7.0);
@@ -234,8 +267,10 @@ void main() {
   light += sunColor * sun;
   light += textureLod(skyLight, n, 6.0).rgb * outside * 1.6;
   // Light that wandered through the body itself: warm, and the same everywhere.
-  light += vec3(0.17, 0.13, 0.12) * inside;
+  // From outside, eyes used to the open sky see the throat sink into the dark.
+  light += vec3(0.17, 0.13, 0.12) * inside * mix(exp(-max(ending, 0.0) / 26.0), 1.0, ends.z);
   float occlusion = mix(1.0, 0.45, hollow * inside) * (0.55 + 0.65 * middle.r);
+  occlusion *= mix(1.0, 0.35 + 0.75 * smoothstep(0.0, 0.4, wart * 0.8 + pebble * 0.5), isSkin);
   float rim = pow(1.0 - max(dot(n, v), 0.0), 3.5);
 
   vec3 color = albedo * light * occlusion;
@@ -245,7 +280,7 @@ void main() {
   // The flesh around a vein glows with it.
   color += (glowColor * 0.6 + vec3(0.25, 0.1, 0.12)) * halo * pulse * 0.13 * (0.4 + middle.r) * mix(1.0, 0.5, isSkin);
 
-  float thick = 1.0 - exp(-far * haze.w * mix(0.0, 1.0, inside));
+  float thick = 1.0 - exp(-far * haze.w * inside);
   color = mix(color, haze.rgb + glowColor * 0.05 * beat, thick);
   gl_FragColor = vec4(color, 1.0);
 }`;

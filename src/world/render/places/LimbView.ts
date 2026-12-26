@@ -1,7 +1,7 @@
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
-import { Vector2, Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector';
+import { Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 
@@ -11,8 +11,8 @@ import { FLESH_FRAGMENT, FLESH_LIGHTS } from '../glsl/flesh';
 import { ViewState } from '../ViewState';
 import { createNoiseVolume } from './noiseVolume';
 
-const ROWS = 56;
-const AROUND = 22;
+const ROWS = 130;
+const AROUND = 40;
 
 /**
  * A limb is a tube along a cubic curve through four control points. The curve is evaluated in
@@ -44,6 +44,16 @@ vec3 middle(float s) {
   return p0.xyz * r * r * r + p1.xyz * 3.0 * r * r * s + p2.xyz * 3.0 * r * s * s + p3.xyz * s * s * s;
 }
 
+/** Height of the suckers, and how deep a point lies inside one of them. */
+vec2 sucker(float s, float a) {
+  float row = s * 26.0 / (0.55 + 0.45 * s);
+  float shift = cos(a) > 0.0 ? 0.5 : 0.0;
+  vec2 q = vec2((fract(row + shift) - 0.5) * 2.0, (abs(cos(a)) - 0.42) * 3.4);
+  float d = length(q);
+  float on = step(sin(a), -0.35) * smoothstep(0.1, 0.16, s) * smoothstep(0.97, 0.9, s) * (1.0 - back.w);
+  return vec2(smoothstep(1.0, 0.72, d) - 1.5 * smoothstep(0.62, 0.2, d), smoothstep(0.66, 0.35, d)) * on;
+}
+
 float girth(float s, float turn) {
   float body = mix(p0.w, p2.w, pow(s, 0.8)) + p1.w * 4.0 * s * (1.0 - s);
   // Both ends are closed and round.
@@ -52,7 +62,10 @@ float girth(float s, float turn) {
   float a = turn * 6.2831853;
   float folds = textureLod(volume, vec3(cos(a) * 0.3, sin(a) * 0.3, s * 2.3 + p3.w), 0.0).r - 0.5;
   float ring = pow(0.5 + 0.5 * cos(s * 150.0), 4.0);
-  return body * (1.0 + folds * 0.34 + ring * 0.05);
+  // Boils on the back, and two rows of suckers along the belly that shrink towards the tip.
+  float boils = textureLod(volume, vec3(cos(a) * 0.55, sin(a) * 0.55, s * 4.1 + p3.w), 0.0).a;
+  float belly = smoothstep(0.25, 0.75, -sin(a));
+  return body * (1.0 + folds * 0.34 + ring * 0.05 + smoothstep(0.15, 0.8, boils) * 0.13 * (1.0 - belly) + sucker(s, a).x * 0.2);
 }
 
 vec3 surface(float s, float turn, out vec3 way) {
@@ -71,9 +84,9 @@ void main() {
   vec3 way;
   vec3 ignored;
   vec3 p = surface(s, turn, way);
-  float e = 0.012;
+  float e = 0.006;
   vec3 ds = surface(min(s + e, 1.0), turn, ignored) - surface(max(s - e, 0.0), turn, ignored);
-  vec3 dt = surface(s, turn + 0.02, ignored) - surface(s, turn - 0.02, ignored);
+  vec3 dt = surface(s, turn + 0.01, ignored) - surface(s, turn - 0.01, ignored);
   vec3 n = normalize(cross(dt, ds) + way * 1e-4);
   if (dot(n, p - middle(s)) < 0.0) n = -n;
   float span = length(p3.xyz - p0.xyz);
@@ -81,7 +94,9 @@ void main() {
   vNormal = n;
   vWay = way;
   vFlow = vec4(s * span, turn, max(p0.w, 6.0), 1.0);
-  vLift = 6.0;
+  // Pale rims, dark hollows.
+  vec2 cup = sucker(s, turn * 6.2831853);
+  vLift = 6.0 - max(cup.x, 0.0) * 8.0 + cup.y * 9.0;
   gl_Position = viewProjection * vec4(p, 1.0);
 }`;
 
@@ -134,7 +149,7 @@ export class LimbView {
     this.material = new ShaderMaterial(
       'fleshLimbs',
       scene,
-      { vertexSource, fragmentSource: FLESH_FRAGMENT },
+      { vertexSource, fragmentSource: `#define LIMB\n${FLESH_FRAGMENT}` },
       {
         attributes: ['position', 'p0', 'p1', 'p2', 'p3', 'back'],
         uniforms: [
@@ -160,7 +175,7 @@ export class LimbView {
     material.setColor3('sunColor', sun.color.scale(0.62));
     material.setVector4('haze', new Vector4(0, 0, 0, 0));
     material.setColor3('glowColor', glow);
-    material.setVector2('ends', new Vector2(1, 1000));
+    material.setVector3('ends', new Vector3(1, 1000, 1));
     material.setArray4('lights', this.lights);
     material.setArray4('lightColors', this.lights);
     this.quads = new InstancedQuads(
