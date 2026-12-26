@@ -34,7 +34,8 @@ const upOf = (stage, entity) => stage.near(entity, 0, 1, 0).subtract(stage.place
 
 /**
  * A boss from close by. Places are given in radii of the boss, in its own directions: right,
- * above, ahead. `ship` flies the ship of the player through the picture, for the size of it all.
+ * above, ahead. The eye goes from `from` to `to` and turns from `look` to `lookTo`. `ship` flies the
+ * ship of the player through the picture, for the size of it all. `who` picks one of several bosses.
  */
 const boss = ({
   mission,
@@ -43,6 +44,8 @@ const boss = ({
   from,
   to,
   look = [0, 0, 0],
+  lookTo = look,
+  who = null,
   ship,
   fov = 0.95,
   ...more
@@ -56,8 +59,11 @@ const boss = ({
   isClean: true,
   set(stage) {
     const { memory: m } = stage;
-    m.size = stage.boss.boundingRadius;
-    m.spot = ([x, y, z]) => stage.near(stage.boss, x * m.size, y * m.size, z * m.size);
+    const it = who
+      ? stage.world.entities.find((e) => e.kind.startsWith('boss_') && who(e))
+      : stage.boss;
+    m.size = it.boundingRadius;
+    m.spot = ([x, y, z]) => stage.near(it, x * m.size, y * m.size, z * m.size);
     if (ship) {
       const [a, b] = ship.map((place) => m.spot(place));
       stage.steer((t) => a.add(b.subtract(a).scale(t / seconds)));
@@ -69,7 +75,7 @@ const boss = ({
     const share = settle(t / seconds);
     return {
       from: mix3(spot(from), spot(to), share),
-      to: spot(look),
+      to: mix3(spot(look), spot(lookTo), share),
       fov: mix(fov, fov * 0.93, share),
       shake: 1,
     };
@@ -589,9 +595,10 @@ export const SHOTS = {
     mission: '1-5',
     skip: 7,
     exposure: 1.35,
-    from: [1.05, 0.3, 1.55],
-    to: [0.7, 0.12, 1.4],
+    from: [1.0, 0.28, 1.5],
+    to: [0.5, 0.08, 1.16],
     look: [0, 0, 0.2],
+    lookTo: [0, 0, 0.55],
     ship: [
       [1.15, 0.25, 0.75],
       [-0.3, 0.02, 1.2],
@@ -625,15 +632,17 @@ export const SHOTS = {
     },
   },
   titan: boss({
+    isUnmarked: true,
     mission: '3-5',
     skip: 6,
     exposure: 1.9,
-    from: [-0.4, -0.35, 1.5],
-    to: [-0.05, -0.3, 1.25],
+    from: [-0.35, -0.3, 1.3],
+    to: [0.05, 0.4, 0.56],
     look: [0, 0.12, 0],
+    lookTo: [0, 0.54, 0.05],
     ship: [
-      [-0.75, -0.35, 1.0],
-      [0.75, 0.35, 0.5],
+      [-0.7, 0.25, 0.5],
+      [0.75, 0.62, 0.3],
     ],
   }),
   mycelion: boss({
@@ -646,25 +655,34 @@ export const SHOTS = {
   }),
   prism: boss({
     mission: '5-5',
-    skip: 6,
+    skip: 5,
+    exposure: 1.4,
     isClean: false,
-    from: [1.35, 0.1, 0.25],
-    to: [1.1, 0.0, -0.1],
+    from: [0.95, 0.2, 1.05],
+    to: [0.78, 0.06, 0.82],
   }),
   revenant: boss({
     isUnmarked: true,
     mission: '6-5',
     skip: 15,
-    from: [0.9, 0.5, 1.6],
-    to: [-0.4, 0.3, 1.5],
+    exposure: 1.7,
+    // The bot would end it with a pulse that swallows the picture.
+    pilot: (stage) => stage.command({ throttle: 1 }),
+    from: [0.7, 0.42, 1.35],
+    to: [-0.3, 0.24, 1.1],
     fov: 0.8,
   }),
   twins: boss({
     cues: [[0.68, 'lightning', 0.8, 0.4]],
     mission: '7-5',
     skip: 10,
-    from: [-1.5, 0.1, 1.0],
-    to: [-1.2, 0.3, 0.9],
+    exposure: 1.3,
+    // The other one hides in a bubble.
+    who: (twin) => !twin.isShielded,
+    from: [-0.75, 0.22, 1.3],
+    to: [-0.38, 0.06, 1.12],
+    look: [0, 0.05, 0.35],
+    lookTo: [0, 0, 0.6],
   }),
   weaver: boss({
     isUnmarked: true,
@@ -1410,6 +1428,7 @@ export const SHOTS = {
   }),
   claw: tear({
     isUnmarked: true,
+    exposure: 1.6,
     mission: '6-5',
     skip: 15,
     part: 'claw',

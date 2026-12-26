@@ -162,12 +162,16 @@ export class Stage {
     this.isFilming = false;
   }
 
-  /** Takes the gold off everything there is now, for good. */
+  /** Takes the gold off everything there is now, for good, and lets hulls shine that step back for it. */
   unmark() {
     for (const { model } of this.scene.views.views.values()) {
       for (const part of model.parts.values()) {
         part.setLure(0);
         part.setLure = () => {};
+        for (const name of ['setStripGlow', 'setEngineGlow']) {
+          const set = part[name].bind(part);
+          part[name] = (level) => set(Math.max(level, 1));
+        }
       }
     }
   }
