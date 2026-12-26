@@ -639,8 +639,9 @@ export const SHOTS = {
     mission: '4-5',
     skip: 8,
     exposure: 1.25,
-    from: [0.35, 0.2, 1.45],
-    to: [0.1, 0.05, 1.15],
+    // The maw looks towards -Z.
+    from: [0.55, 0.12, -2.35],
+    to: [0.12, -0.04, -1.95],
   }),
   prism: boss({
     mission: '5-5',
@@ -1549,14 +1550,14 @@ export const SHOTS = {
       const { memory: m, boss: her } = stage;
       if (t < 0.04 || m.isDone) return;
       m.isDone = true;
-      stage.boom(stage.near(her, 0, 0, her.boundingRadius * 0.72), 46);
+      stage.boom(stage.near(her, 0, -0.1 * her.boundingRadius, her.boundingRadius * -0.95), 46);
     },
     camera(stage, t) {
       const { boss: her } = stage;
       const k = her.boundingRadius;
       return {
-        from: stage.near(her, 0.45 * k, 0.25 * k, mix(1.7, 1.55, t * 2) * k),
-        to: stage.near(her, 0, 0, 0.4 * k),
+        from: stage.near(her, 0.5 * k, 0.2 * k, mix(-2.2, -2.05, t * 2) * k),
+        to: stage.near(her, 0, -0.05 * k, -0.8 * k),
         fov: 0.9,
         shake: 3,
       };
