@@ -6,6 +6,7 @@ windows and railings give the eye something to measure with.
 
 import math
 
+import finekit
 import numpy as np
 from shipkit import (
     ACCENT, BARE, FOIL, HIDDEN, HOT, LAMP, LENS, MACHINERY, PRIMARY, RUBBER, SECONDARY, STRIP, UPRIGHT, Geo,
@@ -16,6 +17,9 @@ from shipkit import (
 
 def quad(geo, surface, a, b, width, height, code, emit=0.0, lift=0.02, tone=0.5):
     """Single face that lies on a surface: `width` runs along b, `height` along a."""
+    if finekit.on() and code >= STRIP:
+        finekit.pane(geo, surface, a, b, width, height, code, emit, lift)
+        return
     e = surface.eps
     origin, normal = (r[0] for r in surface.at(a, b))
     da = unit(surface.points(np.array([a + e[0]]), np.array([b]))[0] - origin)

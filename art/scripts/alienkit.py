@@ -7,7 +7,9 @@ neighbour and flares over the next. Dark sinew shows between them and light leak
 
 import math
 
+import finekit
 import numpy as np
+import shipkit
 from shipkit import (
     ENGINE, HEART, HIDDEN, HORN, LENS, MACHINERY, SHELL, SINEW, STRIP, Curve, Geo, Surface, lathe, look, plate, unit, vec,
 )  # fmt: skip
@@ -226,6 +228,10 @@ def shells(geo, sweep, breaks, count=12, flare=0.13, code=SHELL, rng=None, lip=0
            end=True, light=False):  # fmt: skip
     """Overlapping segments between the breaks, flaring towards the tip side of each one.
     `light` leaves out a ring where nobody comes close."""
+    ridges = 0
+    if finekit.on():
+        ridges = 5 if code == HORN and sweep.size.max() > shipkit.FINE * 24 else 0
+        light, count = False, max(count, 11 if ridges else 8)  # fewer sides would have corners, not a curve
     for i in range(len(breaks) - 1):
         a0, a1 = breaks[i], breaks[i + 1]
         span = a1 - a0
@@ -239,16 +245,19 @@ def shells(geo, sweep, breaks, count=12, flare=0.13, code=SHELL, rng=None, lip=0
             rows += [(a1, 0.9)] if light else [(a0 + 0.85 * span, 1.0), (a1, 0.9)]
         else:
             rows += [(a1 - lip * span, 1.0 + flare), (a1, 1.0 + flare * 0.8), (a1 - 0.10 * span, 0.92)]
+        if finekit.on():
+            rows = finekit.rows_between(sweep, rows, ridges=ridges) if last else [*finekit.rows_between(sweep, rows[:-1], ridges=ridges), rows[-1]]
         rings = [geo.verts(sweep.ring(float(np.clip(a, 0, 1)), count, s)) for a, s in rows]
+        charts = finekit.wrap(geo, rings) if finekit.on() else None
         for j in range(len(rings) - 1):
             under = not last and j == len(rings) - 2
-            geo.strip(rings[j], rings[j + 1], SINEW if under else code, isle, shade)
+            geo.strip(rings[j], rings[j + 1], SINEW if under else code, isle, shade, uv=charts and (charts[j], charts[j + 1]))
         geo.face(rings[0], HIDDEN, isle)
         geo.face(rings[-1], code if last else HIDDEN, isle)
         # Light leaks out here and there; a ring at every joint would look like decoration.
         lit = 1.0 if rng is None else rng.uniform(0, 1)
         if glow and not last and lit > 0.4:
-            band(geo, sweep, a1 - 0.02 * span, a1 + 0.05 * span, count, 0.94, emit=0.25 + 0.6 * lit)
+            band(geo, sweep, a1 - 0.02 * span, a1 + 0.05 * span, count, 0.99 if finekit.on() else 0.94, emit=0.25 + 0.6 * lit)
 
 
 def band(geo, sweep, a0, a1, count, scale, code=STRIP, emit=0.8):
@@ -263,6 +272,9 @@ def band(geo, sweep, a0, a1, count, scale, code=STRIP, emit=0.8):
 
 def spike(geo, base, tip, radius, code=SHELL, sides=6, bend=(0, 0, 0), tone=0.6):
     """Thorn with a slight curve."""
+    if finekit.on():
+        finekit.thorn(geo, base, tip, radius, code, bend, tone)
+        return
     base, tip = vec(*base), vec(*tip)
     middle = (base + tip) / 2 + vec(*bend)
     axis = unit(tip - base)
@@ -280,6 +292,9 @@ def spike(geo, base, tip, radius, code=SHELL, sides=6, bend=(0, 0, 0), tone=0.6)
 
 def eye(geo, position, forward, radius, light=STRIP, emit=1.0, sides=16):
     """Lidded eye: a shell rim, a black ball and a slit of light."""
+    if finekit.on():
+        finekit.eyeball(geo, position, forward, radius, light, emit)
+        return
     m = look(position, forward)
     r = radius
     lathe(geo, [(-0.5 * r, 1.05 * r), (0.02 * r, 1.28 * r), (0.26 * r, 1.12 * r), (0.22 * r, 0.96 * r), (0.0, 0.94 * r)],
@@ -349,9 +364,13 @@ def scales(geo, surface, rows, around, rng, thick=0.5, rise=0.9, b0=0.0, b1=1.0,
             outline = [(a0, low), (a0, high), (a1 - tip, high), (a1, middle + width * rng.uniform(-0.06, 0.06)), (a1 - tip, low)]
             tall = rise * float(rng.uniform(0.75, 1.25))
             t = float(rng.uniform(0.6, 1.4)) * thick
-            plate(geo, surface, outline, [(0, -thick * 1.5, 0), (0, t - bevel, 0.4), (bevel, t, 0.6)], code,
-                  tone=float(np.clip(rng.normal(0.5, 0.22), 0, 1)), db=step,
-                  lift=lambda a, _b, a0=a0, a1=a1, tall=tall: tall * np.clip((a - a0) / (a1 - a0), 0, 1))  # fmt: skip
+            shade = float(np.clip(rng.normal(0.5, 0.22), 0, 1))
+            if finekit.on():
+                grid = {} if thick > shipkit.FINE * 4 else {"nu": 6, "nv": 5}
+                finekit.shield(geo, surface, a0, a1, low, high, tip, outline[3][1], t, tall, code, shade, **grid)
+            else:
+                plate(geo, surface, outline, [(0, -thick * 1.5, 0), (0, t - bevel, 0.4), (bevel, t, 0.6)], code, tone=shade, db=step,
+                      lift=lambda a, _b, a0=a0, a1=a1, tall=tall: tall * np.clip((a - a0) / (a1 - a0), 0, 1))  # fmt: skip
             if rng.random() < lights:
                 quad(geo, surface, a1 + span * 0.10, middle, thick * 1.5, thick * 0.7, STRIP, float(rng.uniform(0.3, 0.9)), thick * 0.4)
 
@@ -360,7 +379,11 @@ def pores(geo, surface, spots, rng, size=0.4, code=STRIP, lift=0.1, lit=0.7, emi
     """Small lights in the skin: what windows are on a station. They give a hull its size."""
     for a, b in spots:
         if rng.random() < lit:
-            quad(geo, surface, a, b, size, size * rng.uniform(0.6, 1.6), code, float(rng.uniform(*emit)), lift)
+            wide, level = size * rng.uniform(0.6, 1.6), float(rng.uniform(*emit))
+            if finekit.on():
+                finekit.lens(geo, surface, a, b, (size + wide) * 0.5, code, level, lift)
+            else:
+                quad(geo, surface, a, b, size, wide, code, level, lift)
 
 
 def organ(geo, surface, a, b, size, code=STRIP, emit=0.6, lift=0.0, sides=8, long=1.4):
@@ -389,6 +412,9 @@ def rib(geo, path, width, height, rng, breaks=4, count=9, up=(0, 0, 1), flare=0.
 def seam_light(geo, surface, points, width, emit=0.8, lift=0.15, code=STRIP):
     """Glowing line that follows a surface through (a, b) points: light from inside, between
     two rows of armour."""
+    if finekit.on():
+        finekit.vein(geo, surface, points, width, emit, lift, code)
+        return
     isle = Geo.new_isle()
     points = np.array(points, float)
     p, n = surface.at(points[:, 0], points[:, 1])

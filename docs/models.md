@@ -58,6 +58,7 @@ Scripts in `art/scripts/` build every model from the shared kit, bake occlusion 
 | `citadelkit.py` | Black slabs with bronze edges, loopholes of light, storeys of lamps, tanks    |
 | `wreckkit.py`   | Torn plates over open frames, patches, sinew, violet light, rings of machines |
 | `crownkit.py`   | Round bodies in sectors, golden bars along edges, sunbursts, lines of light   |
+| `finekit.py`    | What the bosses have for close views: domed scales, veins, eyes, fittings     |
 
 - Scripts work in **game space** (x right, y up, z forward); only `Model.finish` converts.
 - A body is a dark core (`skin`, `core`) under separate plates. Never leave the core out: holes
@@ -80,6 +81,35 @@ cooling slag the heat in its rims.
 
 Add a new model to `MODELS` in `src/view/ModelLibrary.ts`, and look at it on `?page=models`.
 With `shapes=1` the page also draws the collision volumes of the simulation over the model.
+
+## Models for close views
+
+Bosses fill the screen in the game and in the trailer. `Model(name, fine=<metres>)` builds them with
+more detail; nothing changes for models without it.
+
+- **Faces follow their shading.** `_refine` in `shipkit.py` divides curved faces until no edge strays
+  more than `fine` metres from the curve that its normals describe. A ring of nine sides becomes
+  round, its rims too; flat faces and hard edges stay. Choose about 1/2000 of the length of the model:
+  0.2 for 420 m, 0.01 for 25 m. Only what is smooth can be bent: neighbours within 52 degrees, so a
+  round thing needs at least eight sides in the script.
+- **The kits build finer shapes** from the same arguments: scales with a dome and a keel, horns with
+  rings of growth, veins of light between lips, eyes with an iris, lenses instead of squares, windows
+  in frames. They live in `finekit.py`.
+- **Fittings on machines**: `finekit.dress(geo, surface, a, b, wide, long, high, lift)` puts a hatch, a
+  vent, ducts, ribs, a second plate or ports on a large plate. Clusters with calm surfaces between
+  them look built; an even scatter looks like noise.
+- `finekit.DICE` is a random generator of its own, so that added detail does not move what the script
+  placed before.
+- The shader repeats the textures at a finer scale on machines with a large `detailScale`, as soon as
+  the camera is close enough to see it (`hullFineShare`). It costs nothing at a distance.
+- The `.blend` keeps the shape before it is divided; `picturekit.py` takes the divided one from the
+  `.glb`.
+- Work with `DRAFT=1` in the environment: a coarse bake and no `.blend`, a few seconds for each try.
+- Budget: up to 500,000 triangles for the largest boss, 150,000 to 350,000 for the others.
+
+Names of parts, points and pivots stay as they are when a model is reworked, and what is added stays
+clear of the zones and of the ways a ship flies. A part without a pivot turns about the middle of its
+bounds: give it `model.pivot` at the old middle when new pieces change the bounds.
 
 ## Vertex colours
 

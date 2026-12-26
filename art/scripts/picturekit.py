@@ -411,6 +411,45 @@ def _pivots(name):
     return out
 
 
+def _exported_mesh(name, part, least):
+    """A part as shipkit wrote it to the .glb, or None when that has no more than `least` faces."""
+    with open(os.path.join(ROOT, "assets", "models", name + ".glb"), "rb") as f:
+        data = f.read()
+    length = struct.unpack_from("<I", data, 12)[0]
+    document = json.loads(data[20 : 20 + length])
+    node = next((n for n in document["nodes"] if n["name"] == part and "mesh" in n), None)
+    if node is None:
+        return None
+    primitive = next(p for p in document["meshes"][node["mesh"]]["primitives"] if p["material"] == 0)
+
+    def read(index, kind, columns):
+        accessor = document["accessors"][index]
+        view = document["bufferViews"][accessor["bufferView"]]
+        size = np.dtype(kind).itemsize * columns
+        stride = view.get("byteStride", size)
+        raw = np.frombuffer(data, np.uint8, stride * accessor["count"], 28 + length + view["byteOffset"]).reshape(-1, stride)
+        return raw[:, :size].copy().view(kind).reshape(-1, columns)
+
+    wide = document["accessors"][primitive["indices"]]["componentType"] == 5125
+    tris = read(primitive["indices"], np.uint32 if wide else np.uint16, 1).reshape(-1, 3).astype(np.int64)
+    if len(tris) <= least:
+        return None
+    given = primitive["attributes"]
+    mirror, to_blender = np.array([-1, 1, 1]), TO_BLENDER.T
+    position = (read(given["POSITION"], np.int16, 3) / 32767 * node["scale"][0] + node["translation"]) * mirror @ to_blender
+    normal = read(given["NORMAL"], np.int8, 3) / 127 * mirror @ to_blender
+    # Vertices stand once for each normal and chart: joined, the surface is closed again.
+    _, first, joined = np.unique(np.round(position, 5), axis=0, return_index=True, return_inverse=True)
+    mesh = bpy.data.meshes.new(part)
+    mesh.from_pydata(position[first].tolist(), [], joined.reshape(-1)[tris].tolist())
+    corner = tris.reshape(-1)
+    mesh.uv_layers.new(name="uv").data.foreach_set("uv", (read(given["TEXCOORD_0"], np.int16, 2)[corner] / 32767 * node["extras"]["uvScale"]).astype(np.float32).reshape(-1))
+    mask = mesh.color_attributes.new("mask", "FLOAT_COLOR", "CORNER")
+    mask.data.foreach_set("color", (read(given["COLOR_0"], np.uint8, 4)[corner] / 255).astype(np.float32).reshape(-1))
+    mesh.normals_split_custom_set(normal[corner].tolist())
+    return mesh
+
+
 class Source:
     """A model from art/blender, once in memory."""
 
@@ -421,6 +460,16 @@ class Source:
         self.objects = [o for o in here.objects if o is not None]
         self.pivots = _pivots(name)
         self.meshes = {}
+        # The .blend of a boss holds her shape before the export divided its faces: the picture takes
+        # those of the game.
+        fine = {}
+        for obj in self.objects:
+            if obj.type == "MESH" and not obj.name.split(".")[0].endswith("_glass"):
+                key = obj.data.name
+                if key not in fine:
+                    fine[key] = _exported_mesh(name, key.split(".")[0], len(obj.data.polygons))
+                if fine[key]:
+                    obj.data = fine[key]
 
     def mesh(self, obj, livery):
         """The mesh of a part with one material per surface code."""

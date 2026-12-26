@@ -18,6 +18,7 @@ import json
 import math
 import os
 import struct
+from concurrent.futures import ThreadPoolExecutor
 
 import bmesh
 import bpy
@@ -31,6 +32,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 BARE, PRIMARY, SECONDARY, MACHINERY, ACCENT, RUBBER, HOT, DECAL_LIGHT, DECAL_DARK = range(9)
 SHELL, SINEW, LENS, FOIL, DECAL_ACCENT, HORN = range(9, 15)
+FINE = 0.0  # set by `Model(fine=...)`; the kits add detail when it is above 0
 HIDDEN = -1  # closes a solid while normals are worked out; never exported
 # Light channels are codes of faces built with emit > 0.
 STRIP, ENGINE, LAMP, SIGNAL, HEART = range(20, 25)
@@ -582,6 +584,7 @@ def lathe(geo, section, m=None, sides=24, code=BARE, codes=None, wear=None, emit
 def pipe(geo, path, radius, sides=6, code=BARE, tone=0.5, smooth=0):
     """Round pipe along a list of points. `smooth` rounds the bends with that many steps."""
     path = [vec(*p) for p in path]
+    sides = max(sides, 8) if FINE and sides > 4 else sides
     for _ in range(smooth):
         cut = [path[0]]
         for p, q in zip(path, path[1:]):
@@ -823,7 +826,11 @@ _TO_BLENDER = np.array([[-1.0, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 
 class Model:
     """Parts and attachment points of one asset."""
 
-    def __init__(self, name):
+    def __init__(self, name, fine=0.0):
+        """`fine` is for models that are seen from close by: the largest error in metres that a curved
+        face may have, see `_refine`. The kits then also build their shapes with more detail."""
+        global FINE
+        FINE = self.fine = fine
         self.name = name
         self.parts = {}
         self.glass = {}
@@ -853,42 +860,31 @@ class Model:
 
     def finish(self, ao_distance=1.6, ao_samples=96, smooth=52.0, save_blend=True, spill=0.0):
         """Bakes and writes the model. `spill` above 0 also bakes the light that the glowing faces
-        throw on alien surfaces around them; it is the gain of that light."""
-        bpy.ops.wm.read_factory_settings(use_empty=True)
-        root = bpy.data.objects.new(self.name, None)
-        bpy.context.scene.collection.objects.link(root)
+        throw on alien surfaces around them; it is the gain of that light.
+
+        With DRAFT=1 in the environment the bake is coarse and no .blend is written: for looking at a
+        shape while working on it, never for a commit."""
+        if os.environ.get("DRAFT"):
+            ao_samples, save_blend = 6, False
         records = []
         for kind, group in (("hull", self.parts), ("glass", self.glass)):
             for name, geo in group.items():
                 record = _finish_mesh(geo, smooth)
-                label = name if kind == "hull" else f"{name}_glass"
-                record.update(name=name, kind=kind, object=_blender_object(label, record, root))
+                record.update(name=name, kind=kind)
                 records.append(record)
-        for name, (source, m) in self.copies.items():
-            for r in records:
-                if r["name"] == source:
-                    twin = bpy.data.objects.new(name if r["kind"] == "hull" else f"{name}_glass", r["object"].data)
-                    twin.parent = root
-                    twin.matrix_local = Matrix((_TO_BLENDER @ m @ _TO_BLENDER.T).tolist())
-                    twin.hide_render = r["kind"] == "glass"
-                    bpy.context.scene.collection.objects.link(twin)
-        for name, (position, outward, radius) in self.points.items():
-            empty = bpy.data.objects.new(name, None)
-            empty.empty_display_type = "SINGLE_ARROW"
-            empty.location = Vector(_blender(position))
-            empty.rotation_mode = "QUATERNION"
-            empty.rotation_quaternion = Vector(_blender(outward)).to_track_quat("-Y", "Z")
-            empty.scale = (radius,) * 3
-            empty.parent = root
-            bpy.context.scene.collection.objects.link(empty)
         if spill:
             _bake_spill(records, spill, self.copies)
+        if self.fine:
+            # The .blend holds the shape before it is divided: small, and the one to edit by hand.
+            if save_blend:
+                self._build_scene(records)
+                self._save_blend()
+            for record in records:
+                _refine(record, self.fine)
+        self._build_scene(records)
         _bake_occlusion(records, ao_distance, ao_samples)
-        if save_blend:
-            path = os.path.join(ROOT, "art", "blender", self.name + ".blend")
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            bpy.context.preferences.filepaths.save_version = 0
-            bpy.ops.wm.save_as_mainfile(filepath=path, compress=True)
+        if save_blend and not self.fine:
+            self._save_blend()
         size = self._write_glb(records)
         total = drawn = 0
         low, high = np.full(3, 1e9), np.full(3, -1e9)
@@ -906,6 +902,38 @@ class Model:
         print(f"{self.name}: {drawn} triangles{f' ({total} in the file)' if self.copies else ''}, {size / 1024:.0f} KB, "
               f"length {extent[2]:.2f} span {extent[0]:.2f} height {extent[1]:.2f}, "
               f"min {np.round(low, 2)} max {np.round(high, 2)}")  # fmt: skip
+
+    def _build_scene(self, records):
+        """Objects for all parts, their copies and the points, in an empty Blender file."""
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        root = bpy.data.objects.new(self.name, None)
+        bpy.context.scene.collection.objects.link(root)
+        for record in records:
+            label = record["name"] if record["kind"] == "hull" else f"{record['name']}_glass"
+            record["object"] = _blender_object(label, record, root)
+        for name, (source, m) in self.copies.items():
+            for r in records:
+                if r["name"] == source:
+                    twin = bpy.data.objects.new(name if r["kind"] == "hull" else f"{name}_glass", r["object"].data)
+                    twin.parent = root
+                    twin.matrix_local = Matrix((_TO_BLENDER @ m @ _TO_BLENDER.T).tolist())
+                    twin.hide_render = r["kind"] == "glass"
+                    bpy.context.scene.collection.objects.link(twin)
+        for name, (position, outward, radius) in self.points.items():
+            empty = bpy.data.objects.new(name, None)
+            empty.empty_display_type = "SINGLE_ARROW"
+            empty.location = Vector(_blender(position))
+            empty.rotation_mode = "QUATERNION"
+            empty.rotation_quaternion = Vector(_blender(outward)).to_track_quat("-Y", "Z")
+            empty.scale = (radius,) * 3
+            empty.parent = root
+            bpy.context.scene.collection.objects.link(empty)
+
+    def _save_blend(self):
+        path = os.path.join(ROOT, "art", "blender", self.name + ".blend")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        bpy.context.preferences.filepaths.save_version = 0
+        bpy.ops.wm.save_as_mainfile(filepath=path, compress=True)
 
     def _pivot(self, name):
         if name not in self.pivots:
@@ -1104,8 +1132,91 @@ def _finish_mesh(geo, smooth):
     return {
         "game": game, "position": position, "tris": tris, "uvs": uvs, "colours": colours,
         "normals": _from_blender(normals.reshape(-1, 3)).reshape(-1, 3, 3), "blender_normals": normals,
-        "painted": np.isin(isle, list(Geo.painted)),
+        "painted": np.isin(isle, list(Geo.painted)), "isle": isle,
     }  # fmt: skip
+
+
+def _refine(record, fine, passes=4):
+    """Divides faces until they follow the curve that their smooth shading only pretends.
+
+    A ring of ten sides is shaded like a circle, but its outline shows the corners. Each edge gets
+    the curve that fits the normals at its two ends; where it strays from the straight line by more
+    than `fine` metres the edge is cut in the middle, and the new vertex goes onto the curve. Hard
+    edges stay hard, yet bend along with the surfaces on both sides, so that rims become round. Flat
+    faces have nothing to follow and stay as they are.
+    """
+    game, tris, normals = record["game"], record["tris"], record["normals"]
+    uvs, colours = record["uvs"], record["colours"]
+    for _ in range(passes):
+        count = len(tris)
+        start, end = tris, np.roll(tris, -1, 1)
+        turned = start > end
+        low, high = np.where(turned, end, start).reshape(-1), np.where(turned, start, end).reshape(-1)
+        n_start, n_end = normals, np.roll(normals, -1, 1)
+        n_low = np.where(turned[..., None], n_end, n_start).reshape(-1, 3)
+        n_high = np.where(turned[..., None], n_start, n_end).reshape(-1, 3)
+        _, first, edge = np.unique(low.astype(np.int64) * len(game) + high, return_index=True, return_inverse=True)
+        edge = edge.reshape(-1)
+        last = np.zeros(len(first), int)
+        last[edge] = np.arange(len(edge))  # the other face at the edge, or the same one at a border
+        a, b = game[low[first]], game[high[first]]
+        chord = b - a
+        length = np.maximum(np.linalg.norm(chord, axis=1), 1e-12)
+        way = chord / length[:, None]
+        t_a = _edge_way(n_low[first], n_low[last], way)
+        t_b = _edge_way(n_high[first], n_high[last], way)
+        cosine = np.clip((np.sum(t_a * way, 1) + np.sum(t_b * way, 1)) / 2, 0, 1)
+        bow = (t_a - t_b) * (length / (4 * (1 + cosine)))[:, None]  # exact for the arc of a circle
+        cut = np.linalg.norm(bow, axis=1) > fine
+        if not cut.any():
+            break
+        fresh = np.full(len(first), -1)
+        fresh[cut] = len(game) + np.arange(int(cut.sum()))
+        game = np.concatenate([game, ((a + b) / 2 + bow)[cut]])
+        along = unit(way * 1.5 - (t_a + t_b) * 0.25)[edge].reshape(count, 3, 3)
+        between = unit(n_start + n_end)
+        between = unit(between - along * np.sum(between * along, -1, keepdims=True))
+        mid = fresh[edge].reshape(count, 3)  # new vertex on each side of each face, or -1
+
+        # Every corner as (place, normal, uv, colour), first the three old ones, then the middles.
+        place = np.concatenate([tris, mid], 1)
+        shade = np.concatenate([normals, between], 1)
+        chart = np.concatenate([uvs, (uvs + np.roll(uvs, -1, 1)) / 2], 1)
+        paint = np.concatenate([colours, (colours + np.roll(colours, -1, 1)) / 2], 1)
+        sides = (mid >= 0).sum(1)
+        parts = [(np.nonzero(sides == 0)[0], ((0, 1, 2),))]
+        for k in range(3):
+            i, j = (k + 1) % 3, (k + 2) % 3
+            parts.append((np.nonzero((sides == 1) & (mid[:, k] >= 0))[0], ((k, 3 + k, j), (3 + k, i, j))))
+            # Two sides cut: the corner between them, and a quad divided along its shorter diagonal.
+            two = np.nonzero((sides == 2) & (mid[:, k] < 0))[0]
+            if len(two):
+                one = np.linalg.norm(game[place[two, k]] - game[place[two, 3 + i]], axis=1)
+                other = np.linalg.norm(game[place[two, i]] - game[place[two, 3 + j]], axis=1)
+                near = one < other
+                parts.append((two[near], ((3 + i, j, 3 + j), (k, i, 3 + i), (k, 3 + i, 3 + j))))
+                parts.append((two[~near], ((3 + i, j, 3 + j), (k, i, 3 + j), (i, 3 + i, 3 + j))))
+        parts.append((np.nonzero(sides == 3)[0], ((0, 3, 5), (3, 1, 4), (5, 4, 2), (3, 4, 5))))
+        faces = np.concatenate([np.repeat(rows, len(cuts)) for rows, cuts in parts])
+        corners = np.concatenate([np.tile(np.array(cuts), (len(rows), 1)) for rows, cuts in parts])
+        tris, normals, uvs, colours = (x[faces[:, None], corners] for x in (place, shade, chart, paint))
+        record["painted"] = record["painted"][faces]
+    record.update(game=game, position=_blender(game), tris=tris, normals=normals, uvs=uvs, colours=colours,
+                  blender_normals=_blender(normals))  # fmt: skip
+
+
+def _edge_way(n1, n2, way):
+    """Direction in which an edge leaves a vertex, from the normals of the faces on both sides. On a
+    smooth surface it follows the surface, on a hard edge the line where the two surfaces meet."""
+    mean = unit(n1 + n2)
+    smooth = unit(way - mean * np.sum(way * mean, 1, keepdims=True))
+    line = np.cross(n1, n2)
+    size = np.linalg.norm(line, axis=1, keepdims=True)
+    line = line / np.maximum(size, 1e-12)
+    line = line * np.sign(np.sum(line * way, 1, keepdims=True))
+    out = np.where(size > 0.2, line, smooth)
+    # A corner where the edge ends is no curve: there it runs straight.
+    return np.where(np.sum(out * way, 1, keepdims=True) > 0.6, out, way)
 
 
 def _turn_out(faces, isle):
@@ -1243,10 +1354,21 @@ def _bake_spill(records, gain, copies):
         area = np.linalg.norm(cross, axis=1) / 2
         # The plasma of a heart is dark in most places.
         strength = np.where(packed[lit] // 16 == HEART - STRIP, 0.35, 1.0)
+        place, normal = corners.mean(1), r["normals"][lit].mean(1)
+        shine = r["colours"][lit, :, 3].mean(1) * area * strength
+        if FINE:
+            # Small faces of one light that lie together shine as one, or this takes minutes.
+            cell = np.concatenate([r["isle"][lit][:, None], np.floor(place / (FINE * (60 if os.environ.get("DRAFT") else 16))).astype(int)], 1)
+            _, group = np.unique(cell, axis=0, return_inverse=True)
+            group = group.reshape(-1)
+            total = np.bincount(group, shine)
+            share = shine / np.maximum(total[group], 1e-12)
+            place, normal = (np.stack([np.bincount(group, x[:, k] * share) for k in range(3)], -1) for x in (place, normal))
+            shine = total
         for m in (np.eye(4), *(m for source, m in copies.values() if source == r["name"])):
-            places.append(corners.mean(1) @ m[:3, :3].T + m[:3, 3])
-            facing.append(r["normals"][lit].mean(1) @ m[:3, :3].T)
-            power.append(r["colours"][lit, :, 3].mean(1) * area * strength)
+            places.append(place @ m[:3, :3].T + m[:3, 3])
+            facing.append(normal @ m[:3, :3].T)
+            power.append(shine)
     if not places:
         return
     places, facing, power = np.concatenate(places), unit(np.concatenate(facing)), np.concatenate(power)
@@ -1262,14 +1384,21 @@ def _bake_spill(records, gain, copies):
         key = np.concatenate([corner[:, None], np.round(normal * 16).astype(int)], 1)
         _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True)
         point, normal = point[first].astype(np.float32), normal[first].astype(np.float32)
-        total = np.zeros(len(first), np.float32)
-        for i in range(0, len(places), 64):
-            d = places[i : i + 64][None].astype(np.float32) - point[:, None]
-            square = np.sum(d * d, -1)
-            inverse = 1 / np.sqrt(square + 1e-6)
-            here = np.clip(np.einsum("ijk,ik->ij", d, normal) * inverse, 0, 1)
-            there = np.clip(-np.einsum("ijk,jk->ij", d, facing[i : i + 64].astype(np.float32)) * inverse, 0, 1)
-            soft = square + power[i : i + 64][None].astype(np.float32) * 0.5
-            total += np.sum(power[i : i + 64] * here * (0.25 + 0.75 * there) / (math.pi * soft), -1)
+
+        def light(part):
+            total = np.zeros(len(part), np.float32)
+            p, n = point[part], normal[part]
+            for i in range(0, len(places), 64):
+                d = places[i : i + 64][None].astype(np.float32) - p[:, None]
+                square = np.sum(d * d, -1)
+                inverse = 1 / np.sqrt(square + 1e-6)
+                here = np.clip(np.einsum("ijk,ik->ij", d, n) * inverse, 0, 1)
+                there = np.clip(-np.einsum("ijk,jk->ij", d, facing[i : i + 64].astype(np.float32)) * inverse, 0, 1)
+                soft = square + power[i : i + 64][None].astype(np.float32) * 0.5
+                total += np.sum(power[i : i + 64] * here * (0.25 + 0.75 * there) / (math.pi * soft), -1)
+            return total
+
+        with ThreadPoolExecutor(6) as pool:
+            total = np.concatenate(list(pool.map(light, np.array_split(np.arange(len(first)), max(1, len(first) // 4000)))))
         glow = np.sqrt(np.clip(total * gain, 0, 1))
         r["colours"][takes, :, 1] = np.maximum(glow[back.reshape(-1)].reshape(-1, 3), by_hand)
