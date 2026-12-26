@@ -5,7 +5,27 @@ export interface ShapeMesh {
   /** Per vertex: openness to the sky from 0 to 1, and a mask whose meaning depends on the material. */
   shades: Float32Array;
   indices: Uint32Array;
+  /** Per vertex, only for crystals: the prism it belongs to, see `Cut`. */
+  cuts?: Float32Array;
 }
+
+/** Floats per vertex in `cuts`. */
+export const CUT_STRIDE = 12;
+
+/**
+ * The whole prism that a facet belongs to, for the shader to follow light through it. Base and
+ * length, axis and radius, then turn and lean of the tip. All zero for what is not transparent.
+ */
+export type Cut = readonly [
+  ...base: Point,
+  length: number,
+  ...axis: Point,
+  radius: number,
+  turn: number,
+  leanU: number,
+  leanV: number,
+  unused: number,
+];
 
 /** All levels of one shape, finest first. */
 export type ShapeLevels = readonly ShapeMesh[];
@@ -16,6 +36,9 @@ export class MeshBuffer {
   private readonly normals: number[] = [];
   private readonly shades: number[] = [];
   private readonly indices: number[] = [];
+  private readonly cuts: number[] = [];
+  /** Goes with every vertex that is added from now on. */
+  cut: Cut | null = null;
 
   get triangleCount(): number {
     return this.indices.length / 3;
@@ -42,6 +65,7 @@ export class MeshBuffer {
       this.positions.push(...p);
       this.normals.push(...n);
       this.shades.push(open[i] ?? 1, mask);
+      if (this.cut) this.cuts.push(...this.cut);
     });
     for (let i = 1; i < points.length - 1; i++) {
       this.indices.push(first, first + i, first + i + 1);
@@ -54,6 +78,7 @@ export class MeshBuffer {
     for (const p of mesh.positions) this.positions.push(p * scale);
     this.normals.push(...mesh.normals);
     this.shades.push(...mesh.shades);
+    if (this.cut) for (let i = 0; i < mesh.positions.length / 3; i++) this.cuts.push(...this.cut);
     for (const i of mesh.indices) this.indices.push(first + i);
   }
 
@@ -63,6 +88,7 @@ export class MeshBuffer {
       normals: new Float32Array(this.normals),
       shades: new Float32Array(this.shades),
       indices: new Uint32Array(this.indices),
+      ...(this.cuts.length > 0 && { cuts: new Float32Array(this.cuts) }),
     };
   }
 }

@@ -1,3 +1,4 @@
+import { GEM_GLSL } from './gem';
 import { NOISE_GLSL } from './noise';
 import { TRIPLANAR_GLSL } from './triplanar';
 
@@ -24,8 +25,23 @@ varying vec2 vShade;
 varying vec4 vTurn;
 varying vec4 vLook;
 varying float vRadius;
+// Crystals are drawn into the depth buffer first, by another shader that has to agree with this one.
+invariant gl_Position;
+#ifdef CRYSTAL
+attribute vec4 cutBase;
+attribute vec4 cutAxis;
+attribute vec4 cutTip;
+flat varying vec4 vCutBase;
+flat varying vec4 vCutAxis;
+flat varying vec4 vCutTip;
+#endif
 vec3 rotate(vec3 v, vec4 q) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 void main() {
+#ifdef CRYSTAL
+  vCutBase = cutBase;
+  vCutAxis = cutAxis;
+  vCutTip = cutTip;
+#endif
   // A slow tumble about an axis of its own, on top of the fixed pose.
   vec3 axis = normalize(turn.zxy + vec3(0.13, 0.31, 0.07));
   float angle = time * look.y;
@@ -41,6 +57,11 @@ void main() {
   vRadius = place.w;
   gl_Position = viewProjection * vec4(vWorld, 1.0);
 }`;
+
+/** Only the depth: what lies behind other crystals is then never shaded. */
+export const OBSTACLE_DEPTH_FRAGMENT = `
+precision highp float;
+void main() { gl_FragColor = vec4(0.0); }`;
 
 export const OBSTACLE_FRAGMENT = `
 precision highp float;
@@ -84,6 +105,10 @@ float gloss(vec3 n, vec3 v, vec3 l, float roughness) {
   float vh = max(dot(v, h), 0.1);
   return a2 / (3.14159 * q * q) * nl / (4.0 * vh * vh * (roughness + 0.5));
 }
+
+#ifdef CRYSTAL
+${GEM_GLSL}
+#endif
 
 struct Surface {
   vec3 albedo;
@@ -144,22 +169,13 @@ void main() {
   s.emission = glowColor * ember * (0.8 + 0.4 * sin(time * 1.7 + seed * 40.0)) * 1.8;
 
 #elif defined(CRYSTAL)
-  float isRoot = step(vShade.y, -0.5);
-  float tone = max(vShade.y, 0.0);
-  float along = vShade.x;
+  // The stone at the foot. The crystals themselves are drawn by \`gemLight\` further down.
   vec4 wide = triplanar(detailMap, vLocal * metres / clamp(metres * 1.1, 9.0, 60.0) + shift, weights);
-  s.slope = wide.xyz * mix(0.05, 0.9, isRoot);
-  vec3 stone = baseColor * 0.22 * (0.4 + wide.w);
-  s.albedo = mix(mix(baseColor * 0.12, tintColor * 0.17, along * 0.6 + tone * 0.4), stone, isRoot);
-  s.roughness = mix(0.14 + 0.1 * wide.w, 0.9, isRoot);
-  s.shine = mix(0.085, 0.03, isRoot);
-  s.open = mix(0.35 + 0.65 * along, vShade.x, isRoot);
-  s.clear = 1.0 - isRoot;
-  // Light collects at the foot of each crystal and in flaws inside it.
-  float flaw = smoothstep(0.28, 0.62, noise(vLocal * vec3(5.0, 5.0, 5.0) + shift) + noise(vLocal * 13.0) * 0.5);
-  float core = pow(1.0 - along, 2.2) * 0.9 + flaw * 0.35;
-  s.emission = glowColor * core * (1.0 - isRoot) * (0.35 + 0.5 * tone)
-    * (0.8 + 0.2 * sin(time * 0.6 + seed * 30.0));
+  s.slope = wide.xyz * 0.9;
+  s.albedo = mix(baseColor, tintColor, 0.3) * 0.13 * (0.4 + wide.w);
+  s.emission = glowColor * 0.08;
+  s.roughness = 0.9;
+  s.shine = 0.03;
 
 #elif defined(ICE)
   float coarse = 1.0 / clamp(metres * 1.5, 14.0, 190.0);
@@ -221,6 +237,8 @@ void main() {
 
   float lit = vLook.z;
   vec3 diffuse = vec3(0.0);
+  /** Light of explosions and of a wave of fire, which glass takes up in its own way. */
+  vec3 burst = vec3(0.0);
   vec3 shine = vec3(0.0);
   vec3 f0 = mix(vec3(s.shine), s.albedo, s.metal);
   float cosine = dot(n, toSun);
@@ -245,7 +263,7 @@ void main() {
     float reach = flashes[i].w;
     float fall = max(1.0 - d2 / (reach * reach), 0.0);
     vec3 l = toLight / sqrt(max(d2, 1e-3));
-    diffuse += flashColors[i] * fall * fall / (1.0 + d2 / (reach * reach * 0.02)) * max(dot(n, l), 0.0);
+    burst += flashColors[i] * fall * fall / (1.0 + d2 / (reach * reach * 0.02)) * max(dot(n, l), 0.0);
   }
 
   if (wave.z > 0.0) {
@@ -253,9 +271,10 @@ void main() {
     float x = (wave.x - dot(vWorld, waveWay.xyz)) / wave.y;
     float glare = x < 0.0 ? 0.55 * exp(x * 0.7) : exp(-max(x - 0.7, 0.0) * 1.1);
     float face = max(dot(n, -waveWay.xyz), 0.0) * smoothstep(-0.2, 0.25, dot(smoothN, -waveWay.xyz));
-    diffuse += vec3(1.0, 0.4, 0.11) * glare * wave.z * (face * 9.0 + 0.12);
+    burst += vec3(1.0, 0.4, 0.11) * glare * wave.z * (face * 9.0 + 0.12);
   }
 
+  diffuse += burst;
   float facing = max(dot(n, v), 0.0);
   // Dust on the surface catches the star behind a piece and draws its outline.
   float dust = pow(1.0 - max(dot(smoothN, v), 0.0), 3.0) * max(dot(-v, toSun), 0.0);
@@ -267,22 +286,7 @@ void main() {
   vec3 color = s.albedo * (1.0 - s.metal * 0.8) * (diffuse + ambient * s.open * 2.2);
   color += min(shine * f0 * 6.0, vec3(14.0)) + mirror * f * s.open * 1.4;
 #ifdef CRYSTAL
-  // Two layers of sky seen through the facets, bent and coloured by the glass.
-  if (s.clear > 0.5) {
-    vec3 bent = refract(-v, n, 0.64);
-    vec3 inner = reflect(bent, normalize(n.yzx + 0.35 * hash3(ivec3(floor(n * 6.0)))));
-    vec3 behind = textureLod(skyLight, bent, 1.5).rgb * 0.6 + textureLod(skyLight, inner, 2.5).rgb * 0.8;
-    vec3 stain = pow(mix(baseColor, tintColor, 0.1 + 0.6 * vShade.x * vShade.x), vec3(1.35));
-    color += behind * stain * (1.0 - rim) * 1.8;
-    // Facets behind this one throw the star back at the eye, each at its own angle.
-    vec3 k = hash3(ivec3(floor(n * 5.0 + 0.5)) + ivec3(vShade.y * 64.0));
-    vec3 far1 = normalize(n + (k - 0.5) * 1.5);
-    vec3 far2 = normalize(n.zxy + (k.yzx - 0.5) * 1.8);
-    float fire = pow(max(dot(reflect(bent, far1), toSun), 0.0), 5.0) + pow(max(dot(reflect(bent, far2), toSun), 0.0), 14.0) * 1.6;
-    float depthLine = 0.55 + 0.45 * noise(vec3(dot(vLocal, n.yzx) * 14.0, dot(vLocal, n.zxy) * 5.0, vShade.y * 30.0));
-    color += sunColor * lit * stain * fire * 0.42 * depthLine;
-    color += sunColor * lit * stain * through * 0.3;
-  }
+  if (vCutBase.w > 0.0) color = gemLight(v, smoothN, lit, burst);
 #endif
   color += s.emission;
 

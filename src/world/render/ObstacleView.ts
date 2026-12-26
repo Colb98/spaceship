@@ -13,10 +13,16 @@ import type { Obstacle } from '@/gameplay/ObstacleField';
 import { OBSTACLE_VARIANTS } from '@/world/gen/limits';
 import type { ObstacleMaterial, StarDescription, SystemDescription } from '@/world/gen/types';
 
-import { FLASH_COUNT, OBSTACLE_FRAGMENT, OBSTACLE_VERTEX } from './glsl/obstacle';
+import {
+  FLASH_COUNT,
+  OBSTACLE_DEPTH_FRAGMENT,
+  OBSTACLE_FRAGMENT,
+  OBSTACLE_VERTEX,
+} from './glsl/obstacle';
 import { makeStatic } from './quad';
 import { createCrystal } from './shapes/crystalShapes';
 import { createIceBlock, createRock } from './shapes/rockShapes';
+import { CUT_STRIDE } from './shapes/ShapeMesh';
 import type { ShapeLevels, ShapeMesh } from './shapes/ShapeMesh';
 import { createWreck } from './shapes/wreckShapes';
 import { sunShare } from './sunShare';
@@ -63,12 +69,18 @@ function shapesOf(material: ObstacleMaterial): ShapeLevels[] {
   return shapes;
 }
 
+/** Three times four floats of a `Cut`. */
+const CUT_ATTRIBUTES = ['cutBase', 'cutAxis', 'cutTip'] as const;
+
 /** All pieces of one shape at one level of detail: one draw call. */
 class Batch {
-  readonly mesh: Mesh;
+  private readonly mesh: Mesh;
   readonly data: Float32Array;
   count = 0;
   private readonly buffer: Buffer;
+  private readonly cuts: Buffer | null = null;
+  /** Draws the same shape into the depth buffer, before any crystal is shaded. */
+  private readonly depthMesh: Mesh | null = null;
   /** Views on the start of `data` in growing sizes, so uploads create no garbage. */
   private readonly windows: Float32Array[] = [];
   private readonly triangles: number;
@@ -78,6 +90,7 @@ class Batch {
     shape: ShapeMesh,
     capacity: number,
     material: ShaderMaterial,
+    depthMaterial: ShaderMaterial | null,
     scene: Scene,
   ) {
     this.data = new Float32Array(capacity * STRIDE);
@@ -94,6 +107,12 @@ class Batch {
     vertices.indices = shape.indices;
     vertices.applyToMesh(this.mesh);
     this.mesh.setVerticesData('shade', shape.shades, false, 2);
+    if (shape.cuts) {
+      this.cuts = new Buffer(scene.getEngine(), shape.cuts, false, CUT_STRIDE);
+      for (const [index, attribute] of CUT_ATTRIBUTES.entries()) {
+        this.mesh.setVerticesBuffer(this.cuts.createVertexBuffer(attribute, index * 4, 4));
+      }
+    }
     this.buffer = new Buffer(scene.getEngine(), this.data, true, STRIDE, false, true);
     for (const [index, attribute] of ['place', 'turn', 'look'].entries()) {
       this.mesh.setVerticesBuffer(
@@ -104,11 +123,20 @@ class Batch {
     makeStatic(this.mesh);
     this.mesh.forcedInstanceCount = 0;
     this.mesh.setEnabled(false);
+    if (!depthMaterial) return;
+    this.depthMesh = this.mesh.clone(`depth-${name}`);
+    this.depthMesh.material = depthMaterial;
+    makeStatic(this.depthMesh);
+    this.depthMesh.forcedInstanceCount = 0;
+    this.depthMesh.setEnabled(false);
   }
 
   upload(): number {
-    this.mesh.forcedInstanceCount = this.count;
-    this.mesh.setEnabled(this.count > 0);
+    for (const mesh of [this.depthMesh, this.mesh]) {
+      if (!mesh) continue;
+      mesh.forcedInstanceCount = this.count;
+      mesh.setEnabled(this.count > 0);
+    }
     if (this.count === 0) return 0;
     for (const window of this.windows) {
       if (window.length < this.count * STRIDE) continue;
@@ -120,7 +148,9 @@ class Batch {
 
   dispose(): void {
     this.mesh.dispose();
+    this.depthMesh?.dispose();
     this.buffer.dispose();
+    this.cuts?.dispose();
   }
 }
 
@@ -139,6 +169,7 @@ class MaterialGroup {
     obstacles: readonly Obstacle[],
     spare: number,
     scene: Scene,
+    readonly depthMaterial: ShaderMaterial | null,
   ) {
     const capacity = obstacles.length + spare;
     this.source = new Float32Array(capacity * STRIDE);
@@ -151,9 +182,17 @@ class MaterialGroup {
     shapes.forEach((levels, variant) => {
       levels.forEach((shape, level) => {
         const name = `obstacle-${String(variant)}-${String(level)}`;
-        this.batches.push(new Batch(name, shape, perShape[variant] ?? 1, material, scene));
+        this.batches.push(
+          new Batch(name, shape, perShape[variant] ?? 1, material, depthMaterial, scene),
+        );
       });
     });
+  }
+
+  dispose(): void {
+    for (const batch of this.batches) batch.dispose();
+    this.material.dispose();
+    this.depthMaterial?.dispose();
   }
 }
 
@@ -180,6 +219,8 @@ export class ObstacleView {
     obstacles: Iterable<Obstacle>,
     private readonly skyLight: BaseTexture,
     private readonly details: Readonly<Partial<Record<ObstacleMaterial, BaseTexture>>>,
+    /** Facets that light may meet inside a crystal: beauty against time. */
+    private readonly gemBounces = 3,
   ) {
     const sorted = new Map<ObstacleMaterial, Obstacle[]>();
     for (const obstacle of obstacles) {
@@ -190,12 +231,16 @@ export class ObstacleView {
       else sorted.set(material, [obstacle]);
     }
     for (const [material, list] of sorted) {
+      // Only glass costs so much to shade that a second pass over the shapes pays. Materials are
+      // drawn in the order of their creation, so this one has to be the first of the two.
+      const depthMaterial = material === 'crystal' ? this.createDepthMaterial() : null;
       const group = new MaterialGroup(
         this.createMaterial(material),
         shapesOf(material),
         list,
         SPARE,
         scene,
+        depthMaterial,
       );
       this.groups.set(material, group);
       for (const obstacle of list) this.add(obstacle);
@@ -333,16 +378,29 @@ export class ObstacleView {
       for (const batch of batches) this.triangles += batch.upload();
       material.setVector3('eye', eye);
       material.setFloat('time', view.time);
+      group.depthMaterial?.setFloat('time', view.time);
       material.setArray4('flashes', this.flashList);
       material.setArray3('flashColors', this.flashColorList);
     }
   }
 
   dispose(): void {
-    for (const group of this.groups.values()) {
-      for (const batch of group.batches) batch.dispose();
-      group.material.dispose();
-    }
+    for (const group of this.groups.values()) group.dispose();
+  }
+
+  private createDepthMaterial(): ShaderMaterial {
+    const material = new ShaderMaterial(
+      'obstacle-depth',
+      this.scene,
+      { vertexSource: OBSTACLE_VERTEX, fragmentSource: OBSTACLE_DEPTH_FRAGMENT },
+      {
+        attributes: ['position', 'normal', 'shade', 'place', 'turn', 'look'],
+        uniforms: ['viewProjection', 'time'],
+      },
+    );
+    material.backFaceCulling = false;
+    material.disableColorWrite = true;
+    return material;
   }
 
   private createMaterial(kind: ObstacleMaterial): ShaderMaterial {
@@ -350,6 +408,7 @@ export class ObstacleView {
     const { star, obstacleLook: look, haze } = system;
     const defines: string[] = [];
     if (kind !== 'rock') defines.push(`#define ${kind.toUpperCase()}`);
+    if (kind === 'crystal') defines.push(`#define GEM_BOUNCES ${String(this.gemBounces)}`);
     if (star.companion) defines.push('#define SECOND_SUN');
     if (kind === 'rock' && look.rocks === 'embers') defines.push('#define GLOWING');
     if (kind === 'rock' && look.rocks === 'growth') defines.push('#define GROWTH');
@@ -358,7 +417,10 @@ export class ObstacleView {
       scene,
       { vertexSource: OBSTACLE_VERTEX, fragmentSource: OBSTACLE_FRAGMENT },
       {
-        attributes: ['position', 'normal', 'shade', 'place', 'turn', 'look'],
+        attributes: [
+          ...['position', 'normal', 'shade', 'place', 'turn', 'look'],
+          ...(kind === 'crystal' ? CUT_ATTRIBUTES : []),
+        ],
         uniforms: [
           'viewProjection',
           'time',

@@ -28,13 +28,16 @@ import { sunShare } from './sunShare';
 import type { Shelter } from './places/PlaceView';
 import { ViewState } from './ViewState';
 
-/** Edges of the sky and star cubes and share of the planet texture size at each quality level. */
+/**
+ * Edges of the sky and star cubes, share of the planet texture size, and facets that light meets
+ * inside of a crystal, at each quality level.
+ */
 const QUALITY: Readonly<
-  Record<QualityLevel, { sky: number; planets: number; banks: number; stars: number }>
+  Record<QualityLevel, { sky: number; planets: number; banks: number; stars: number; gems: number }>
 > = {
-  low: { sky: 768, planets: 0.5, banks: 0.4, stars: 512 },
-  medium: { sky: 1024, planets: 1, banks: 0.7, stars: 1024 },
-  high: { sky: 1536, planets: 1, banks: 1, stars: 1024 },
+  low: { sky: 768, planets: 0.5, banks: 0.4, stars: 512, gems: 1 },
+  medium: { sky: 1024, planets: 1, banks: 0.7, stars: 1024, gems: 2 },
+  high: { sky: 1536, planets: 1, banks: 1, stars: 1024, gems: 3 },
 };
 const ENVIRONMENT_SIZE = 256;
 const DETAIL_SIZE = 1024;
@@ -204,11 +207,19 @@ export class SystemView {
       description.nebula.stars,
       hole && streaks ? { star: hole, streaks } : null,
     );
-    const obstacleView = new ObstacleView(scene, description, obstacles, environment.texture, {
+    const obstacleDetails = {
       rock,
       ...(ice && { ice, crystal: ice }),
       ...(metal && { wreck: metal }),
-    });
+    };
+    const obstacleView = new ObstacleView(
+      scene,
+      description,
+      obstacles,
+      environment.texture,
+      obstacleDetails,
+      quality.gems,
+    );
     return new SystemView(
       scene,
       description,

@@ -4,6 +4,7 @@ import { OBSTACLE_VARIANTS } from '@/world/gen/limits';
 
 import { createCrystal } from './crystalShapes';
 import { createIceBlock, createRock } from './rockShapes';
+import { CUT_STRIDE } from './ShapeMesh';
 import type { ShapeLevels, ShapeMesh } from './ShapeMesh';
 import { createWreck } from './wreckShapes';
 
@@ -24,6 +25,26 @@ function largestRadius({ positions }: ShapeMesh): number {
   }
   return largest;
 }
+
+it('tell the shader which prism each facet of a crystal belongs to', () => {
+  for (const { positions, shades, cuts = [] } of createCrystal('0')) {
+    expect(cuts).toHaveLength((positions.length / 3) * CUT_STRIDE);
+    for (let i = 0; i < positions.length / 3; i++) {
+      const [x = 0, y = 0, z = 0, length = 0, ax = 0, ay = 0, az = 0, radius = 0] = cuts.slice(
+        i * CUT_STRIDE,
+      );
+      // The stone at the foot has a mask below 0 and is no prism.
+      expect(length > 0).toBe((shades[i * 2 + 1] ?? 0) >= 0);
+      if (length === 0) continue;
+      const [px = 0, py = 0, pz = 0] = positions.slice(i * 3);
+      const along = (px - x) * ax + (py - y) * ay + (pz - z) * az;
+      const across = Math.hypot(px - x - along * ax, py - y - along * ay, pz - z - along * az);
+      expect(along).toBeGreaterThan(-1e-4);
+      expect(along).toBeLessThan(length + 1e-4);
+      expect(across).toBeLessThan(radius + 1e-4);
+    }
+  }
+});
 
 describe.each(Object.entries(MATERIALS))('%s shapes', (_, create) => {
   const shapes = Array.from({ length: OBSTACLE_VARIANTS }, (__, i) => create(i));
