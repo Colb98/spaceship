@@ -6,8 +6,10 @@ import type { SurfaceKind } from '@/contracts/surfaces';
 
 import { announceFoldedBeam } from './enemies/foldedBeam';
 import { PrismLancer } from './enemies/PrismLancer';
+import { LightBeam } from './hazards/LightBeam';
 import { EchoCrystal, TurningMirror } from './Mirror';
 import { BASE_LOADOUT, PlayerShip } from './PlayerShip';
+import { Prop } from './Prop';
 import { bouncePointToRef, findBanks, isInTheClear, LightPath, traceLight } from './reflection';
 import { PLAYER_WEAPONS } from './weapons';
 import { World } from './World';
@@ -164,6 +166,29 @@ describe('mirrors', () => {
       wait(world, 1);
       expect(mirror.isTurning).toBe(false);
       world.destroy(mirror);
+    }
+  });
+
+  it('say how many notches they are off, and which way to turn', () => {
+    for (const off of [-4, 3]) {
+      const world = new World('guide');
+      const lamp = world.spawn(new Prop('lamp', 5));
+      lamp.teleport(new Vector3(-600, 0, -600));
+      const goal = new Vector3(600, 0, -600);
+      const base = TurningMirror.between(Vector3.Zero(), lamp.position, goal);
+      const mirror = world.spawn(new TurningMirror(Vector3.Zero(), base, off));
+      mirror.lightGoal = goal;
+      const towards = lamp.position.negate().normalize();
+      const light = new LightBeam(lamp, lamp.position.add(towards.scale(20)), towards);
+      world.hazards.push(light);
+      wait(world, 0.1);
+      expect(light.astray).toBe(mirror);
+      expect(light.notchesOff(mirror)).toBe(-off);
+      mirror.notch = 0;
+      wait(world, 2);
+      expect(light.astray).toBeNull();
+      expect(mirror.isEdgeOn(lamp.position)).toBe(false);
+      expect(mirror.isEdgeOn(new Vector3(500, 0, 0))).toBe(true);
     }
   });
 

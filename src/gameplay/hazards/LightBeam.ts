@@ -3,7 +3,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { announceFoldedBeam } from '../enemies/foldedBeam';
 import type { Entity } from '../Entity';
 import type { Hazard } from '../Hazard';
-import { TurningMirror } from '../Mirror';
+import { NOTCH_ANGLE, TurningMirror } from '../Mirror';
 import { LightPath, traceLight } from '../reflection';
 import type { World } from '../World';
 
@@ -77,6 +77,19 @@ export class LightBeam implements Hazard {
     return null;
   }
 
+  /** Notches that a mirror on the path is off; the sign says which way it has to turn. */
+  notchesOff(mirror: TurningMirror): number {
+    const { path } = this;
+    const next = path.legs[path.bouncedOff.indexOf(mirror) + 1];
+    if (!next || !mirror.lightGoal) return 0;
+    mirror.lightGoal.subtractToRef(mirror.position, wanted).normalize();
+    Vector3.CrossToRef(next.direction, wanted, turn);
+    const angle = Math.atan2(turn.y, Vector3.Dot(next.direction, wanted));
+    // The light turns twice as far as the plate.
+    const notches = Math.round(angle / (2 * NOTCH_ANGLE));
+    return notches === 0 ? Math.sign(angle) : notches;
+  }
+
   private trace(world: World, path: LightPath): LightPath {
     const { target } = this;
     const query = { length: LENGTH, bounces: BOUNCES, radius: RADIUS, target };
@@ -97,3 +110,4 @@ export class LightBeam implements Hazard {
 }
 
 const wanted = new Vector3();
+const turn = new Vector3();

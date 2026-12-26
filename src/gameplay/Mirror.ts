@@ -35,12 +35,14 @@ export class EchoCrystal extends Entity implements MirrorBody {
 }
 
 /** Angle between two rest positions of a turning mirror. The light turns twice as far. */
-const NOTCH_ANGLE = 0.1;
+export const NOTCH_ANGLE = 0.1;
 /** Damage times lever that moves a mirror on by one notch: four or five shots on the rim. */
 const PUSH_PER_NOTCH = 13;
 /** A volley of pellets or one shot of the lance must not carry the plate over several notches. */
 const LATCH_SECONDS = 0.3;
 const PLATE_RADIUS = 34;
+/** Seen flatter than this, as a sine, the plate shows no side that could be hit. */
+const EDGE_ON = 0.35;
 
 /**
  * Mirror plate on a pivot. Shots on its rim push that side away, and it clicks from one rest
@@ -99,6 +101,12 @@ export class TurningMirror extends Entity implements MirrorBody {
     return way.subtractInPlace(face.scale(2 * Vector3.Dot(way, face)));
   }
 
+  /** Whether somebody at `from` sees the plate from its edge, where no shot can push it. */
+  isEdgeOn(from: Vector3): boolean {
+    from.subtractToRef(this.position, toViewer).normalize();
+    return Math.abs(Vector3.Dot(toViewer, this.face)) < EDGE_ON;
+  }
+
   /** Side of the plate to shoot at, seen from `from`, to turn it by `sign` notches. */
   rimToRef(from: Vector3, sign: number, out: Vector3): Vector3 {
     const inwards = this.position.subtract(from).normalize();
@@ -138,3 +146,4 @@ export class TurningMirror extends Entity implements MirrorBody {
 }
 
 const turning = new Quaternion();
+const toViewer = new Vector3();

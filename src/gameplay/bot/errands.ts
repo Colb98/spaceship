@@ -246,15 +246,12 @@ function turnMirror(mission: Mission, world: World, player: PlayerShip): Errand 
     const front = mirror.face.scale((facing < 0 ? -1 : 1) * 420).addInPlace(mirror.position);
     return { place: front, range: null, isUrgent };
   }
-  const way = light.path.legs[light.path.bouncedOff.indexOf(mirror) + 1]?.direction;
-  if (!way) return null;
-  mirror.lightGoal.subtractToRef(mirror.position, wanted).normalize();
-  Vector3.CrossToRef(way, wanted, turn);
-  const rim = mirror.rimToRef(player.position, turn.y >= 0 ? 1 : -1, new Vector3());
+  const notches = light.notchesOff(mirror);
+  if (notches === 0) return null;
+  const rim = mirror.rimToRef(player.position, Math.sign(notches), new Vector3());
   return { place: rim, range: 420, isUrgent };
 }
 
 const ahead = new Vector3();
 const wanted = new Vector3();
 const toShip = new Vector3();
-const turn = new Vector3();

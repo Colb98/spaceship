@@ -393,6 +393,13 @@ const duel: MissionDef = {
   },
 };
 
+/** Metres around the place on the rim of a mirror that is meant to be shot. */
+const RIM_RADIUS = 13;
+/** Metres in front of a mirror from which its rims are easy to hit. */
+const FACE_RANGE = 380;
+/** From this many notches on a mirror counts as completely off, for the bar of the goal. */
+const FAR_OFF = 9;
+
 const LAMP = at(-1250, 0, -650);
 const MIRRORS = [at(150, 0, -950), at(-450, 0, 350), at(850, 0, 450)] as const;
 const INNER_WALL = at(250, 0, 1700);
@@ -427,8 +434,8 @@ const lighthouse: MissionDef = {
   kind: 'sabotage',
   title: t('Đường của ánh sáng', 'The path of light'),
   briefing: t(
-    'Một bức tường tinh thể chặn lối vào trong, không súng nào xuyên nổi. Ngọn hải đăng cũ thì có thể. Bắn vào mép gương để xoay chúng, từng nấc một, cho tới khi ánh sáng chạm bức tường.',
-    'A wall of crystal bars the way in, and no gun can break it. The old lighthouse can. Shoot the rims of the mirrors to turn them, notch by notch, until its light reaches the wall.',
+    'Một bức tường tinh thể chặn lối vào trong, không súng nào xuyên nổi. Ngọn hải đăng cũ thì có thể. Bắn vào mép gương có khung vàng để xoay nó từng nấc, cho tới khi tia sáng trùng với đường nét đứt màu vàng.',
+    'A wall of crystal bars the way in, and no gun can break it. The old lighthouse can. Shoot the edge of a mirror that has gold brackets: it turns notch by notch, until the light lies on the dashed golden line.',
   ),
   goal: t('Xoay gương, đưa ánh sáng tới đích', 'Turn the mirrors, bring the light to its target'),
   threats: ['alien_drone', 'alien_interceptor', 'alien_lancer', 'alien_burning_glass'],
@@ -477,6 +484,11 @@ const lighthouse: MissionDef = {
     };
     world.hazards.push(light);
     light.target = outer;
+    /** How far the mirror at hand is turned, for the bar of the goal. */
+    const closeness = (): number => {
+      const { astray } = light;
+      return astray ? Math.max(0, 1 - Math.abs(light.notchesOff(astray)) / FAR_OFF) : 1;
+    };
     a.lightGoal = outer.position;
     b.lightGoal = c.position;
     c.lightGoal = inner.position;
@@ -485,15 +497,24 @@ const lighthouse: MissionDef = {
     m.say(
       'engineer',
       t(
-        'Hải đăng đã sáng. Bắn vào mép trái hoặc mép phải của gương để xoay nó về phía bức tường.',
-        'The lighthouse is lit. Shoot the left or right rim of the mirror to turn it to the wall.',
+        'Hải đăng đã sáng. Bắn vào mép gương có khung vàng, nó sẽ xoay từng nấc. Đưa tia sáng vào đường nét đứt là xong.',
+        'The lighthouse is lit. Shoot the edge with the gold brackets and the mirror turns, notch by notch. Bring the light onto the dashed line.',
       ),
       9,
     );
-    const outerMark = m.mark(outer, 'objective', t('Tường ngoài', 'Outer wall'));
+    const outerMark = m.mark(
+      outer,
+      'objective',
+      t('Tường ngoài: chiếu sáng vào đây', 'Outer wall: bring the light here'),
+    );
+    outerMark.cue = 'light';
     m.goal(
-      t('Xoay gương', 'Turn the mirror'),
-      t('Bắn vào mép gương, nhìn tia sáng dịch chuyển', 'Shoot its rim and watch the light move'),
+      t('Xoay gương, chiếu sáng tường ngoài', 'Turn the mirror to light the outer wall'),
+      t(
+        'Bắn mép có khung vàng tới khi tia sáng trùng đường nét đứt',
+        'Shoot the edge in gold brackets until the light meets the dashed line',
+      ),
+      closeness,
     );
     yield* guide(m, light, () => light.path.hasArrived);
     m.say(
@@ -506,6 +527,10 @@ const lighthouse: MissionDef = {
     light.target = inner;
     a.lightGoal = b.position;
     m.say('scout', t('Tường ngoài vỡ rồi. Drone đang tới!', 'The outer wall is down. Drones!'));
+    m.goal(
+      t('Hạ bọn chặn đường', 'Shoot down the ambush'),
+      t('Gương tính sau, dọn drone trước', 'The mirrors can wait, the drones will not'),
+    );
     const wave = [
       ...m.drones(8, at(-600, 260, 1500)),
       lancer(m, at(500, 200, 1300), { toughness: 1.5 }),
@@ -514,16 +539,28 @@ const lighthouse: MissionDef = {
     m.say(
       'engineer',
       t(
-        'Tường trong dày hơn. Đưa ánh sáng qua cả ba gương.',
-        'The inner wall is thicker. Take the light over all three mirrors.',
+        'Tường trong dày hơn. Dẫn tia sáng qua cả ba gương: xoay từng gương một, theo đường nét đứt.',
+        'The inner wall is thicker. Lead the light over all three mirrors: one after the other, along the dashed line.',
       ),
       7,
     );
-    const innerMark = m.mark(inner, 'objective', t('Tường trong', 'Inner wall'));
-    m.goal(
-      t('Nối ba gương', 'Link three mirrors'),
-      t('Lần theo tia sáng tới gương đang lệch', 'Follow the light to the mirror that is off'),
+    const innerMark = m.mark(
+      inner,
+      'objective',
+      t('Tường trong: đích cuối của tia sáng', 'Inner wall: the light ends here'),
     );
+    innerMark.cue = 'light';
+    const link = (count: number): void => {
+      m.goal(
+        t(`Nối ba gương: gương ${String(count)}`, `Link three mirrors: mirror ${String(count)}`),
+        t(
+          'Bắn mép có khung vàng tới khi tia sáng trùng đường nét đứt',
+          'Shoot the edge in gold brackets until the light meets the dashed line',
+        ),
+        closeness,
+      );
+    };
+    link(1);
     yield* guide(m, light, () => light.path.bouncedOff[1] === b);
     const nests = [at(-1300, -200, 1000), at(-200, 260, 1500), at(900, -240, 1300)];
     const snipers = [
@@ -541,11 +578,23 @@ const lighthouse: MissionDef = {
         'Two snipers watch the second mirror. They run when you get close.',
       ),
     );
+    m.goal(
+      t('Đuổi hai xạ thủ', 'Drive off the snipers'),
+      t('Rồi xoay gương thứ hai', 'Then turn the second mirror'),
+      m.share(snipers),
+    );
     yield orAfter(m, 40, m.gone(snipers));
+    link(2);
     yield* guide(m, light, () => light.path.bouncedOff[2] === c);
     const fighters = [...m.interceptors(2, at(1500, 200, 1300)), ...m.drones(4, at(1200, 0, 1600))];
     m.say('commander', t('Tiêm kích địch! Dọn chúng trước đã.', 'Fighters! Clear them out first.'));
+    m.goal(
+      t('Hạ tiêm kích', 'Shoot down the fighters'),
+      t('Rồi xoay gương cuối cùng', 'Then turn the last mirror'),
+      m.share(fighters),
+    );
     yield orAfter(m, 60, m.gone(fighters, 1));
+    link(3);
     yield* guide(m, light, () => burnt > 1);
     m.unmark(innerMark);
 
@@ -573,8 +622,11 @@ const lighthouse: MissionDef = {
     lancer(m, glass.position.add(at(200, 160, 250)), { toughness: 1.5 });
     m.drones(6, glass.position.add(at(-300, 100, 200)));
     m.goal(
-      t('Đốt ngược lại nó', 'Burn it back'),
-      t('Bốn xung sáng. Trúng một lần là nó dời chỗ', 'Four pulses. It moves after each hit'),
+      t('Xoay gương đốt ngược lại nó', 'Turn the mirror and burn it back'),
+      t(
+        'Súng không xuyên nổi nó. Bốn xung sáng, trúng một lần là nó dời chỗ',
+        'Guns do nothing to it. Four pulses of light, and it moves after each',
+      ),
       () => pulses / GLASS_NOTCHES.length,
     );
     const isOver = m.gone([glass]);
@@ -606,16 +658,37 @@ const lighthouse: MissionDef = {
   },
 };
 
-/** Keeps the marker on the first mirror that is off, until the light has done its work. */
+/**
+ * Keeps the marker on the first mirror that is off, until the light has done its work. The gold
+ * brackets sit on the side that has to be shot, as seen from the ship.
+ */
 function* guide(m: Mission, light: LightBeam, isDone: () => boolean): Script {
   let marker: MissionMarker | null = null;
+  const spot = { position: new Vector3(), radius: RIM_RADIUS };
   yield () => {
     const astray = isDone() ? null : light.astray;
     if (marker && marker.target !== astray) {
       m.unmark(marker);
       marker = null;
     }
-    if (astray) marker ??= m.mark(astray, 'objective', t('Gương cần xoay', 'Turn this mirror'));
+    if (astray) {
+      marker ??= m.mark(astray, 'objective');
+      marker.spot = spot;
+      if (astray.isEdgeOn(m.player.position)) {
+        delete marker.cue;
+        // On the side of the plate that is nearer to the ship.
+        const toShip = m.player.position.subtract(astray.position);
+        const side = Vector3.Dot(toShip, astray.face) < 0 ? -FACE_RANGE : FACE_RANGE;
+        astray.face.scaleToRef(side, spot.position).addInPlace(astray.position);
+        marker.label = t('Bay ra trước mặt gương', 'Fly round to the face of the mirror');
+      } else {
+        const left = light.notchesOff(astray);
+        astray.rimToRef(m.player.position, left < 0 ? -1 : 1, spot.position);
+        marker.cue = 'shoot';
+        const count = String(Math.abs(left));
+        marker.label = t(`Bắn mép này: còn ${count} nấc`, `Shoot this edge: ${count} to go`);
+      }
+    }
     return isDone();
   };
 }
